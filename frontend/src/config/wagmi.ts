@@ -17,6 +17,17 @@ const hardhatLocal = {
   rpcUrls: { default: { http: ['http://127.0.0.1:8545'] } },
 } as const;
 
+const wcProjectId = process.env.NEXT_PUBLIC_WC_PROJECT_ID?.trim();
+
+// WalletConnect needs a Reown project ID (cloud.reown.com). Without one, omit the
+// connector entirely instead of initializing it with an empty ID (which errors in
+// the console and fails its network calls). Injected wallets still work.
+const connectors = [
+  injected(),
+  coinbaseWallet({ appName: 'Resurgence Protocol' }),
+  ...(wcProjectId ? [walletConnect({ projectId: wcProjectId })] : []),
+];
+
 export const config = createConfig({
   chains: [
     arbitrum, arbitrumSepolia,
@@ -28,11 +39,7 @@ export const config = createConfig({
     avalanche, avalancheFuji,
     hardhatLocal,
   ],
-  connectors: [
-    injected(),
-    coinbaseWallet({ appName: 'Resurgence Protocol' }),
-    walletConnect({ projectId: process.env.NEXT_PUBLIC_WC_PROJECT_ID || '' }),
-  ],
+  connectors,
   ssr: true,
   transports: {
     [arbitrum.id]: http(),
