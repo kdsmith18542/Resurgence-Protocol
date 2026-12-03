@@ -1,27 +1,32 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-/// @title ISP1Verifier - Interface for SP1 Groth16 proof verification
-/// @notice Standard interface for SP1 verifiers on EVM chains
+import "./DormancyRewardController.sol";
+import { Ownable2Step, Ownable } from "@openzeppelin/contracts/access/Ownable2Step.sol";
+
+/// @title ISP1Verifier - Interface matching Succinct Labs SP1 Groth16 on-chain verifier
+/// @notice Reverts on invalid proof; no return value. Parameter order: (programVKey, publicValues, proofBytes)
 interface ISP1Verifier {
-    /// @notice Verifies an SP1 Groth16 proof
-    /// @param proof The Groth16 proof bytes
-    /// @param publicValues The public values/commitments from the proof
-    /// @return valid True if the proof is valid, false otherwise
-    function verify(bytes calldata proof, bytes calldata publicValues) external view returns (bool);
-    
-    /// @notice Verifies an SP1 Groth16 proof with a specific program ID
-    /// @param proof The Groth16 proof bytes
-    /// @param publicValues The public values/commitments from the proof
-    /// @param programId The program ID that was used to generate the proof
-    /// @return valid True if the proof is valid, false otherwise
-    function verifyProof(bytes calldata proof, bytes calldata publicValues, bytes32 programId) external view returns (bool);
+    /// @notice Verifies an SP1 Groth16 proof; reverts if invalid
+    /// @param programVKey The verification key (SHA256 of compiled ELF program)
+    /// @param publicValues The public inputs committed by the guest program
+    /// @param proofBytes The Groth16 proof bytes
+    function verifyProof(bytes32 programVKey, bytes calldata publicValues, bytes calldata proofBytes) external view;
 }
 
 /// @title SP1DormancyVerifier - Verifies SP1 Groth16 dormancy proofs
 /// @notice Implements SP1 proof verification for non-EVM dormancy oracle
-/// @dev Deployed on Arbitrum Sepolia testnet and mainnet for Resurgence Protocol
-contract SP1DormancyVerifier {
+/// @dev Deployed on Arbitrum Sepolia testnet and mainnet for Resurgence Protocol.
+///      Access control: OpenZeppelin {Ownable2Step}. The deployer is the initial
+///      owner ONLY for setup — ownership MUST be transferred to the
+///      ResurgenceTimelockController (via transferOwnership + acceptOwnership by
+///      the timelock through governance) immediately after deployment, so that
+///      setSP1Verifier / setDormancyProgramId become timelock-gated. Direct EOA
+///      ownership must never persist past setup; it would let a single key swap
+///      the verifier or program ID and forge dormancy attestations.
+///      Every program-ID / verifier rotation emits DormancyProgramIdUpdated /
+///      SP1VerifierUpdated for off-chain monitoring.
+contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
     /// @notice Reference to the SP1 Groth16 verifier contract
     ISP1Verifier public sp1Verifier;
     
@@ -47,33 +52,23 @@ contract SP1DormancyVerifier {
     
     /// @notice Emitted when dormancy program ID is updated
     event DormancyProgramIdUpdated(bytes32 indexed newProgramId);
-
-    /// @notice Emitted when contract ownership is transferred
-    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
     
     /// @notice Custom errors
     error SP1DormancyVerifier_InvalidProof();
     error SP1DormancyVerifier_InvalidProgramId();
     error SP1DormancyVerifier_ProofAlreadyVerified();
     error SP1DormancyVerifier_VerifierNotSet();
-    error SP1DormancyVerifier_UnauthorizedCaller();
-
-    address public owner;
-    
-    modifier onlyOwner() {
-        require(msg.sender == owner, "SP1DormancyVerifier_UnauthorizedCaller");
-        _;
-    }
 
     /// @notice Initializes the SP1DormancyVerifier
     /// @param _sp1Verifier Address of the SP1 Groth16 verifier contract
     /// @param _dormancyProgramId Program ID for the dormancy guest program
-    constructor(address _sp1Verifier, bytes32 _dormancyProgramId) {
+    /// @dev initialOwner = msg.sender (deployer) for setup; transfer to the
+    ///      timelock via Ownable2Step.transferOwnership + acceptOwnership
+    ///      immediately after deployment (see contract NatSpec).
+    constructor(address _sp1Verifier, bytes32 _dormancyProgramId) Ownable(msg.sender) {
         require(_sp1Verifier != address(0), "SP1DormancyVerifier_InvalidVerifier");
         sp1Verifier = ISP1Verifier(_sp1Verifier);
         dormancyProgramId = _dormancyProgramId;
-        owner = msg.sender;
-        emit OwnershipTransferred(address(0), msg.sender);
     }
 
     /// @notice Verifies an SP1 Groth16 dormancy proof
@@ -95,10 +90,11 @@ contract SP1DormancyVerifier {
         uint64 thresholdBlocks
     ) external returns (bytes32 proofHash) {
         if (address(sp1Verifier) == address(0)) revert SP1DormancyVerifier_VerifierNotSet();
-        
-        // Verify the SP1 proof
-        bool valid = sp1Verifier.verifyProof(proof, publicInputs, dormancyProgramId);
-        if (!valid) revert SP1DormancyVerifier_InvalidProof();
+
+        // Call Succinct SP1 on-chain verifier — reverts if proof is invalid
+        try sp1Verifier.verifyProof(dormancyProgramId, publicInputs, proof) {} catch {
+            revert SP1DormancyVerifier_InvalidProof();
+        }
         
         // Compute proof hash for deduplication
         proofHash = keccak256(abi.encodePacked(
@@ -150,7 +146,7 @@ contract SP1DormancyVerifier {
     }
 
     /// @notice Updates the SP1 Groth16 verifier contract address
-    /// @dev Only callable by owner (or could be governance in production)
+    /// @dev Only callable by owner (timelock post-setup); emits SP1VerifierUpdated
     /// @param newVerifier Address of the new SP1 verifier
     function setSP1Verifier(address newVerifier) external onlyOwner {
         require(newVerifier != address(0), "SP1DormancyVerifier_InvalidVerifier");
@@ -159,20 +155,11 @@ contract SP1DormancyVerifier {
     }
 
     /// @notice Updates the dormancy program ID
-    /// @dev Only callable by owner; must be updated if the guest program changes
+    /// @dev Only callable by owner (timelock post-setup); emits DormancyProgramIdUpdated
     /// @param newProgramId The new program ID (hash of compiled ELF)
     function setDormancyProgramId(bytes32 newProgramId) external onlyOwner {
         require(newProgramId != bytes32(0), "SP1DormancyVerifier_InvalidProgramId");
         dormancyProgramId = newProgramId;
         emit DormancyProgramIdUpdated(newProgramId);
-    }
-
-    /// @notice Transfers ownership to a new address
-    /// @param newOwner Address of the new owner
-    function transferOwnership(address newOwner) external onlyOwner {
-        require(newOwner != address(0), "SP1DormancyVerifier_InvalidOwner");
-        address previousOwner = owner;
-        owner = newOwner;
-        emit OwnershipTransferred(previousOwner, newOwner);
     }
 }

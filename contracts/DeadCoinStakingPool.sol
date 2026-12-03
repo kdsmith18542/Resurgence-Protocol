@@ -8,10 +8,10 @@ import "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import "./utils/ReentrancyGuardUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import "./interfaces/IRewardDistributor.sol"; // canonical (single declaration; do NOT redeclare locally)
 
-interface IRewardDistributor {
-    function mintAndDistribute(address _to, uint256 _amount) external returns (bool);
-    function authorizedStakingPools(address pool) external view returns (bool);
+interface IResurgeStakingPoolTarget {
+    function stakeFor(address user, uint256 amount) external;
 }
 
 interface ICrossChainSender {
@@ -36,40 +36,66 @@ contract DeadCoinStakingPool is
     AccessControlUpgradeable,
     PausableUpgradeable,
     ReentrancyGuardUpgradeable,
-    UUPSUpgradeable
+    UUPSUpgradeable,
+    IResurgeStakingPoolTarget
 {
     using SafeERC20 for IERC20;
 
+    /// @notice Role required for governance config changes and UUPS upgrades.
     bytes32 public constant TIMELOCK_ROLE = keccak256("TIMELOCK_ROLE");
+    /// @notice Role that can pause this pool in an emergency.
     bytes32 public constant EMERGENCY_PAUSER = keccak256("EMERGENCY_PAUSER");
-    
+
+    /// @notice The abandoned ERC-20 token accepted as stake ("dead coin").
     IERC20 public deadCoin;
+    /// @notice RESURGE ERC-20 token; transferred when claimAndRestakeTo() is used.
     IERC20 public resurgenceToken;
+    /// @notice RewardDistributor used to mint RESURGE rewards.
     address public rewardDistributor;
+    /// @notice StakingPoolManager that deployed this pool (may call stakeFor/claimRewardsFor).
     address public stakingPoolManager;
 
+    /// @notice RESURGE minted per second per staked token (global rate, wei/s total).
     uint256 public rewardRatePerSecond;
+    /// @notice Block timestamp of the last reward accumulator update.
     uint256 public lastUpdateTime;
+    /// @notice Accumulated RESURGE per staked dead coin (scaled by 1e18).
     uint256 public rewardPerTokenStored;
 
+    /// @notice Dead coin balance staked by each user (base token decimals).
     mapping(address => uint256) public userStakedAmount;
+    /// @notice Snapshot of rewardPerTokenStored at each user's last interaction.
     mapping(address => uint256) public userRewardPerTokenPaid;
+    /// @notice Pending RESURGE rewards for each user (wei).
     mapping(address => uint256) public userRewards;
 
+    /// @notice Total dead coins currently staked in this pool (base token decimals).
     uint256 public totalStakedSupply;
 
+    /// @notice Protocol fee taken from rewards, in basis points (max 3000 = 30%).
     uint256 public protocolFeeBps;
+    /// @notice Address that receives protocol fee mints (normally the TimelockController / DAO treasury).
     address public treasury;
+    /// @notice CrossChainSender contract used for CCIP/relay bridge claims on spoke chains. Zero on hub.
     address public crossChainSender;
 
+    /// @notice Emitted when dead coins are staked.
     event Staked(address indexed user, uint256 amount);
+    /// @notice Emitted when dead coins are unstaked.
     event Unstaked(address indexed user, uint256 amount);
+    /// @notice Emitted when RESURGE rewards are claimed.
     event RewardsClaimed(address indexed user, uint256 amount);
+    /// @notice Emitted when the reward rate is changed.
     event RewardRateUpdated(uint256 newRatePerSecond);
+    /// @notice Emitted when the protocol fee rate is changed.
     event ProtocolFeeUpdated(uint256 oldBps, uint256 newBps);
+    /// @notice Emitted when the treasury address is changed.
     event TreasuryUpdated(address indexed newTreasury);
+    /// @notice Emitted when a protocol fee is minted to the treasury.
     event ProtocolFeePaid(address indexed pool, address indexed treasury, uint256 amount);
+    /// @notice Emitted when rewards are claimed via the cross-chain bridge path.
     event BridgeClaimed(address indexed user, uint256 amount, bytes32 messageId);
+    /// @notice Emitted when the CrossChainSender address is changed.
     event CrossChainSenderUpdated(address indexed newSender);
 
     /// @custom:oz-upgrades-unsafe-allow constructor
@@ -288,10 +314,7 @@ contract DeadCoinStakingPool is
         emit RewardsClaimed(msg.sender, rewards);
 
         resurgenceToken.forceApprove(_resurgeStakingPool, userAmount);
-        (success, ) = _resurgeStakingPool.call(
-            abi.encodeWithSignature("stakeFor(address,uint256)", msg.sender, userAmount)
-        );
-        if (!success) revert TransferFailed();
+        IResurgeStakingPoolTarget(_resurgeStakingPool).stakeFor(msg.sender, userAmount);
     }
 
     /// @notice Claims accrued rewards by bridging them to the hub chain via CCIP
@@ -402,8 +425,7 @@ contract DeadCoinStakingPool is
         emit TreasuryUpdated(_newTreasury);
     }
 
-    /// @dev Internal function to authorize an upgrade
-    /// @param newImplementation Address of the new implementation
+    /// @inheritdoc UUPSUpgradeable
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
 
     /**

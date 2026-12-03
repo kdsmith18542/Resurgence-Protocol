@@ -1,0 +1,9 @@
+{
+  "network": "arbitrumSepolia",
+  "chainId": 421614,
+  "succinct_sp1_verifier": "0x3e7f60a7DeB1f0B0645e0d0E92c8c35BCD4b4802",
+  "sp1_dormancy_verifier": "0xaB6897dFb7f5269b0Fe8771a61A1b13f1E191676",
+  "dormancy_program_id": "0xa7ca8ec44643aba02c153bf81ef85aa01a6f44ce064726c6b7a66393beb734a6",
+  "deployed_by": "0x42060A5Fc138ee019BC3F777B51c6490A1b881f0",
+  "deployed_at": "2026-05-29T05:58:55.887Z"
+}

@@ -7,12 +7,13 @@ import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IRouterClient} from "@chainlink/contracts-ccip/contracts/interfaces/IRouterClient.sol";
 import {Client} from "@chainlink/contracts-ccip/contracts/libraries/Client.sol";
+import {ICrossChainSender} from "./DeadCoinStakingPool.sol";
 
 /// @title CrossChainSender - CCIP message sender deployed on each spoke chain
 /// @notice DeadCoinStakingPool instances call sendRewardClaim() (CCIP path) or
 ///         bridgeClaimRelay() (BaaLS relay path) to bridge accrued debt to the hub.
 /// @dev Non-upgradeable; LINK-funded; one deployment per spoke chain
-contract CrossChainSender is AccessControl, ReentrancyGuard {
+contract CrossChainSender is AccessControl, ReentrancyGuard, ICrossChainSender {
     using SafeERC20 for IERC20;
 
     bytes32 public constant TIMELOCK_ROLE = keccak256("TIMELOCK_ROLE");

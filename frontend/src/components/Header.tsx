@@ -42,19 +42,38 @@ export default function Header() {
   const { switchChain } = useSwitchChain();
 
   return (
-    <header className="bg-gray-900 border-b border-gray-800 sticky top-0 z-40">
+    <header
+      className="sticky top-0 z-40 w-full"
+      style={{
+        background: 'rgba(6, 13, 10, 0.92)',
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
+        borderBottom: '1px solid rgba(16, 185, 129, 0.15)',
+        boxShadow: '0 1px 0 rgba(16, 185, 129, 0.08), 0 4px 20px rgba(0, 0, 0, 0.4)',
+      }}
+    >
       <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
-        <Link href="/" className="text-xl font-bold text-white hover:text-blue-400 transition-colors">
+        <Link
+          href="/"
+          className="text-xl font-bold transition-colors"
+          style={{
+            fontFamily: 'var(--font-display)',
+            background: 'var(--gradient-primary)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            backgroundClip: 'text',
+          }}
+        >
           Resurgence Protocol
         </Link>
 
         <nav className="hidden md:flex items-center gap-6">
-          <Link href="/dashboard" className="text-sm text-gray-300 hover:text-white transition-colors">Dashboard</Link>
-          <Link href="/pools" className="text-sm text-gray-300 hover:text-white transition-colors">Staking Pools</Link>
-          <Link href="/governance" className="text-sm text-gray-300 hover:text-white transition-colors">Governance</Link>
-          <Link href="/non-evm-claims" className="text-sm text-gray-300 hover:text-white transition-colors">Claim Wizard</Link>
-          <Link href="/analytics" className="text-sm text-gray-300 hover:text-white transition-colors">Analytics</Link>
-          <Link href="/docs" className="text-sm text-gray-300 hover:text-white transition-colors">Docs</Link>
+          <Link href="/dashboard" className="text-sm text-gray-400 hover:text-emerald-400 transition-colors">Dashboard</Link>
+          <Link href="/pools" className="text-sm text-gray-400 hover:text-emerald-400 transition-colors">Staking Pools</Link>
+          <Link href="/governance" className="text-sm text-gray-400 hover:text-emerald-400 transition-colors">Governance</Link>
+          <Link href="/non-evm-claims" className="text-sm text-gray-400 hover:text-emerald-400 transition-colors">Claim Wizard</Link>
+          <Link href="/analytics" className="text-sm text-gray-400 hover:text-emerald-400 transition-colors">Analytics</Link>
+          <Link href="/docs" className="text-sm text-gray-400 hover:text-emerald-400 transition-colors">Docs</Link>
         </nav>
 
         <div className="flex items-center gap-3">
@@ -64,40 +83,42 @@ export default function Header() {
                 <div className="relative hidden sm:block">
                   <button
                     onClick={() => setIsNetworkOpen(v => !v)}
-                    className="text-xs bg-gray-800 hover:bg-gray-700 text-gray-300 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
+                    className="text-xs text-gray-300 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 border"
+                    style={{ background: 'rgba(255,255,255,0.05)', borderColor: 'rgba(16,185,129,0.2)' }}
                   >
-                    <span className={`text-[10px] font-bold px-1 py-0.5 rounded ${isHubChain(chainId) ? 'bg-blue-900 text-blue-300' : 'bg-purple-900 text-purple-300'}`}>
+                    <span className={`text-[10px] font-bold px-1 py-0.5 rounded ${isHubChain(chainId) ? 'bg-emerald-900 text-emerald-300' : 'bg-teal-900 text-teal-300'}`}>
                       {isHubChain(chainId) ? 'HUB' : 'SPOKE'}
                     </span>
                     {chainName(chainId)}
                     <span className="text-gray-500">▾</span>
                   </button>
                   {isNetworkOpen && (
-                    <div className="absolute right-0 mt-1 w-48 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-50 overflow-hidden">
-                      <div className="px-3 py-1.5 text-[10px] font-semibold text-blue-400 uppercase tracking-wider border-b border-gray-700">
+                    <div
+                      className="absolute right-0 mt-1 w-48 rounded-lg shadow-xl z-50 overflow-hidden"
+                      style={{ background: 'rgba(6,13,10,0.97)', border: '1px solid rgba(16,185,129,0.2)', backdropFilter: 'blur(20px)' }}
+                    >
+                      <div className="px-3 py-1.5 text-[10px] font-semibold text-emerald-400 uppercase tracking-wider border-b border-emerald-900/30">
                         Hub (Arbitrum)
                       </div>
                       {HUB_CHAINS.map(chain => (
                         <button
                           key={chain.id}
                           onClick={() => { switchChain({ chainId: chain.id }); setIsNetworkOpen(false); }}
-                          className={`w-full text-left px-3 py-2 text-sm transition-colors ${
-                            chain.id === chainId ? 'text-blue-400 bg-gray-700' : 'text-gray-300 hover:bg-gray-700'
-                          }`}
+                          className="w-full text-left px-3 py-2 text-sm transition-colors text-gray-300 hover:text-emerald-400"
+                          style={chain.id === chainId ? { background: 'rgba(16,185,129,0.1)', color: '#10b981' } : {}}
                         >
                           {chain.name}
                         </button>
                       ))}
-                      <div className="px-3 py-1.5 text-[10px] font-semibold text-purple-400 uppercase tracking-wider border-b border-t border-gray-700">
+                      <div className="px-3 py-1.5 text-[10px] font-semibold text-teal-400 uppercase tracking-wider border-b border-t border-teal-900/30">
                         Spoke Chains
                       </div>
                       {SPOKE_CHAINS.map(chain => (
                         <button
                           key={chain.id}
                           onClick={() => { switchChain({ chainId: chain.id }); setIsNetworkOpen(false); }}
-                          className={`w-full text-left px-3 py-2 text-sm transition-colors ${
-                            chain.id === chainId ? 'text-purple-400 bg-gray-700' : 'text-gray-300 hover:bg-gray-700'
-                          }`}
+                          className="w-full text-left px-3 py-2 text-sm transition-colors text-gray-300 hover:text-teal-400"
+                          style={chain.id === chainId ? { background: 'rgba(52,211,153,0.08)', color: '#34d399' } : {}}
                         >
                           {chain.name}
                         </button>
@@ -106,17 +127,30 @@ export default function Header() {
                   )}
                 </div>
               )}
-              <button onClick={() => setIsDelegateModalOpen(true)} className="text-xs bg-gray-800 hover:bg-gray-700 text-gray-300 px-3 py-1.5 rounded-lg transition-colors">
+              <button
+                onClick={() => setIsDelegateModalOpen(true)}
+                className="text-xs text-gray-300 px-3 py-1.5 rounded-lg transition-colors border"
+                style={{ background: 'rgba(255,255,255,0.04)', borderColor: 'rgba(16,185,129,0.15)' }}
+              >
                 Delegate
               </button>
               <EmergencyControls />
-              <span className="text-sm text-gray-300 font-mono">{truncateAddress(address || '')}</span>
+              <span
+                className="text-sm"
+                style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}
+              >
+                {truncateAddress(address || '')}
+              </span>
               <button onClick={() => disconnect()} className="bg-red-600 hover:bg-red-700 text-white text-sm px-3 py-1.5 rounded-lg transition-colors">
                 Disconnect
               </button>
             </>
           ) : (
-            <button onClick={() => setIsWalletModalOpen(true)} className="bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-2 rounded-lg transition-colors font-medium">
+            <button
+              onClick={() => setIsWalletModalOpen(true)}
+              className="text-white text-sm px-4 py-2 rounded-lg transition-all font-medium"
+              style={{ background: 'var(--gradient-primary)', boxShadow: '0 2px 12px rgba(16,185,129,0.3)' }}
+            >
               Connect Wallet
             </button>
           )}
@@ -124,12 +158,12 @@ export default function Header() {
       </div>
 
       <nav className="md:hidden flex gap-4 px-4 pb-3 flex-wrap">
-        <Link href="/dashboard" className="text-sm text-gray-400 hover:text-white">Dashboard</Link>
-        <Link href="/pools" className="text-sm text-gray-400 hover:text-white">Pools</Link>
-        <Link href="/governance" className="text-sm text-gray-400 hover:text-white">Governance</Link>
-        <Link href="/non-evm-claims" className="text-sm text-gray-400 hover:text-white">Claims</Link>
-        <Link href="/analytics" className="text-sm text-gray-400 hover:text-white">Analytics</Link>
-        <Link href="/docs" className="text-sm text-gray-400 hover:text-white">Docs</Link>
+        <Link href="/dashboard" className="text-sm text-gray-500 hover:text-emerald-400 transition-colors">Dashboard</Link>
+        <Link href="/pools" className="text-sm text-gray-500 hover:text-emerald-400 transition-colors">Pools</Link>
+        <Link href="/governance" className="text-sm text-gray-500 hover:text-emerald-400 transition-colors">Governance</Link>
+        <Link href="/non-evm-claims" className="text-sm text-gray-500 hover:text-emerald-400 transition-colors">Claims</Link>
+        <Link href="/analytics" className="text-sm text-gray-500 hover:text-emerald-400 transition-colors">Analytics</Link>
+        <Link href="/docs" className="text-sm text-gray-500 hover:text-emerald-400 transition-colors">Docs</Link>
       </nav>
 
       <WalletConnectModal isOpen={isWalletModalOpen} onClose={() => setIsWalletModalOpen(false)} />

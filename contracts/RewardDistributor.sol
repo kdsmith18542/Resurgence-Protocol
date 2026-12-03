@@ -7,6 +7,8 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "./utils/ReentrancyGuardUpgradeable.sol";
 import "./ResurgeToken.sol";
+import "./CrossChainReceiver.sol";
+import "./interfaces/ISP1DormancyVerifier.sol"; // canonical (single declaration; do NOT redeclare locally)
 
 interface IPriceOracle {
     function latestRoundData() external view returns (
@@ -19,85 +21,118 @@ interface IPriceOracle {
     function decimals() external view returns (uint8);
 }
 
-interface ISP1DormancyVerifier {
-    function verifyDormancyProof(
-        bytes calldata proof,
-        bytes calldata publicInputs,
-        bytes32 chainId,
-        string calldata walletAddress,
-        uint64 dormantSinceBlock,
-        uint64 currentBlock,
-        uint64 thresholdBlocks
-    ) external returns (bytes32 proofHash);
-}
-
 /// @title RewardDistributor - Manages the minting and distribution of RESURGE rewards
 /// @notice This contract is authorized to mint RESURGE tokens and is called by staking pools
 /// @dev Implements AccessControl for management and Pausable for emergencies. UUPS Upgradeable.
-contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableUpgradeable, ReentrancyGuardUpgradeable, UUPSUpgradeable {
+contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableUpgradeable, ReentrancyGuardUpgradeable, UUPSUpgradeable, IRewardDistributorBridge {
+    /// @notice Role for governance configuration and UUPS upgrades.
     bytes32 public constant TIMELOCK_ROLE = keccak256("TIMELOCK_ROLE");
+    /// @notice Role that can pause minting in an emergency.
     bytes32 public constant EMERGENCY_PAUSER = keccak256("EMERGENCY_PAUSER");
+    /// @notice Role that can update the price oracle configuration.
     bytes32 public constant ORACLE_MANAGER_ROLE = keccak256("ORACLE_MANAGER_ROLE");
+    /// @notice Role held by the BaaLS EVMSubmitter for ed25519-signed dormancy proof submission.
     bytes32 public constant DORMANCY_ORACLE_ROLE = keccak256("DORMANCY_ORACLE_ROLE");
+    /// @notice Role held by the BaaLS RelayWatcher for relay-bridge minting.
     bytes32 public constant RELAY_MINTER_ROLE = keccak256("RELAY_MINTER_ROLE");
+    /// @notice Role required to call verifyAndMint() with SP1 zkVM proofs.
     bytes32 public constant SP1_VERIFIER_ROLE = keccak256("SP1_VERIFIER_ROLE");
-    
-    /// @notice Custom errors for gas efficiency
+
+    /// @notice Caller is not an authorized staking pool.
     error RewardDistributor_UnauthorizedPool();
+    /// @notice Caller is not an authorized CCIP bridge.
     error RewardDistributor_UnauthorizedBridge();
+    /// @notice Caller does not hold RELAY_MINTER_ROLE.
     error RewardDistributor_UnauthorizedRelayer();
+    /// @notice Minting would exceed maxMintSupply.
     error RewardDistributor_ExceedsMaxSupply();
+    /// @notice A zero address was provided where a real address is required.
     error RewardDistributor_InvalidAddress();
+    /// @notice New maxMintSupply is below totalResurgeMinted.
     error RewardDistributor_SupplyTooLow();
+    /// @notice Price oracle's last update is older than oracleStaleThreshold.
     error RewardDistributor_OracleStale();
+    /// @notice Price oracle is not configured.
     error RewardDistributor_OracleNotSet();
+    /// @notice A dormancy proof with this hash has already been processed.
     error RewardDistributor_ProofAlreadyProcessed();
+    /// @notice A relay claim with this (crossChainSender, sourceChainId, nonce) key was already processed.
     error RewardDistributor_RelayAlreadyProcessed();
+    /// @notice Proof data fields are missing or inconsistent.
     error RewardDistributor_InvalidProofData();
+    /// @notice Source chain selector is not whitelisted.
     error RewardDistributor_InvalidSourceChain();
+    /// @notice sp1DormancyVerifier address has not been set.
     error RewardDistributor_SP1VerifierNotSet();
+    /// @notice SP1 on-chain proof verification failed.
     error RewardDistributor_SP1ProofVerificationFailed();
+    /// @notice The legacy ed25519 submitDormancyProof path has been deactivated in favour of SP1.
     error RewardDistributor_LegacyPathDeactivated();
 
+    /// @notice The ResurgeToken contract whose `mint()` this contract calls.
     ResurgeToken public resurgenceToken;
+    /// @notice Running total of RESURGE minted by this contract (wei).
     uint256 public totalResurgeMinted;
+    /// @notice Maximum RESURGE this contract may ever mint (hard cap, wei).
     uint256 public maxMintSupply;
+    /// @notice Staking pools authorised to trigger RESURGE minting via mintAndDistribute().
     mapping(address => bool) public authorizedStakingPools;
+    /// @notice CCIP CrossChainReceiver contracts authorized to trigger bridge minting.
     mapping(address => bool) public authorizedBridges;
 
-    // Oracle configuration
+    /// @notice Chainlink-compatible price oracle for RESURGE/USD (optional).
     IPriceOracle public priceOracle;
+    /// @notice Number of seconds after which an oracle price is considered stale.
     uint256 public oracleStaleThreshold;
+    /// @notice Block timestamp of the most recent price update fetched from the oracle.
     uint256 public oracleLastUpdate;
+    /// @notice Most recent RESURGE price cached from the oracle.
     uint256 public oracleLastPrice;
+    /// @notice When false, oracle price checks are bypassed.
     bool public oracleEnabled;
-    address public fallbackPriceAddress;
+    // slither-disable-next-line constable-states
+    address public fallbackPriceAddress; // reserved storage slot — never set; kept for proxy layout safety
 
-    // Non-EVM dormancy oracle (Phase 11)
+    /// @notice Tracks dormancy proof hashes already processed (replay protection).
     mapping(bytes32 => bool) public processedProofs;
+    /// @notice Fixed RESURGE reward amount per non-EVM dormancy attestation (wei).
     uint256 public nonEvmRewardAmount;
 
-    // SP1 zkVM dormancy verification (Phase 7)
+    /// @notice SP1DormancyVerifier contract for on-chain Groth16 proof verification.
     ISP1DormancyVerifier public sp1DormancyVerifier;
+    /// @notice Fixed RESURGE reward amount per successfully verified SP1 proof (wei).
     uint256 public sp1RewardAmount;
+    /// @notice Tracks SP1 proof hashes already processed (replay protection).
     mapping(bytes32 => bool) public processedSP1Proofs;
 
-    // BaaLS relay bridge path (Phase 13)
-    // Key: keccak256(abi.encodePacked(sourceChainId, crossChainSender, nonce))
-    // — unique across spokes even if sender addresses overlap across chains.
+    /// @notice Replay-protection store for relay bridge claims.
+    /// @dev Key: keccak256(abi.encodePacked(sourceChainId, crossChainSender, nonce))
+    ///      Unique across spokes even when sender addresses are identical across chains.
     mapping(bytes32 => bool) public processedRelays;
 
+    /// @notice Emitted when a staking pool mints RESURGE via mintAndDistribute().
     event TokensMintedAndDistributed(address indexed to, uint256 amount);
+    /// @notice Emitted when a CCIP bridge triggers minting via mintForBridge().
     event TokensMintedForBridge(address indexed user, uint256 amount, address indexed bridge);
+    /// @notice Emitted when the BaaLS relay watcher mints via mintForRelay().
     event TokensMintedForRelay(address indexed user, uint256 amount, address indexed crossChainSender, uint256 nonce);
+    /// @notice Emitted when the hard mint cap is changed.
     event MaxMintSupplyUpdated(uint256 newMaxSupply);
+    /// @notice Emitted when a staking pool is granted minting access.
     event StakingPoolAuthorized(address indexed stakingPool);
+    /// @notice Emitted when a staking pool's minting access is revoked.
     event StakingPoolDeauthorized(address indexed stakingPool);
+    /// @notice Emitted when a CCIP bridge is authorised.
     event BridgeAuthorized(address indexed bridge);
+    /// @notice Emitted when a CCIP bridge is deauthorised.
     event BridgeDeauthorized(address indexed bridge);
+    /// @notice Emitted when the price oracle is configured.
     event PriceOracleSet(address indexed oracle, uint8 decimals);
+    /// @notice Emitted when oracle price checking is toggled.
     event OracleEnabled(bool enabled);
+    /// @notice Emitted when a fresh oracle price is cached.
     event OraclePriceUpdated(uint256 price, uint256 timestamp);
+    /// @notice Emitted when the per-proof non-EVM reward amount is changed.
     event NonEvmRewardAmountUpdated(uint256 newAmount);
     event SP1DormancyProofProcessed(
         bytes32 indexed proofHash,
@@ -409,11 +444,13 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         if (zkProof.length == 0 || publicInputs.length == 0) revert RewardDistributor_InvalidProofData();
         if (chainId == bytes32(0)) revert RewardDistributor_InvalidSourceChain();
 
+        // slither-disable-next-line reentrancy-benign
         bytes32 proofHash = sp1DormancyVerifier.verifyDormancyProof(
             zkProof, publicInputs, chainId, walletAddress,
             dormantSinceBlock, currentBlock, thresholdBlocks
         );
 
+        // CEI: all state writes precede the mint call; nonReentrant prevents re-entry through verifyDormancyProof
         if (proofHash == bytes32(0)) revert RewardDistributor_SP1ProofVerificationFailed();
         if (processedSP1Proofs[proofHash]) revert RewardDistributor_ProofAlreadyProcessed();
         processedSP1Proofs[proofHash] = true;

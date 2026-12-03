@@ -5,60 +5,90 @@ import "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol"
 import "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import "./utils/ReentrancyGuardUpgradeable.sol";
 
 /// @title LegacyClaimRegistry
-/// @notice Handles registration, validation, and storage of LACE claims.
-contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, PausableUpgradeable, UUPSUpgradeable {
+/// @author Resurgence Protocol
+/// @notice LACE (Legacy Asset Claim Engine) registry — stores, validates, quarantines, and releases
+///         non-EVM dormancy claims before RESURGE rewards are minted via DormancyRewardController.
+/// @dev UUPS upgradeable proxy. Claims progress through the lifecycle:
+///      None → Pending (oracle) → Verified → Minted  (happy path)
+///                              → Quarantined → Released / Rejected  (risk path)
+///      ZkDormancyClaims bypass the oracle role and use SP1 Groth16 proofs instead.
+contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, PausableUpgradeable, UUPSUpgradeable, ReentrancyGuardUpgradeable {
+    /// @notice Role for governance configuration and UUPS upgrades.
     bytes32 public constant TIMELOCK_ROLE = keccak256("TIMELOCK_ROLE");
+    /// @notice Role held by the BaaLS EVMSubmitter oracle — may submit ed25519-verified claims.
     bytes32 public constant DORMANCY_ORACLE_ROLE = keccak256("DORMANCY_ORACLE_ROLE");
+    /// @notice Role that may quarantine, release, or reject claims under review.
     bytes32 public constant RISK_MANAGER_ROLE = keccak256("RISK_MANAGER_ROLE");
 
+    /// @notice Proof type used to substantiate a legacy dormancy claim.
     enum LegacyClaimType {
-        ERC20Stake,
-        TransferToVault,
-        BurnProof,
-        LockProof,
-        SignatureDormancyProof,
-        PublicRpcEvidenceProof,
-        ExplorerEvidenceProof,
-        MultiSourceEvidenceProof,
-        ZkDormancyProof,
-        ManualReview
+        ERC20Stake,             // 0 — EVM ERC-20 token staked locally (hub only)
+        TransferToVault,        // 1 — non-EVM coins sent to a known vault address
+        BurnProof,              // 2 — non-EVM coins verifiably burned (OP_RETURN or equivalent)
+        LockProof,              // 3 — coins locked to a time-lock or multisig script
+        SignatureDormancyProof, // 4 — key-ownership signature over the canonical dormancy message
+        PublicRpcEvidenceProof, // 5 — dormancy verified via public RPC/API (lower confidence)
+        ExplorerEvidenceProof,  // 6 — dormancy verified via block explorer screenshot/API
+        MultiSourceEvidenceProof, // 7 — multiple independent sources confirming dormancy
+        ZkDormancyProof,        // 8 — SP1 Groth16 zero-knowledge proof (trustless)
+        ManualReview            // 9 — flagged for human review; no automatic reward
     }
 
+    /// @notice Lifecycle state of a claim ID.
     enum ClaimStatus {
-        None,
-        Pending,
-        Verified,
-        Minted,
-        Rejected,
-        Quarantined,
-        Expired
+        None,         // 0 — never submitted
+        Pending,      // 1 — submitted by oracle; awaiting confirmation
+        Verified,     // 2 — confirmed valid; reward minting approved
+        Minted,       // 3 — RESURGE successfully minted to evmWallet
+        Rejected,     // 4 — permanently rejected (invalid proof or policy violation)
+        Quarantined,  // 5 — flagged for review; minting blocked until released or rejected
+        Expired       // 6 — claim window elapsed without action
     }
 
+    /// @notice Immutable record of a dormancy claim submission.
     struct LegacyClaim {
+        /// @dev bytes32 encoding of the source chain name (e.g. keccak256("bitcoin")).
         bytes32 sourceChainId;
+        /// @dev keccak256 hash of the non-EVM wallet address string.
         bytes32 sourceAddressHash;
+        /// @dev EVM address that will receive minted RESURGE rewards.
         address evmWallet;
+        /// @dev Hash of the proof payload (signature hex, SP1 proof hash, or tx hash).
         bytes32 proofHash;
+        /// @dev Transaction hash on the source chain (for TransferToVault/BurnProof types).
         bytes32 sourceTxHash;
+        /// @dev Proof type determining the reward multiplier and verification path.
         LegacyClaimType claimType;
+        /// @dev ChronoNode confidence tier (1–9); higher = stronger evidence.
         uint8 confidenceTier;
+        /// @dev Unix timestamp of the last detected outbound activity on the source chain.
         uint256 lastSeenTimestamp;
+        /// @dev Duration of dormancy in seconds (currentTime - lastSeenTimestamp at submission).
         uint256 dormancySeconds;
+        /// @dev Requested RESURGE reward amount (wei); subject to policy caps and multipliers.
         uint256 rewardAmount;
+        /// @dev Campaign ID this claim is associated with (0 = no campaign).
         uint256 campaignId;
     }
 
+    /// @notice Time-bounded reward distribution campaign.
     struct Campaign {
         uint256 id;
         bool active;
+        /// @dev Unix timestamp when the campaign starts accepting claims.
         uint256 startTime;
+        /// @dev Unix timestamp after which claims are rejected as CampaignExpired.
         uint256 endTime;
+        /// @dev Total RESURGE budget for this campaign (wei).
         uint256 maxTotalRewards;
+        /// @dev Running total of RESURGE minted under this campaign (wei).
         uint256 rewardsMinted;
     }
 
+    /// @notice Per-chain or global policy controlling which claim types are accepted and their limits.
     struct ClaimPolicy {
         bool enabled;
         bool transferToVaultEnabled;
@@ -68,43 +98,75 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         bool rpcEvidenceEnabled;
         bool explorerEvidenceEnabled;
         bool zkProofEnabled;
+        /// @dev Minimum dormancy window required by this policy (seconds).
         uint256 minDormancySeconds;
+        /// @dev Minimum historical balance on the source chain (base units).
         uint256 minHistoricalBalance;
+        /// @dev Maximum RESURGE reward per single claim (wei).
         uint256 maxRewardPerClaim;
+        /// @dev Maximum RESURGE reward per epoch across all claims of this policy (wei).
         uint256 maxRewardPerEpoch;
+        /// @dev Minimum ChronoNode confidence tier accepted (1–9).
         uint8 minConfidenceTier;
     }
 
-    // State Variables
+    // ── State Variables ───────────────────────────────────────────────────────
+
+    /// @notice DormancyRewardController that handles SP1 proof verification and reward minting.
     address public rewardController;
+    /// @notice Default policy applied when no chain-specific policy overrides exist.
     ClaimPolicy public defaultPolicy;
 
+    /// @notice Prevents the same claim ID from being submitted twice.
     mapping(bytes32 => bool) public consumedClaims;
+    /// @notice Prevents the same proof hash from being reused across multiple claims.
     mapping(bytes32 => bool) public consumedProofs;
+    /// @notice Tracks the current lifecycle state of each claim ID.
     mapping(bytes32 => ClaimStatus) public claimStatus;
+    /// @notice Active and historical reward campaigns.
     mapping(uint256 => Campaign) public campaigns;
+    /// @notice Chain-specific policy overrides (key = sourceChainId bytes32).
     mapping(bytes32 => ClaimPolicy) public claimPolicies;
+    /// @notice Full claim record indexed by claim ID.
     mapping(bytes32 => LegacyClaim) public claims;
 
+    /// @notice Known vault addresses per chain (used to validate TransferToVault claims).
     mapping(bytes32 => string) public vaultAddresses;
+    /// @notice Known burn addresses per chain (used to validate BurnProof claims).
     mapping(bytes32 => string) public burnAddresses;
 
-    // Custom Errors
+    // ── Custom Errors ─────────────────────────────────────────────────────────
+
+    /// @notice Claim with this ID has already been fully processed.
     error LegacyClaimRegistry_ClaimAlreadyConsumed(bytes32 claimId);
+    /// @notice Proof hash has already been used in a previously processed claim.
     error LegacyClaimRegistry_ProofAlreadyConsumed(bytes32 proofHash);
+    /// @notice Claim is quarantined and cannot be released without RISK_MANAGER_ROLE.
     error LegacyClaimRegistry_ClaimQuarantined(bytes32 claimId);
+    /// @notice Claim is not in Pending state; operation requires Pending status.
     error LegacyClaimRegistry_ClaimNotPending(bytes32 claimId);
+    /// @notice Claim status is incompatible with the requested operation.
     error LegacyClaimRegistry_ClaimStatusInvalid(bytes32 claimId);
+    /// @notice The campaign referenced by this claim is not active.
     error LegacyClaimRegistry_CampaignInactive(uint256 campaignId);
+    /// @notice The campaign has passed its endTime.
     error LegacyClaimRegistry_CampaignExpired(uint256 campaignId);
+    /// @notice Caller does not hold DORMANCY_ORACLE_ROLE.
     error LegacyClaimRegistry_UnauthorizedOracle();
+    /// @notice A required address parameter was zero.
     error LegacyClaimRegistry_InvalidAddress();
+    /// @notice Claim failed one or more ClaimPolicy checks.
     error LegacyClaimRegistry_PolicyValidationFailed();
+    /// @notice rewardController has not been set yet.
     error LegacyClaimRegistry_RewardControllerNotSet();
+    /// @notice confidenceTier is out of the valid range (1–9).
     error LegacyClaimRegistry_InvalidConfidenceTier(uint8 tier);
+    /// @notice Reward amount exceeds maxRewardPerClaim or maxRewardPerEpoch policy cap.
     error LegacyClaimRegistry_RewardCapExceeded();
 
-    // Events
+    // ── Events ────────────────────────────────────────────────────────────────
+
+    /// @notice Emitted when a new claim is accepted and queued for minting.
     event LegacyClaimSubmitted(
         bytes32 indexed claimId,
         bytes32 indexed sourceChainId,
@@ -112,17 +174,29 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         LegacyClaimType claimType,
         uint256 rewardAmount
     );
+    /// @notice Emitted when a claim is flagged and held pending risk review.
     event ClaimQuarantined(bytes32 indexed claimId, string reason);
+    /// @notice Emitted when a quarantined claim is cleared for minting.
     event ClaimReleased(bytes32 indexed claimId);
+    /// @notice Emitted when a claim is permanently rejected.
     event ClaimRejected(bytes32 indexed claimId);
+    /// @notice Emitted when RESURGE is minted for an accepted claim.
     event ClaimMinted(bytes32 indexed claimId, address indexed to, uint256 amount);
+    /// @notice Emitted when a campaign is created or its active flag changes.
     event CampaignUpdated(uint256 indexed campaignId, bool active);
+    /// @notice Emitted when a chain-specific policy is updated.
     event PolicyUpdated(bytes32 indexed sourceChainId, bool enabled);
+    /// @notice Emitted when the default claim policy is replaced.
     event DefaultPolicyUpdated();
+    /// @notice Emitted when the DormancyRewardController address is updated.
     event RewardControllerUpdated(address indexed controller);
+    /// @notice Emitted when a proof hash from a pre-LACE claim is grandfathered in.
     event ProofGrandfathered(bytes32 indexed proofHash);
+    /// @notice Emitted when a claim ID from a pre-LACE claim is grandfathered in.
     event ClaimGrandfathered(bytes32 indexed claimId);
+    /// @notice Emitted when the vault address for a source chain is updated.
     event VaultAddressUpdated(bytes32 indexed sourceChainId, string vaultAddress);
+    /// @notice Emitted when the burn address for a source chain is updated.
     event BurnAddressUpdated(bytes32 indexed sourceChainId, string burnAddress);
 
     /// @custom:oz-upgrades-unsafe-allow constructor
@@ -130,11 +204,14 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         _disableInitializers();
     }
 
+    /// @notice Initializes the registry proxy. Called once immediately after deployment.
+    /// @param _timelock TimelockController address that will govern this contract.
     function initialize(address _timelock) public initializer {
         if (_timelock == address(0)) revert LegacyClaimRegistry_InvalidAddress();
 
         __AccessControl_init();
         __Pausable_init();
+        __ReentrancyGuard_init();
 
         _grantRole(DEFAULT_ADMIN_ROLE, _timelock);
         _grantRole(TIMELOCK_ROLE, _timelock);
@@ -146,7 +223,11 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         _grantRole(RISK_MANAGER_ROLE, msg.sender);
     }
 
-    /// @notice Calculates canonical claim ID
+    /// @notice Computes the canonical claim ID for a LegacyClaim struct.
+    /// @dev Deterministic: same claim fields always produce the same ID.
+    ///      Used as the key for consumedClaims, claimStatus, and claims mappings.
+    /// @param claim The claim to hash.
+    /// @return Keccak256 digest of the ABI-encoded claim fields.
     function getClaimId(LegacyClaim calldata claim) public pure returns (bytes32) {
         return keccak256(
             abi.encode(
@@ -247,7 +328,7 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         uint64 currentBlock,
         uint64 thresholdBlocks,
         LegacyClaim calldata claim
-    ) external whenNotPaused {
+    ) external whenNotPaused nonReentrant {
         bytes32 claimId = getClaimId(claim);
 
         if (consumedClaims[claimId]) revert LegacyClaimRegistry_ClaimAlreadyConsumed(claimId);
@@ -291,7 +372,9 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         IDormancyRewardController(rewardController).mintReward(claim.evmWallet, claim.rewardAmount, claim.sourceChainId);
     }
 
-    /// @notice Quarantines a claim manually
+    /// @notice Flags a Pending claim for risk review, blocking minting until released or rejected.
+    /// @param claimId Claim ID to quarantine (must be in Pending state).
+    /// @param reason  Human-readable quarantine reason logged in the event.
     function markClaimQuarantined(
         bytes32 claimId,
         string calldata reason
@@ -301,7 +384,8 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         emit ClaimQuarantined(claimId, reason);
     }
 
-    /// @notice Releases a quarantined claim for minting
+    /// @notice Clears a quarantined claim and mints the reward. Claim must be Quarantined.
+    /// @param claimId Claim ID to release.
     function releaseClaim(bytes32 claimId) external onlyRole(RISK_MANAGER_ROLE) whenNotPaused {
         if (claimStatus[claimId] != ClaimStatus.Quarantined) revert LegacyClaimRegistry_ClaimStatusInvalid(claimId);
 
@@ -320,7 +404,8 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         IDormancyRewardController(rewardController).mintReward(claim.evmWallet, claim.rewardAmount, claim.sourceChainId);
     }
 
-    /// @notice Rejects a quarantined claim
+    /// @notice Permanently rejects a quarantined claim. No reward is minted.
+    /// @param claimId Claim ID to reject (must be in Quarantined state).
     function rejectClaim(bytes32 claimId) external onlyRole(RISK_MANAGER_ROLE) whenNotPaused {
         if (claimStatus[claimId] != ClaimStatus.Quarantined) revert LegacyClaimRegistry_ClaimStatusInvalid(claimId);
 
@@ -328,7 +413,9 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         emit ClaimRejected(claimId);
     }
 
-    /// @notice Grandfathers existing processed proof hashes to prevent re-submission
+    /// @notice Marks pre-LACE proof hashes as consumed so they cannot be re-submitted.
+    /// @dev Used once during migration from submitDormancyProof() to LegacyClaimRegistry.
+    /// @param proofHashes Array of proof hashes to grandfather in.
     function grandfatherProofs(bytes32[] calldata proofHashes) external onlyRole(TIMELOCK_ROLE) {
         for (uint256 i = 0; i < proofHashes.length; i++) {
             if (proofHashes[i] != bytes32(0)) {
@@ -338,7 +425,9 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         }
     }
 
-    /// @notice Grandfathers existing processed claim IDs to prevent re-submission
+    /// @notice Marks pre-LACE claim IDs as consumed and sets status to Minted.
+    /// @dev Used once during migration so historical claims cannot be replayed.
+    /// @param claimIds Array of claim IDs to grandfather in.
     function grandfatherClaims(bytes32[] calldata claimIds) external onlyRole(TIMELOCK_ROLE) {
         for (uint256 i = 0; i < claimIds.length; i++) {
             if (claimIds[i] != bytes32(0)) {
@@ -349,7 +438,9 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         }
     }
 
-    /// @notice Set specific policy for a chain
+    /// @notice Sets a chain-specific ClaimPolicy, overriding the default for that chain.
+    /// @param sourceChainId bytes32 chain identifier (e.g. keccak256("bitcoin")).
+    /// @param policy        New policy to apply for this chain.
     function setClaimPolicy(
         bytes32 sourceChainId,
         ClaimPolicy calldata policy
@@ -358,20 +449,24 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         emit PolicyUpdated(sourceChainId, policy.enabled);
     }
 
-    /// @notice Set default policy
+    /// @notice Replaces the global default policy applied to chains without a specific override.
+    /// @param policy New default ClaimPolicy.
     function setDefaultPolicy(ClaimPolicy calldata policy) external onlyRole(TIMELOCK_ROLE) {
         defaultPolicy = policy;
         emit DefaultPolicyUpdated();
     }
 
-    /// @notice Set reward controller address
+    /// @notice Updates the DormancyRewardController address used for proof verification and minting.
+    /// @param controller New controller address; must be non-zero.
     function setRewardController(address controller) external onlyRole(TIMELOCK_ROLE) {
         if (controller == address(0)) revert LegacyClaimRegistry_InvalidAddress();
         rewardController = controller;
         emit RewardControllerUpdated(controller);
     }
 
-    /// @notice Set vault address for a chain
+    /// @notice Sets the known vault address for a non-EVM chain (used in TransferToVault validation).
+    /// @param sourceChainId bytes32 chain identifier.
+    /// @param vaultAddress  Native-chain address string (e.g. Bitcoin P2PKH).
     function setVaultAddress(
         bytes32 sourceChainId,
         string calldata vaultAddress
@@ -380,7 +475,9 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         emit VaultAddressUpdated(sourceChainId, vaultAddress);
     }
 
-    /// @notice Set burn address for a chain
+    /// @notice Sets the known unspendable burn address for a non-EVM chain (BurnProof validation).
+    /// @param sourceChainId bytes32 chain identifier.
+    /// @param burnAddress   Native-chain address string (e.g. "1111111111111111111114oLvT2" for BTC).
     function setBurnAddress(
         bytes32 sourceChainId,
         string calldata burnAddress
@@ -389,13 +486,17 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         emit BurnAddressUpdated(sourceChainId, burnAddress);
     }
 
-    /// @notice Configure a campaign
+    /// @notice Creates or updates a reward campaign.
+    /// @param id       Campaign ID (1-based; 0 means no campaign affiliation).
+    /// @param campaign Campaign struct with timing and reward cap parameters.
     function setCampaign(uint256 id, Campaign calldata campaign) external onlyRole(TIMELOCK_ROLE) {
         campaigns[id] = campaign;
         emit CampaignUpdated(id, campaign.active);
     }
 
-    // Internal Helpers
+    // ── Internal Helpers ──────────────────────────────────────────────────────
+
+    /// @dev Returns the effective policy for a chain: chain-specific if set and enabled, else default.
     function _getPolicy(bytes32 sourceChainId) internal view returns (ClaimPolicy memory) {
         ClaimPolicy memory policy = claimPolicies[sourceChainId];
         if (policy.enabled) {
@@ -404,6 +505,7 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         return defaultPolicy;
     }
 
+    /// @dev Reverts with PolicyValidationFailed if any policy constraint is violated by the claim.
     function _validatePolicy(LegacyClaim calldata claim) internal view {
         ClaimPolicy memory policy = _getPolicy(claim.sourceChainId);
         if (!policy.enabled) revert LegacyClaimRegistry_PolicyValidationFailed();
@@ -434,6 +536,7 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         if (claim.confidenceTier < policy.minConfidenceTier) revert LegacyClaimRegistry_PolicyValidationFailed();
     }
 
+    /// @inheritdoc UUPSUpgradeable
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
 }
 

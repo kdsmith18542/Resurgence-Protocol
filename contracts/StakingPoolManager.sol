@@ -31,6 +31,8 @@ interface IDeadCoinStakingPool {
     function TIMELOCK_ROLE() external view returns (bytes32);
     function rewardRatePerSecond() external view returns (uint256);
     function totalStakedSupply() external view returns (uint256);
+    function stakeFor(address user, uint256 amount) external;
+    function claimRewardsFor(address user) external;
 }
 
 /// @title StakingPoolManager - Registry and factory for DeadCoinStakingPools
@@ -39,28 +41,45 @@ interface IDeadCoinStakingPool {
 contract StakingPoolManager is Initializable, AccessControlUpgradeable, PausableUpgradeable, ReentrancyGuardUpgradeable, UUPSUpgradeable {
     using SafeERC20 for IERC20;
 
+    /// @notice Role required for governance actions and UUPS upgrades.
     bytes32 public constant TIMELOCK_ROLE = keccak256("TIMELOCK_ROLE");
+    /// @notice Role that can pause all pools in an emergency.
     bytes32 public constant EMERGENCY_PAUSER = keccak256("EMERGENCY_PAUSER");
-    
+
+    /// @notice A staking pool for this dead coin already exists.
     error StakingPoolManager_PoolExists();
+    /// @notice A required address parameter was zero.
     error StakingPoolManager_InvalidAddress();
+    /// @notice No pool found for the given dead coin address.
     error StakingPoolManager_PoolNotFound();
 
-    // Dynamic reward rate parameters
+    /// @notice When true, applyDynamicRateAll() adjusts reward rates based on pool TVL.
     bool public dynamicRateEnabled;
+    /// @notice Starting reward rate used when creating new pools and for dynamic rate baseline (wei/s).
     uint256 public baseRewardRatePerSecond;
-    uint256 public tvlDecayFactor;       // Basis points of rate reduction per 1M TVL (e.g. 100 = 1%)
+    /// @notice Rate reduction applied per 1 million units of TVL (basis points, e.g. 100 = 1%).
+    uint256 public tvlDecayFactor;
+    /// @notice Floor reward rate — dynamic rate will never go below this (wei/s).
     uint256 public minRewardRatePerSecond;
+    /// @notice Ceiling reward rate — dynamic rate will never exceed this (wei/s).
     uint256 public maxRewardRatePerSecond;
 
+    /// @notice Maps dead coin token address → its deployed DeadCoinStakingPool proxy address.
     mapping(address => address) public deadCoinToPoolAddress;
+    /// @notice Ordered list of all registered dead coin addresses (used for enumeration).
     address[] public supportedDeadCoins;
+    /// @notice ResurgeToken address passed to newly deployed pools.
     address public resurgenceTokenAddress;
+    /// @notice RewardDistributor address passed to newly deployed pools.
     address public rewardDistributorAddress;
+    /// @notice UUPS implementation contract cloned for each new DeadCoinStakingPool proxy.
     address public stakingPoolImplementation;
 
+    /// @notice Emitted when a new staking pool is deployed and registered.
     event StakingPoolAdded(address indexed deadCoinAddress, address indexed poolAddress, uint256 initialRewardRate);
+    /// @notice Emitted when the reward rate of a pool is changed.
     event RewardRateUpdated(address indexed deadCoinAddress, uint256 newRatePerSecond);
+    /// @notice Emitted when a pool is paused.
     event StakingPoolPaused(address indexed deadCoinAddress, address indexed poolAddress);
     event StakingPoolUnpaused(address indexed deadCoinAddress, address indexed poolAddress);
     event StakingPoolRemoved(address indexed deadCoinAddress, address indexed poolAddress);
@@ -227,14 +246,17 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
         // Apply local state updates first; external call occurs after these checks/effects.
         delete deadCoinToPoolAddress[_deadCoinAddress];
 
-        // Remove from supportedDeadCoins array
-        for (uint i = 0; i < supportedDeadCoins.length; i++) {
+        // Swap-and-pop: find index, move last element in, then pop once outside the loop
+        uint256 len = supportedDeadCoins.length;
+        bool found = false;
+        for (uint i = 0; i < len; i++) {
             if (supportedDeadCoins[i] == _deadCoinAddress) {
-                supportedDeadCoins[i] = supportedDeadCoins[supportedDeadCoins.length - 1];
-                supportedDeadCoins.pop();
+                supportedDeadCoins[i] = supportedDeadCoins[len - 1];
+                found = true;
                 break;
             }
         }
+        if (found) supportedDeadCoins.pop();
 
         RewardDistributor(rewardDistributorAddress).unauthorizeStakingPool(poolAddress);
         emit StakingPoolRemoved(_deadCoinAddress, poolAddress);
@@ -244,6 +266,7 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
     /// @dev User must approve StakingPoolManager for each dead coin before calling. Limited to 50 pools per tx.
     /// @param _deadCoinAddresses Array of dead coin addresses to stake to
     /// @param _amounts Array of amounts to stake in each pool
+    // slither-disable-next-line calls-loop
     function batchStake(address[] calldata _deadCoinAddresses, uint256[] calldata _amounts) external whenNotPaused nonReentrant {
         require(_deadCoinAddresses.length == _amounts.length, "Array length mismatch");
         require(_deadCoinAddresses.length <= 50, "Batch size too large");
@@ -255,25 +278,20 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
                 IERC20 deadCoin = IERC20(_deadCoinAddresses[i]);
                 deadCoin.safeTransferFrom(msg.sender, address(this), _amounts[i]);
                 deadCoin.forceApprove(poolAddress, _amounts[i]);
-                (bool success, ) = poolAddress.call(
-                    abi.encodeWithSignature("stakeFor(address,uint256)", msg.sender, _amounts[i])
-                );
-                require(success, "Stake failed");
+                IDeadCoinStakingPool(poolAddress).stakeFor(msg.sender, _amounts[i]);
             }
         }
     }
 
     /// @notice Batch-claims rewards from multiple pools for the caller
     /// @param _deadCoinAddresses Array of dead coin addresses to claim rewards from
+    // slither-disable-next-line calls-loop
     function batchClaimRewards(address[] calldata _deadCoinAddresses) external whenNotPaused nonReentrant {
         require(_deadCoinAddresses.length <= 50, "Batch size too large");
         for (uint i = 0; i < _deadCoinAddresses.length; i++) {
             address poolAddress = deadCoinToPoolAddress[_deadCoinAddresses[i]];
             if (poolAddress != address(0)) {
-                (bool success, ) = poolAddress.call(
-                    abi.encodeWithSignature("claimRewardsFor(address)", msg.sender)
-                );
-                require(success, "Claim failed");
+                IDeadCoinStakingPool(poolAddress).claimRewardsFor(msg.sender);
             }
         }
     }
@@ -360,6 +378,7 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
     }
 
     /// @notice Batch applies dynamic rates to all pools
+    // slither-disable-next-line calls-loop
     function applyDynamicRateAll() public onlyRole(TIMELOCK_ROLE) whenNotPaused nonReentrant {
         uint256 limit = supportedDeadCoins.length > 50 ? 50 : supportedDeadCoins.length;
         uint256 multiplier = RewardDistributor(rewardDistributorAddress).getEmissionMultiplier();

@@ -314,6 +314,61 @@ export async function fetchUserRewardClaims(userAddress: string, first: number =
   `).then((d: any) => d?.rewardClaimEvents || []);
 }
 
+export interface SubgraphLegacyClaim {
+  id: string;
+  sourceChainId: string;
+  sourceAddressHash: string;
+  evmWallet: { id: string };
+  claimType: number;
+  confidenceTier: number;
+  dormancySeconds: string;
+  rewardAmount: string;
+  status: string;
+  submittedAt: string;
+}
+
+export async function fetchLegacyClaim(id: string): Promise<SubgraphLegacyClaim | null> {
+  return query(`
+    {
+      legacyClaim(id: "${id.toLowerCase()}") {
+        id
+        sourceChainId
+        sourceAddressHash
+        evmWallet { id }
+        claimType
+        confidenceTier
+        dormancySeconds
+        rewardAmount
+        status
+        submittedAt
+      }
+    }
+  `).then((d: any) => d?.legacyClaim || null);
+}
+
+export async function fetchLegacyClaims(first: number = 50): Promise<SubgraphLegacyClaim[]> {
+  return query(`
+    {
+      legacyClaims(
+        first: ${first},
+        orderBy: submittedAt,
+        orderDirection: desc
+      ) {
+        id
+        sourceChainId
+        sourceAddressHash
+        evmWallet { id }
+        claimType
+        confidenceTier
+        dormancySeconds
+        rewardAmount
+        status
+        submittedAt
+      }
+    }
+  `).then((d: any) => d?.legacyClaims || []);
+}
+
 export async function fetchAllUsers(first: number = 100): Promise<any[]> {
   return query(`
     {

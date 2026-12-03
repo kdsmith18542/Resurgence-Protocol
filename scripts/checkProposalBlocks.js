@@ -1,7 +1,7 @@
 const hre = require("hardhat");
 
 async function main() {
-  const txHash = "0xbe9b1a0cc67c4503c469cffc728333b7fbe5fa4e710b44ec50afbcb46c3be86c";
+  const txHash = process.env.TX_HASH || "0xdda0832b15d7a40cb0dda71d3b0ddfaf0735539fbd857418cf742f737b7e78ee";
   const tx = await hre.ethers.provider.getTransaction(txHash);
   if (!tx) {
     console.log("Transaction not found on chain yet!");

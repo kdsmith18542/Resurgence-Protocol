@@ -10,6 +10,7 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "@openzeppelin/contracts/utils/structs/Checkpoints.sol";
 import "./ResurgeToken.sol";
 import "./RewardDistributor.sol";
+import {IResurgeStakingPool} from "./ResurgenceGovernance.sol";
 
 error ResurgeStaking_InvalidAmount();
 error ResurgeStaking_InsufficientBalance();
@@ -33,49 +34,79 @@ contract ResurgeStakingPool is
     AccessControlUpgradeable,
     PausableUpgradeable,
     ReentrancyGuardUpgradeable,
-    UUPSUpgradeable
+    UUPSUpgradeable,
+    IResurgeStakingPool
 {
     using Checkpoints for Checkpoints.Trace208;
 
+    /// @notice Role required for governance config changes and UUPS upgrades.
     bytes32 public constant TIMELOCK_ROLE = keccak256("TIMELOCK_ROLE");
+    /// @notice Role that can pause the pool in an emergency.
     bytes32 public constant EMERGENCY_PAUSER = keccak256("EMERGENCY_PAUSER");
+    /// @notice Role that can update the per-second reward rate.
     bytes32 public constant RATE_SETTER_ROLE = keccak256("RATE_SETTER_ROLE");
 
+    /// @notice The RESURGE ERC-20 token staked in this pool.
     ResurgeToken public resurgeToken;
+    /// @notice Address of the RewardDistributor used to mint RESURGE rewards.
     address public rewardDistributor;
 
+    /// @notice RESURGE minted per second across all stakers (wei per second).
     uint256 public rewardRatePerSecond;
+    /// @notice Block timestamp of the last global reward accumulator update.
     uint256 public lastUpdateTime;
+    /// @notice Accumulated RESURGE per staked token (scaled by 1e18).
     uint256 public rewardPerTokenStored;
 
+    /// @notice Amount of RESURGE staked by each user (wei).
     mapping(address => uint256) public userStakedAmount;
+    /// @notice Snapshot of rewardPerTokenStored at each user's last interaction.
     mapping(address => uint256) public userRewardPerTokenPaid;
+    /// @notice Pending (raw, unboosted) rewards for each user (wei).
     mapping(address => uint256) public userRewards;
+    /// @notice Block timestamp when a user's current position was opened (used for lock period).
     mapping(address => uint256) public userStakedAt;
+    /// @notice Current staked-vote delegatee for each user. Defaults to self if unset.
     mapping(address => address) public userDelegation;
 
+    /// @notice Total RESURGE currently staked in this pool (wei).
     uint256 public totalStakedSupply;
+    /// @notice Minimum stake duration before unstaking without penalty (seconds).
     uint256 public minStakeDuration;
+    /// @notice Early-unstake penalty in basis points (e.g. 500 = 5%).
     uint256 public earlyUnstakePenaltyBps;
 
-    // Boost multiplier (basis points, 10000 = 1x). Boosts affect rewards only, never vote weight.
+    /// @notice Default reward boost multiplier in basis points (10000 = 1.00x).
+    /// @dev Boosts affect reward minting only — staked vote weight is never boosted.
     uint256 public baseBoostBps;
+    /// @notice Per-user reward boost override in basis points. 0 means use baseBoostBps.
     mapping(address => uint256) public userBoostBps;
 
-    // Staked vote checkpoints — keyed by delegatee address, value = delegated stake weight.
-    // Consumes 3 slots from __gap (was 44, now 41).
+    /// @notice Per-delegatee staked-vote checkpoints for historical governor queries.
+    /// @dev Consumes 3 slots from __gap (was 44, now 41).
     mapping(address => Checkpoints.Trace208) private _stakedVoteCheckpoints;
+    /// @notice Total-staked checkpoints for quorum calculations at past block numbers.
     Checkpoints.Trace208 private _totalStakedCheckpoints;
+    /// @notice Hard cap on per-user boost multiplier (basis points).
     uint256 public maxBoostBps;
 
+    /// @notice Emitted when a user stakes RESURGE.
     event Staked(address indexed user, uint256 amount, address delegation);
+    /// @notice Emitted when a user unstakes RESURGE; penalty is the amount burned for early exit.
     event Unstaked(address indexed user, uint256 amount, uint256 penalty);
+    /// @notice Emitted when a user claims accrued rewards.
     event RewardsClaimed(address indexed user, uint256 amount);
+    /// @notice Emitted when the global reward rate is changed.
     event RewardRateUpdated(uint256 newRatePerSecond);
+    /// @notice Emitted when a per-user boost multiplier is set by governance.
     event BoostUpdated(address indexed user, uint256 newBoostBps);
+    /// @notice Emitted when the maximum boost cap is updated.
     event MaxBoostUpdated(uint256 newMaxBoostBps);
+    /// @notice Emitted when a user changes their staked-vote delegation.
     event DelegationUpdated(address indexed user, address indexed delegatee);
+    /// @notice Emitted when the minimum stake duration is updated.
     event MinStakeDurationUpdated(uint256 newDuration);
+    /// @notice Emitted when the early-unstake penalty is updated.
     event EarlyUnstakePenaltyUpdated(uint256 newPenaltyBps);
 
     /// @custom:oz-upgrades-unsafe-allow constructor
@@ -83,6 +114,11 @@ contract ResurgeStakingPool is
         _disableInitializers();
     }
 
+    /// @notice Initializes the proxy. Called once immediately after deployment.
+    /// @param _resurgeToken       Address of the ResurgeToken ERC-20 contract.
+    /// @param _rewardDistributor  Address of the RewardDistributor for minting rewards.
+    /// @param _timelock           TimelockController address that will govern this pool.
+    /// @param _initialRewardRate  Initial RESURGE reward per second across all stakers (wei/s).
     function initialize(
         address _resurgeToken,
         address _rewardDistributor,
@@ -244,6 +280,7 @@ contract ResurgeStakingPool is
         emit Unstaked(msg.sender, _amount, penalty);
     }
 
+    /// @notice Claims all accrued boosted RESURGE rewards to the caller's wallet.
     function claimRewards() public whenNotPaused updateReward(msg.sender) nonReentrant {
         uint256 boost = userBoostBps[msg.sender] > 0 ? userBoostBps[msg.sender] : baseBoostBps;
         uint256 rewards = (userRewards[msg.sender] * boost) / 10000;
@@ -255,6 +292,8 @@ contract ResurgeStakingPool is
         }
     }
 
+    /// @notice Claims accrued rewards and immediately re-stakes them, resetting the lock timer.
+    /// @dev Rewards are minted directly to this contract then credited to the user's staked balance.
     function claimAndRestake() external whenNotPaused updateReward(msg.sender) nonReentrant {
         uint256 boost = userBoostBps[msg.sender] > 0 ? userBoostBps[msg.sender] : baseBoostBps;
         uint256 rewards = (userRewards[msg.sender] * boost) / 10000;
@@ -287,6 +326,8 @@ contract ResurgeStakingPool is
         _delegateStaked(msg.sender, delegatee == address(0) ? msg.sender : delegatee);
     }
 
+    /// @notice Alias for delegateStakedVotes. Kept for compatibility.
+    /// @param _delegatee Address to delegate to. address(0) = self-delegation.
     function setDelegate(address _delegatee) external {
         _delegateStaked(msg.sender, _delegatee == address(0) ? msg.sender : _delegatee);
     }
@@ -341,11 +382,16 @@ contract ResurgeStakingPool is
         return _totalStakedCheckpoints.upperLookupRecent(uint48(blockNumber));
     }
 
+    /// @notice Updates the global reward emission rate.
+    /// @param _newRatePerSecond New RESURGE emission per second across all stakers (wei/s).
     function setRewardRate(uint256 _newRatePerSecond) external onlyRole(RATE_SETTER_ROLE) whenNotPaused updateReward(address(0)) {
         rewardRatePerSecond = _newRatePerSecond;
         emit RewardRateUpdated(_newRatePerSecond);
     }
 
+    /// @notice Sets a custom reward boost multiplier for a specific user.
+    /// @param _user     User to boost.
+    /// @param _boostBps Boost in basis points (10000 = 1.00x, must be ≥ 10000 and ≤ maxBoostBps).
     function setUserBoost(address _user, uint256 _boostBps) external onlyRole(TIMELOCK_ROLE) {
         require(_boostBps >= 10000, "Boost must be >= 1x");
         require(_boostBps <= maxBoostBps, "Boost exceeds maximum");
@@ -353,30 +399,43 @@ contract ResurgeStakingPool is
         emit BoostUpdated(_user, _boostBps);
     }
 
+    /// @notice Updates the hard cap on per-user boost multipliers.
+    /// @param _maxBoostBps New cap in basis points (must be ≥ 10000).
     function setMaxBoost(uint256 _maxBoostBps) external onlyRole(TIMELOCK_ROLE) {
         require(_maxBoostBps >= 10000, "Max boost must be >= 1x");
         maxBoostBps = _maxBoostBps;
         emit MaxBoostUpdated(_maxBoostBps);
     }
 
+    /// @notice Updates the minimum stake duration before penalty-free unstaking.
+    /// @param _duration New minimum duration in seconds.
     function setMinStakeDuration(uint256 _duration) external onlyRole(TIMELOCK_ROLE) {
         minStakeDuration = _duration;
         emit MinStakeDurationUpdated(_duration);
     }
 
+    /// @notice Updates the early-unstake penalty rate. Hard cap of 25%.
+    /// @param _penaltyBps New penalty in basis points (max 2500).
     function setEarlyUnstakePenalty(uint256 _penaltyBps) external onlyRole(TIMELOCK_ROLE) {
         require(_penaltyBps <= 2500, "Max 25% penalty");
         earlyUnstakePenaltyBps = _penaltyBps;
         emit EarlyUnstakePenaltyUpdated(_penaltyBps);
     }
 
+    /// @notice Pauses all staking, unstaking, and reward operations. Emergency use only.
     function pause() external onlyRole(EMERGENCY_PAUSER) { _pause(); }
+
+    /// @notice Unpauses the pool.
     function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) { _unpause(); }
 
+    /// @notice Returns the raw staked balance of a user (without boost).
+    /// @param _account User address.
+    /// @return Staked RESURGE balance in wei.
     function getVotingPower(address _account) public view returns (uint256) {
         return userStakedAmount[_account];
     }
 
+    /// @inheritdoc UUPSUpgradeable
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
 
     uint256[41] private __gap;

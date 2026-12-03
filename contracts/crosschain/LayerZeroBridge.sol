@@ -45,6 +45,7 @@ contract LayerZeroBridge is ICrossChainBridge, Ownable, ReentrancyGuard {
             payload
         );
 
+        // slither-disable-next-line low-level-calls
         (bool success, ) = lzEndpoint.call{value: msg.value}(
             abi.encodeWithSignature(
                 "send(uint16,bytes,uint256,address,bytes,uint256)",
@@ -100,6 +101,7 @@ contract LayerZeroBridge is ICrossChainBridge, Ownable, ReentrancyGuard {
 
     function withdrawNative(address to, uint256 amount) external onlyOwner nonReentrant {
         require(to != address(0), "Invalid recipient");
+        // slither-disable-next-line low-level-calls
         (bool success, ) = to.call{value: amount}("");
         if (!success) revert MessageDeliveryFailed();
     }

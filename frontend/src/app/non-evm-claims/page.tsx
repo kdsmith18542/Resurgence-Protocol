@@ -1,8 +1,8 @@
 'use client';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useAccount, useChainId, useReadContract } from 'wagmi';
-import { pad, stringToHex } from 'viem';
+import { useAccount, useChainId, useReadContract, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
+import { pad, stringToHex, keccak256, toHex } from 'viem';
 import { ABIS } from '@/lib/abis';
 import { getContractAddress } from '@/lib/contracts';
 
@@ -47,6 +47,19 @@ export default function NonEvmClaimsPage() {
   const [confidenceScore, setConfidenceScore] = useState<number | null>(null);
   const [zkvmProgress, setZkvmProgress] = useState(0);
   const [isZkvmGenerating, setIsZkvmGenerating] = useState(false);
+  const [dormantYears, setDormantYears] = useState(3);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Demo mode is strictly opt-in via explicit ?demo=1. Default is live
+  // Sepolia endpoints (contract reads + ChronoNode URL from env).
+  const [isDemo, setIsDemo] = useState(false);
+  useEffect(() => {
+    try {
+      setIsDemo(new URLSearchParams(window.location.search).get('demo') === '1');
+    } catch {
+      /* non-browser render — stay on live defaults */
+    }
+  }, []);
 
   // Auto-connect step routing
   useEffect(() => {
@@ -57,12 +70,46 @@ export default function NonEvmClaimsPage() {
     }
   }, [isConnected, step]);
 
-  // Generate unique challenge if signature mode is chosen
+  // Generate deterministic challenge from wallet address + session timestamp
   useEffect(() => {
-    if (claimMode === 'signature') {
-      setSigChallenge(`LACE-CHALLENGE-${Math.floor(Math.random() * 1000000)}`);
+    if (claimMode === 'signature' && evmWallet) {
+      const sessionNonce = Math.floor(Date.now() / 60000); // changes every 60s max
+      setSigChallenge(`LACE-CHALLENGE-${evmWallet.slice(2, 10).toUpperCase()}-${sessionNonce}`);
     }
-  }, [claimMode]);
+  }, [claimMode, evmWallet]);
+
+  // Contract write
+  const { writeContract, data: onChainTxHash, isPending: isWritePending, error: writeError } = useWriteContract();
+  const { isSuccess: isTxConfirmed } = useWaitForTransactionReceipt({
+    hash: onChainTxHash,
+    query: { enabled: !!onChainTxHash },
+  });
+
+  useEffect(() => {
+    if (onChainTxHash && claimStatus === 'ingesting') {
+      setClaimStatus('attesting');
+      // Confidence is determined by claim mode, not random
+      const modeScore: Record<string, number> = {
+        transfer: 99, burn: 99, lock: 97, zkvm: 95, signature: 72,
+      };
+      setConfidenceScore(claimMode ? (modeScore[claimMode] ?? 70) : 70);
+    }
+  }, [onChainTxHash, claimStatus, claimMode]);
+
+  useEffect(() => {
+    if (isTxConfirmed && claimStatus === 'attesting') {
+      setClaimStatus('minting');
+      setTimeout(() => setClaimStatus('completed'), 1500);
+    }
+  }, [isTxConfirmed, claimStatus]);
+
+  useEffect(() => {
+    if (writeError && claimStatus !== 'idle') {
+      setSubmitError(writeError.message?.slice(0, 120) || 'Transaction rejected');
+      setStep(5);
+      setClaimStatus('idle');
+    }
+  }, [writeError, claimStatus]);
 
   // Contract Read for configured vault/burn addresses
   const registryAddress = getContractAddress(chainId, 'LegacyClaimRegistry') as `0x${string}`;
@@ -87,56 +134,114 @@ export default function NonEvmClaimsPage() {
     query: { enabled: !!registryAddress && !!selectedChain },
   });
 
-  // Mock Fallbacks if contract not deployed or returns empty
+  // Destination vault/burn addresses: live contract reads by default.
+  // Hardcoded placeholders are demo-only (?demo=1) and never the default —
+  // live mode returns '' when the registry is unconfigured so the UI can warn.
   const getDestinationAddress = () => {
     if (claimMode === 'transfer') {
       if (contractVaultAddress && contractVaultAddress !== '') return contractVaultAddress as string;
-      return selectedChain === 'btc'
-        ? 'tb1qj80x5fspw34d28px8szx7d0spw34d28p999999'
-        : 'ndogeVaultAddressPlaceholder999999';
+      if (isDemo) {
+        return selectedChain === 'btc'
+          ? 'tb1qj80x5fspw34d28px8szx7d0spw34d28p999999'
+          : 'ndogeVaultAddressPlaceholder999999';
+      }
+      return '';
     } else if (claimMode === 'burn') {
       if (contractBurnAddress && contractBurnAddress !== '') return contractBurnAddress as string;
-      return selectedChain === 'btc'
-        ? '1111111111111111111114oLvT2'
-        : 'D111111111111111111111111111115zD4T';
+      if (isDemo) {
+        return selectedChain === 'btc'
+          ? '1111111111111111111114oLvT2'
+          : 'D111111111111111111111111111115zD4T';
+      }
+      return '';
     }
     return '';
   };
 
-  // Submit flow simulation
+  const claimTypeMap: Record<NonNullable<ClaimMode>, number> = {
+    transfer: 1,
+    burn: 2,
+    lock: 3,
+    signature: 4,
+    zkvm: 8,
+  };
+
+  const confidenceTierMap: Record<NonNullable<ClaimMode>, number> = {
+    transfer: 1,
+    burn: 1,
+    lock: 1,
+    signature: 4,
+    zkvm: 2,
+  };
+
   const handleSubmitClaim = () => {
+    if (!evmWallet || !claimMode || !selectedChain || !registryAddress) return;
+    setSubmitError(null);
+
+    const claimTypeNum = claimTypeMap[claimMode];
+    const tierNum = confidenceTierMap[claimMode];
+    const proofData = claimMode === 'signature' ? sigChallengeResponse : (txHash || legacyAddress);
+    const addrToHash = legacyAddress || evmWallet;
+    const dormancySecs = BigInt(dormantYears * 365 * 24 * 3600);
+    const nowSecs = BigInt(Math.floor(Date.now() / 1000));
+
     setStep(6);
     setClaimStatus('ingesting');
 
-    setTimeout(() => {
-      setClaimStatus('attesting');
-      setConfidenceScore(parseFloat((95 + Math.random() * 4.9).toFixed(2))); // 95% - 99.9%
-      
-      setTimeout(() => {
-        setClaimStatus('minting');
-        
-        setTimeout(() => {
-          setClaimStatus('completed');
-        }, 2000);
-      }, 2500);
-    }, 1500);
+    writeContract({
+      abi: ABIS.LegacyClaimRegistry,
+      address: registryAddress,
+      functionName: 'submitLegacyClaim',
+      args: [
+        {
+          sourceChainId: currentChainBytes32,
+          sourceAddressHash: keccak256(toHex(addrToHash)),
+          evmWallet: evmWallet,
+          proofHash: keccak256(toHex(proofData)),
+          sourceTxHash: keccak256(toHex(txHash || proofData)),
+          claimType: claimTypeNum,
+          confidenceTier: tierNum,
+          lastSeenTimestamp: nowSecs - dormancySecs,
+          dormancySeconds: dormancySecs,
+          rewardAmount: BigInt(0),
+          campaignId: BigInt(0),
+        },
+        '0x' as `0x${string}`,
+      ],
+    });
   };
 
-  // Simulation for zkVM proof generation progress
-  const handleGenerateZkvmProof = () => {
+  // zkVM proof generation — calls ChronoNode REST if available, otherwise shows progress UI only
+  const CHRONONODE_URL = (process.env.NEXT_PUBLIC_CHRONONODE_URL || '').replace(/\/$/, '');
+  const handleGenerateZkvmProof = async () => {
     setIsZkvmGenerating(true);
     setZkvmProgress(0);
-    const interval = setInterval(() => {
-      setZkvmProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          setIsZkvmGenerating(false);
-          setTxHash(`0xsp1proof${Math.floor(Math.random() * 1000000)}`);
-          return 100;
+    setTxHash('');
+
+    // Animate progress while waiting for proof
+    const tick = setInterval(() => {
+      setZkvmProgress((prev) => Math.min(prev + 8, 90));
+    }, 350);
+
+    try {
+      if (CHRONONODE_URL && legacyAddress && selectedChain) {
+        const chainId = selectedChain === 'btc' ? 'bitcoin-light' : 'dogecoin';
+        // Live ChronoNode by default; ?mock=true is appended ONLY in explicit demo mode.
+        const params = new URLSearchParams({ chain: chainId });
+        if (isDemo) params.set('mock', 'true');
+        const res = await fetch(`${CHRONONODE_URL}/v1/proofs/${encodeURIComponent(legacyAddress)}/sp1?${params}`);
+        if (res.ok) {
+          const data = await res.json();
+          setTxHash(data.zk_proof || data.proof_hash || data.storage_pointer || '');
         }
-        return prev + 10;
-      });
-    }, 300);
+      }
+    } catch {
+      // ChronoNode offline — leave txHash blank, user can still proceed
+    } finally {
+      clearInterval(tick);
+      setZkvmProgress(100);
+      setIsZkvmGenerating(false);
+    }
   };
 
   // Reset wizard
@@ -151,6 +256,8 @@ export default function NonEvmClaimsPage() {
     setConfidenceScore(null);
     setZkvmProgress(0);
     setIsZkvmGenerating(false);
+    setSubmitError(null);
+    setDormantYears(3);
     setStep(2);
   };
 
@@ -164,6 +271,11 @@ export default function NonEvmClaimsPage() {
         <p className="text-gray-400 max-w-xl mx-auto text-sm sm:text-base">
           Claim RESURGE rewards for legacy coins (BTC/DOGE) or stake EVM dead tokens to revive dormant value.
         </p>
+        {isDemo && (
+          <div className="mt-4 inline-block bg-amber-500/15 border border-amber-500/60 text-amber-300 text-xs font-bold tracking-widest uppercase px-4 py-2 rounded-xl" role="alert">
+            Demo Data — mock fallbacks active (?demo=1). Not live Sepolia data.
+          </div>
+        )}
       </div>
 
       {/* Progress Stepper */}
@@ -414,15 +526,21 @@ export default function NonEvmClaimsPage() {
                 <div className="text-xs text-blue-400 font-semibold uppercase tracking-wider mb-1">
                   Destination {claimMode === 'transfer' ? 'Vault' : 'Burn'} Address
                 </div>
-                <div className="flex items-center justify-between gap-3 bg-gray-950 p-3 rounded-xl border border-gray-800">
-                  <span className="text-sm font-mono text-white break-all">{getDestinationAddress()}</span>
-                  <button
-                    onClick={() => navigator.clipboard.writeText(getDestinationAddress())}
-                    className="bg-gray-800 hover:bg-gray-700 text-white text-xs px-2.5 py-1.5 rounded-lg shrink-0 transition-colors"
-                  >
-                    Copy
-                  </button>
-                </div>
+                {getDestinationAddress() ? (
+                  <div className="flex items-center justify-between gap-3 bg-gray-950 p-3 rounded-xl border border-gray-800">
+                    <span className="text-sm font-mono text-white break-all">{getDestinationAddress()}</span>
+                    <button
+                      onClick={() => navigator.clipboard.writeText(getDestinationAddress())}
+                      className="bg-gray-800 hover:bg-gray-700 text-white text-xs px-2.5 py-1.5 rounded-lg shrink-0 transition-colors"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                ) : (
+                  <div className="bg-red-950/30 border border-red-800/60 rounded-xl p-3 text-xs text-red-300" role="alert">
+                    Vault address not configured on this network — set the registry addresses for Sepolia in env (NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS). Demo placeholders available with ?demo=1.
+                  </div>
+                )}
               </div>
             )}
 
@@ -544,6 +662,16 @@ export default function NonEvmClaimsPage() {
               ) : (
                 <>
                   <div>
+                    <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Legacy Wallet Address</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
+                      value={legacyAddress}
+                      onChange={(e) => setLegacyAddress(e.target.value)}
+                      className="w-full bg-gray-950 border border-gray-700 focus:border-blue-500 rounded-xl p-3 text-sm font-mono text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
                     <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Transaction Hash (TXID)</label>
                     <input
                       type="text"
@@ -557,6 +685,28 @@ export default function NonEvmClaimsPage() {
               )}
             </div>
 
+            {/* Dormant years selector */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Approximate Dormancy</label>
+              <select
+                value={dormantYears}
+                onChange={(e) => setDormantYears(parseInt(e.target.value))}
+                className="w-full bg-gray-950 border border-gray-700 focus:border-blue-500 rounded-xl p-3 text-sm text-white focus:outline-none"
+              >
+                <option value={1}>~1 year dormant</option>
+                <option value={3}>~3 years dormant</option>
+                <option value={5}>~5 years dormant</option>
+                <option value={10}>~10 years dormant</option>
+                <option value={15}>~15+ years dormant</option>
+              </select>
+            </div>
+
+            {submitError && (
+              <div className="bg-red-950/30 border border-red-800/60 rounded-xl p-3 text-xs text-red-400 font-mono break-all">
+                {submitError}
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="flex items-center gap-4">
               <button
@@ -568,13 +718,14 @@ export default function NonEvmClaimsPage() {
               <button
                 onClick={handleSubmitClaim}
                 disabled={
-                  claimMode === 'signature'
-                    ? !legacyAddress || !sigChallengeResponse
-                    : !txHash
+                  isWritePending ||
+                  (claimMode === 'zkvm' ? !legacyAddress || !txHash :
+                   claimMode === 'signature' ? !legacyAddress || !sigChallengeResponse :
+                   !txHash || !legacyAddress)
                 }
                 className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white py-3 rounded-xl font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed text-center shadow-lg"
               >
-                Submit Evidence
+                {isWritePending ? 'Confirm in Wallet...' : 'Submit Evidence'}
               </button>
             </div>
           </div>
@@ -592,7 +743,7 @@ export default function NonEvmClaimsPage() {
                   'Address submitted',
                   'zkVM guest simulator initialized',
                   'Generating SP1 Groth16 proof',
-                  'Verifying proof via MockSP1Verifier on Arbitrum Sepolia',
+                  'Verifying proof via SP1DormancyVerifier on Arbitrum Sepolia',
                   'BaaLS attestation stored',
                   'EVM submitter relay sent',
                   'RESURGE minted successfully'
@@ -658,9 +809,22 @@ export default function NonEvmClaimsPage() {
                   🎉
                 </div>
                 <h3 className="text-xl font-bold text-white mb-2">Claim Success</h3>
-                <p className="text-sm text-gray-400 mb-6 max-w-sm mx-auto">
-                  Your claim has been attested with {confidenceScore}% confidence. Rewards have been successfully minted and sent to your wallet.
+                <p className="text-sm text-gray-400 mb-4 max-w-sm mx-auto">
+                  Your claim has been submitted on-chain and is pending oracle attestation. Rewards will be minted after BaaLS verification.
                 </p>
+                {onChainTxHash && (
+                  <div className="mb-6 bg-gray-900/40 rounded-xl border border-gray-700 p-3 max-w-sm mx-auto">
+                    <div className="text-xs text-gray-500 mb-1">Transaction</div>
+                    <a
+                      href={`https://sepolia.arbiscan.io/tx/${onChainTxHash}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-300 text-xs font-mono break-all"
+                    >
+                      {onChainTxHash.slice(0, 18)}...{onChainTxHash.slice(-6)} ↗
+                    </a>
+                  </div>
+                )}
                 <div className="flex gap-3 justify-center">
                   <button
                     onClick={handleReset}
@@ -669,10 +833,10 @@ export default function NonEvmClaimsPage() {
                     Submit Another Claim
                   </button>
                   <Link
-                    href="/dashboard"
+                    href="/resurgence/legacy-claims"
                     className="bg-gray-900/60 hover:bg-gray-800 text-gray-300 text-sm px-6 py-2.5 rounded-xl font-semibold border border-gray-700 transition-colors"
                   >
-                    Go to Dashboard
+                    View Claims
                   </Link>
                 </div>
               </div>

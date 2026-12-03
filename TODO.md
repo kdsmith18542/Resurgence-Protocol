@@ -100,8 +100,9 @@
 - [ ] **Frontend already live** at resurge.baals.network (VPS static export via rsync; Fleek/IPFS is optional)
 
 ### Optional improvements
-- [ ] Foundry setup (`foundry.toml`) to run `test/fuzz/*.t.sol` fuzz tests
-- [ ] Mainnet fork tests against live Polygon state
+- [x] Foundry fuzz tests — `test/fuzz/LegacyClaimFuzz.t.sol` (10 fuzz tests, 256 runs each): claim lifecycle state machine, ID determinism, RBAC, re-submission semantics
+- [x] Existing fuzz tests: StakingPoolFuzz, ResurgeStakingFuzz, RewardDistributorFuzz, DormancyOracle, DormancyOracleE2E, NonEvmStakingPool
+- [ ] Mainnet fork tests against live Arbitrum state
 - [ ] Formal verification (Certora) for reward accumulator math
 - [ ] Subgraph deployment and address population in `subgraph.yaml`
 - [ ] Community channels (Discord, Telegram, Twitter/X)

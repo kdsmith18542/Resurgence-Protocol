@@ -212,13 +212,18 @@ contract StakingPoolFuzzTest is Test {
 
         uint256 earned = DeadCoinStakingPool(deadCoinPool).earned(user1);
         uint256 balanceBefore = resurgeToken.balanceOf(user1);
+        uint256 treasuryBefore = resurgeToken.balanceOf(address(timelock));
 
         vm.prank(user1);
         DeadCoinStakingPool(deadCoinPool).claimRewards();
 
         uint256 balanceAfter = resurgeToken.balanceOf(user1);
 
-        assertEq(balanceAfter - balanceBefore, earned, "Claimed amount should match earned");
+        // earned() is gross; claimRewards() takes the 10% protocol fee (protocolFeeBps = 1000)
+        // to the treasury. Assert net-to-user + fee-to-treasury instead of gross equality.
+        uint256 expectedFee = (earned * 1000) / 10000;
+        assertEq(balanceAfter - balanceBefore, earned - expectedFee, "User should receive earned minus 10% fee");
+        assertEq(resurgeToken.balanceOf(address(timelock)) - treasuryBefore, expectedFee, "Treasury should receive 10% fee");
         assertEq(DeadCoinStakingPool(deadCoinPool).userRewards(user1), 0, "Pending rewards should be 0");
     }
 

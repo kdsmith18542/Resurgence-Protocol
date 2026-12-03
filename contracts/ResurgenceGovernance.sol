@@ -15,6 +15,7 @@ import "./ResurgeToken.sol";
 
 interface IResurgeStakingPool {
     function getPastStakedVotes(address account, uint256 blockNumber) external view returns (uint256);
+    function stakeFor(address user, uint256 amount) external;
 }
 
 /// @title ResurgenceGovernance - Governance contract for the Resurgence Protocol

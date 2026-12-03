@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { fetchLegacyClaims } from '@/lib/graphql';
 
 const CLAIM_TYPE_LABELS: Record<number, string> = {
   0: 'ERC-20 Stake',
@@ -48,6 +49,35 @@ interface LegacyClaim {
   dormancySeconds: string;
 }
 
+function bytes32ToChainName(hex: string): string {
+  const clean = (hex.startsWith('0x') ? hex.slice(2) : hex).replace(/00+$/, '');
+  if (!clean) return 'unknown';
+  try {
+    const bytes = new Uint8Array(clean.match(/.{1,2}/g)!.map(b => parseInt(b, 16)));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return hex.slice(0, 10) + '...';
+  }
+}
+
+function formatResurge(wei: string): string {
+  try {
+    const value = BigInt(wei);
+    const resurge = value / BigInt(10 ** 18);
+    return resurge.toLocaleString();
+  } catch {
+    return wei;
+  }
+}
+
+function timeAgo(timestamp: string): string {
+  const diff = Date.now() - parseInt(timestamp) * 1000;
+  if (diff < 60_000) return 'just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  return `${Math.floor(diff / 86_400_000)}d ago`;
+}
+
 export default function LegacyClaimsPage() {
   const [loading, setLoading] = useState(true);
   const [claims, setClaims] = useState<LegacyClaim[]>([]);
@@ -56,58 +86,22 @@ export default function LegacyClaimsPage() {
   const [filterType, setFilterType] = useState('all');
 
   useEffect(() => {
-    const mockClaims: LegacyClaim[] = [
-      {
-        id: '0x1a2b3c4d',
-        sourceChainId: 'bitcoin',
-        sourceAddressHash: '0xabc123...def456',
-        evmWallet: '0x71C56X91...73a9f',
-        claimType: 2,
-        confidenceTier: 1,
-        rewardAmount: '5,000',
-        status: 'Minted',
-        submittedAt: '2m ago',
-        dormancySeconds: '157,680,000',
-      },
-      {
-        id: '0x5e6f7g8h',
-        sourceChainId: 'dogecoin',
-        sourceAddressHash: '0x789abc...012def',
-        evmWallet: '0x99655C3B...3F4F',
-        claimType: 4,
-        confidenceTier: 3,
-        rewardAmount: '2,500',
-        status: 'Pending',
-        submittedAt: '15m ago',
-        dormancySeconds: '94,608,000',
-      },
-      {
-        id: '0x9i0j1k2l',
-        sourceChainId: 'bitcoin',
-        sourceAddressHash: '0x345ghi...678jkl',
-        evmWallet: '0xabc12345...def67890',
-        claimType: 1,
-        confidenceTier: 2,
-        rewardAmount: '3,200',
-        status: 'Quarantined',
-        submittedAt: '1h ago',
-        dormancySeconds: '252,288,000',
-      },
-      {
-        id: '0x3m4n5o6p',
-        sourceChainId: 'litecoin',
-        sourceAddressHash: '0x901mno...234pqr',
-        evmWallet: '0x1234abcd...5678efgh',
-        claimType: 8,
-        confidenceTier: 2,
-        rewardAmount: '8,100',
-        status: 'Minted',
-        submittedAt: '3h ago',
-        dormancySeconds: '315,360,000',
-      },
-    ];
-    setClaims(mockClaims);
-    setLoading(false);
+    fetchLegacyClaims(50).then((raw) => {
+      const mapped: LegacyClaim[] = raw.map((r) => ({
+        id: r.id,
+        sourceChainId: bytes32ToChainName(r.sourceChainId),
+        sourceAddressHash: r.sourceAddressHash,
+        evmWallet: r.evmWallet.id,
+        claimType: r.claimType,
+        confidenceTier: r.confidenceTier,
+        rewardAmount: formatResurge(r.rewardAmount),
+        status: r.status,
+        submittedAt: timeAgo(r.submittedAt),
+        dormancySeconds: parseInt(r.dormancySeconds).toLocaleString(),
+      }));
+      setClaims(mapped);
+      setLoading(false);
+    }).catch(() => setLoading(false));
   }, []);
 
   const filteredClaims = claims.filter((claim) => {

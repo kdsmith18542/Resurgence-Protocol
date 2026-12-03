@@ -3,7 +3,8 @@ const hre = require("hardhat");
 async function main() {
   const [signer] = await hre.ethers.getSigners();
   const GOVERNANCE_ADDRESS  = "0xfb6dD507a5a8e49b49C15CB851A488DB957c269B";
-  const PROPOSAL_ID = 46846360571993993484613822599224421765116954802032087859303082758844643291359n;
+  const DEFAULT_PROPOSAL_ID = 46846360571993993484613822599224421765116954802032087859303082758844643291359n;
+  const PROPOSAL_ID = process.env.PROPOSAL_ID ? BigInt(process.env.PROPOSAL_ID) : DEFAULT_PROPOSAL_ID;
   const STATE_NAMES = ["Pending","Active","Canceled","Defeated","Succeeded","Queued","Expired","Executed"];
 
   const gov = await hre.ethers.getContractAt("ResurgenceGovernance", GOVERNANCE_ADDRESS, signer);

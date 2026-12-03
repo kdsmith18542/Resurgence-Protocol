@@ -13,6 +13,17 @@ const CONTRACTS = {
 
 const MOCK_POOL_ID = '0xdead0000000000000000000000000000000001';
 
+// Live Sepolia subgraph endpoint (hub: Arbitrum Sepolia). Mock data below is
+// served ONLY on explicit opt-in (?demo=1) and is never the default.
+const LIVE_SUBGRAPH_URL = process.env.NEXT_PUBLIC_SUBGRAPH_URL || '';
+
+// Marker attached to every mock response so UIs can render a DEMO DATA banner.
+const DEMO_HEADERS = { 'X-Demo-Data': 'true' };
+
+function demoJson(payload: unknown) {
+  return NextResponse.json(payload, { headers: DEMO_HEADERS });
+}
+
 const MOCK_POOLS = [
   {
     id: MOCK_POOL_ID,
@@ -112,8 +123,30 @@ export async function POST(req: NextRequest) {
     const body = await req.text();
     const queryName = parseQuery(body);
 
+    // Demo mode is strictly opt-in: ?demo=1. Default path proxies to the live
+    // Sepolia subgraph from env — never serve mocks by default.
+    const isDemo = req.nextUrl.searchParams.get('demo') === '1';
+    if (!isDemo) {
+      if (!LIVE_SUBGRAPH_URL) {
+        return NextResponse.json(
+          { data: null, errors: [{ message: 'Live subgraph URL is not configured (NEXT_PUBLIC_SUBGRAPH_URL). Pass ?demo=1 explicitly for demo data.' }] },
+          { status: 503 }
+        );
+      }
+      const upstream = await fetch(LIVE_SUBGRAPH_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      const text = await upstream.text();
+      return new NextResponse(text, {
+        status: upstream.status,
+        headers: { 'Content-Type': upstream.headers.get('content-type') || 'application/json' },
+      });
+    }
+
     if (body.includes('protocolMetrics')) {
-      return NextResponse.json({
+      return demoJson({
         data: {
           protocolMetrics: {
             id: 'protocol-metrics',
@@ -127,7 +160,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.includes('resurgeToken(') || (body.includes('resurgeToken') && body.includes('totalSupply'))) {
-      return NextResponse.json({
+      return demoJson({
         data: {
           resurgeToken: {
             id: 'resurge-token',
@@ -140,7 +173,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.includes('stakingPools(') || (body.includes('stakingPools') && !body.includes('position'))) {
-      return NextResponse.json({
+      return demoJson({
         data: { stakingPools: MOCK_POOLS },
       });
     }
@@ -148,7 +181,7 @@ export async function POST(req: NextRequest) {
     if (body.includes('stakingPositions(')) {
       const userMatch = body.match(/user:\s*"([^"]+)"/i);
       const user = userMatch ? userMatch[1].toLowerCase() : '0x0000000000000000000000000000000000000000';
-      return NextResponse.json({
+      return demoJson({
         data: {
           stakingPositions: MOCK_POOLS.map(p => ({
             pool: { id: p.id },
@@ -161,7 +194,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.includes('stakingPosition(')) {
-      return NextResponse.json({
+      return demoJson({
         data: {
           stakingPosition: {
             id: '0x0000000000000000000000000000000000000000' + MOCK_POOL_ID,
@@ -176,7 +209,7 @@ export async function POST(req: NextRequest) {
     if (body.includes('stakingEvents(')) {
       const userMatch = body.match(/user:\s*"([^"]+)"/i);
       const user = userMatch ? userMatch[1].toLowerCase() : '0x0000000000000000000000000000000000000000';
-      return NextResponse.json({
+      return demoJson({
         data: {
           stakingEvents: [
             { id: 'evt-1', type: 'Stake', amount: '5000000000000000000000', timestamp: '1000000', transactionHash: '0xabc', pool: { id: MOCK_POOL_ID, deadCoinToken: '0xdead0000000000000000000000000000000001', poolAddress: MOCK_POOLS[0].poolAddress }, user },
@@ -187,7 +220,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.includes('governanceProposals(') || (body.includes('governanceProposals') && body.includes('id'))) {
-      return NextResponse.json({
+      return demoJson({
         data: { governanceProposals: MOCK_PROPOSALS },
       });
     }
@@ -196,13 +229,13 @@ export async function POST(req: NextRequest) {
       const idMatch = body.match(/governanceProposal\s*\([^)]*id:\s*"([^"]+)"/);
       const id = idMatch ? idMatch[1] : '1';
       const proposal = MOCK_PROPOSALS.find(p => p.id === id) || MOCK_PROPOSALS[0];
-      return NextResponse.json({
+      return demoJson({
         data: { governanceProposal: proposal },
       });
     }
 
     if (body.includes('voteReceipts(')) {
-      return NextResponse.json({
+      return demoJson({
         data: {
           voteReceipts: MOCK_PROPOSALS.flatMap(p => p.receipts.map(r => ({
             ...r,
@@ -213,7 +246,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.includes('rewardClaimEvents(')) {
-      return NextResponse.json({
+      return demoJson({
         data: {
           rewardClaimEvents: [
             { id: 'claim-1', amount: '100000000000000000000', timestamp: '1001000', transactionHash: '0x123', pool: { id: MOCK_POOL_ID, deadCoinToken: '0xdead0000000000000000000000000000000001' } },
@@ -223,7 +256,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.includes('users(')) {
-      return NextResponse.json({
+      return demoJson({
         data: {
           users: [
             { id: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', stakedBalance: '50000000000000000000000', totalResurgeEarned: '1000000000000000000000', rewardsClaimed: '200000000000000000000' },
@@ -236,12 +269,12 @@ export async function POST(req: NextRequest) {
     if (body.includes('user(') || body.includes('user (')) {
       const userMatch = body.match(/user\s*\([^)]*id:\s*"([^"]+)"/);
       const user = userMatch ? userMatch[1] : '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
-      return NextResponse.json({
+      return demoJson({
         data: { user: makeUser(user) },
       });
     }
 
-    return NextResponse.json({ data: null });
+    return demoJson({ data: null });
   } catch (err) {
     console.error('Subgraph simulator error:', err);
     return NextResponse.json({ data: null, errors: [{ message: 'Internal server error' }] });

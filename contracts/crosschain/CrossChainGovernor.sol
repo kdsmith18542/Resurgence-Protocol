@@ -58,6 +58,7 @@ contract CrossChainGovernor is AccessControl, Pausable, ReentrancyGuard {
     event ProposalExecuted(uint256 indexed proposalId);
     event SpokeRegistered(uint16 indexed chainId);
 
+    // slither-disable-next-line calls-loop
     function _sendMessageOrRevert(
         uint16 dstChainId,
         bytes memory payload,
@@ -112,6 +113,7 @@ contract CrossChainGovernor is AccessControl, Pausable, ReentrancyGuard {
         _sendMessageOrRevert(dstChainId, payload, msg.value, msg.sender);
     }
 
+    // slither-disable-next-line calls-loop
     function relayProposalToAllSpokes(
         uint256 hubProposalId,
         address[] calldata targets,
@@ -249,6 +251,7 @@ contract CrossChainGovernor is AccessControl, Pausable, ReentrancyGuard {
         prop.executed = true;
 
         for (uint256 i = 0; i < prop.targets.length; i++) {
+            // slither-disable-next-line calls-loop,low-level-calls
             (bool success, ) = prop.targets[i].call{value: prop.values[i]}(prop.calldatas[i]);
             if (!success) revert MessageDeliveryFailed();
         }

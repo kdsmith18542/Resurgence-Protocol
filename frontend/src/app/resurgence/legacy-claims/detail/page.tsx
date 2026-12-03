@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { fetchLegacyClaim } from '@/lib/graphql';
 
 const CLAIM_TYPE_LABELS: Record<number, string> = {
   0: 'ERC-20 Stake',
@@ -47,27 +48,105 @@ const TIMELINE_STEPS = [
   { key: 'minted', label: 'RESURGE Minted', icon: '💰' },
 ];
 
+const STATUS_TIMELINE_STEP: Record<string, number> = {
+  Pending: 1,
+  Verified: 4,
+  Minted: 8,
+  Rejected: 2,
+  Quarantined: 3,
+  Expired: 1,
+};
+
+function bytes32ToChainName(hex: string): string {
+  const clean = (hex.startsWith('0x') ? hex.slice(2) : hex).replace(/00+$/, '');
+  if (!clean) return 'unknown';
+  try {
+    const bytes = new Uint8Array(clean.match(/.{1,2}/g)!.map(b => parseInt(b, 16)));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return hex.slice(0, 10) + '...';
+  }
+}
+
+function formatResurge(wei: string): string {
+  try {
+    const value = BigInt(wei);
+    const resurge = value / BigInt(10 ** 18);
+    return resurge.toLocaleString();
+  } catch { return wei; }
+}
+
+function dormancyToYears(seconds: string): string {
+  const s = parseInt(seconds);
+  if (!s) return 'Unknown';
+  const years = s / (365.25 * 24 * 3600);
+  if (years >= 1) return `${years.toFixed(1)} years`;
+  const days = Math.floor(s / 86400);
+  return `${days} days`;
+}
+
+function timeAgo(timestamp: string): string {
+  const diff = Date.now() - parseInt(timestamp) * 1000;
+  if (diff < 60_000) return 'just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  return `${Math.floor(diff / 86_400_000)}d ago`;
+}
+
 function LegacyClaimDetailContent() {
   const searchParams = useSearchParams();
   const claimId = searchParams.get('id') || '';
   const [loading, setLoading] = useState(true);
-  const [timelineStep, setTimelineStep] = useState(6);
+  const [claim, setClaim] = useState<Awaited<ReturnType<typeof fetchLegacyClaim>>>(null);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
-    setLoading(false);
-  }, []);
+    if (!claimId) { setLoading(false); setNotFound(true); return; }
+    fetchLegacyClaim(claimId)
+      .then((c) => {
+        if (c) setClaim(c);
+        else setNotFound(true);
+      })
+      .catch(() => setNotFound(true))
+      .finally(() => setLoading(false));
+  }, [claimId]);
 
   if (loading) {
     return (
       <div className="animate-pulse space-y-6 py-10 max-w-4xl mx-auto text-left">
         <div className="h-10 bg-gray-800 rounded-xl w-64"></div>
         <div className="h-48 bg-gray-800 rounded-xl"></div>
+        <div className="h-32 bg-gray-800 rounded-xl"></div>
       </div>
     );
   }
 
-  const badge = CONFIDENCE_BADGES[3] || { label: 'Unknown', color: 'bg-gray-800 text-gray-400', description: '' };
-  const status = 'Minted';
+  if (notFound || !claim) {
+    return (
+      <div className="max-w-4xl mx-auto py-6 space-y-4 text-left">
+        <div className="text-sm text-gray-400 flex items-center gap-2">
+          <Link href="/resurgence" className="hover:text-white transition-colors">Explorer</Link>
+          <span>/</span>
+          <Link href="/resurgence/legacy-claims" className="hover:text-white transition-colors">Legacy Claims</Link>
+          <span>/</span>
+          <span className="text-white font-medium">Not Found</span>
+        </div>
+        <div className="bg-gray-800/50 rounded-xl p-8 border border-gray-700 text-center">
+          <div className="text-gray-400 mb-4">No claim found for ID:</div>
+          <div className="font-mono text-sm text-white break-all">{claimId || '(no id provided)'}</div>
+          <Link href="/resurgence/legacy-claims" className="mt-6 inline-block text-blue-400 hover:text-blue-300 text-sm">
+            ← Back to Legacy Claims
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const badge = CONFIDENCE_BADGES[claim.confidenceTier] || { label: 'Unknown', color: 'bg-gray-800 text-gray-400 border-gray-600', description: '' };
+  const timelineStep = STATUS_TIMELINE_STEP[claim.status] ?? 1;
+  const chainName = bytes32ToChainName(claim.sourceChainId);
+  const rewardFormatted = formatResurge(claim.rewardAmount);
+  const dormancyStr = dormancyToYears(claim.dormancySeconds);
 
   return (
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
@@ -76,23 +155,23 @@ function LegacyClaimDetailContent() {
         <span>/</span>
         <Link href="/resurgence/legacy-claims" className="hover:text-white transition-colors">Legacy Claims</Link>
         <span>/</span>
-        <span className="text-white font-medium font-mono">{claimId?.slice(0, 12)}...</span>
+        <span className="text-white font-medium font-mono">{claim.id.slice(0, 12)}...</span>
       </div>
 
       <div>
         <h1 className="text-3xl font-bold text-white mb-2">Claim Details</h1>
-        <p className="text-gray-400 text-sm font-mono">{claimId}</p>
+        <p className="text-gray-400 text-sm font-mono break-all">{claim.id}</p>
       </div>
 
       {/* Claim Info Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Source Chain</div>
-          <div className="text-lg font-semibold text-white capitalize">Bitcoin</div>
+          <div className="text-lg font-semibold text-white capitalize">{chainName}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Claim Type</div>
-          <div className="text-lg font-semibold text-white">{CLAIM_TYPE_LABELS[2]}</div>
+          <div className="text-lg font-semibold text-white">{CLAIM_TYPE_LABELS[claim.claimType] || 'Unknown'}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Confidence Tier</div>
@@ -103,23 +182,27 @@ function LegacyClaimDetailContent() {
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Status</div>
-          <div className={`text-lg font-semibold ${STATUS_COLORS[status]}`}>{status}</div>
+          <div className={`text-lg font-semibold ${STATUS_COLORS[claim.status] || 'text-gray-400'}`}>{claim.status}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Reward Amount</div>
-          <div className="text-lg font-semibold text-green-400">5,000 RESURGE</div>
+          <div className="text-lg font-semibold text-green-400">{rewardFormatted} RESURGE</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Dormancy Period</div>
-          <div className="text-lg font-semibold text-white">5+ years</div>
+          <div className="text-lg font-semibold text-white">{dormancyStr}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">EVM Wallet</div>
-          <div className="text-sm font-mono text-white">0x71C56X91...73a9f</div>
+          <div className="text-sm font-mono text-white break-all">{claim.evmWallet.id}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+          <div className="text-xs text-gray-400 mb-1">Submitted</div>
+          <div className="text-sm text-white">{timeAgo(claim.submittedAt)}</div>
+        </div>
+        <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700 sm:col-span-2">
           <div className="text-xs text-gray-400 mb-1">Source Address Hash</div>
-          <div className="text-sm font-mono text-white">0xabc123...def456</div>
+          <div className="text-sm font-mono text-white break-all">{claim.sourceAddressHash}</div>
         </div>
       </div>
 
@@ -128,8 +211,9 @@ function LegacyClaimDetailContent() {
         <h2 className="text-xl font-bold text-white mb-6">Claim Lifecycle</h2>
         <div className="space-y-4">
           {TIMELINE_STEPS.map((step, index) => {
-            const isComplete = index < timelineStep;
-            const isCurrent = index === timelineStep;
+            const stepNum = index + 1;
+            const isComplete = stepNum < timelineStep;
+            const isCurrent = stepNum === timelineStep;
             return (
               <div key={step.key} className="flex items-start gap-4">
                 <div className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-semibold shrink-0 ${
@@ -147,7 +231,7 @@ function LegacyClaimDetailContent() {
                   }`}>
                     {step.label}
                   </div>
-                  {isCurrent && (
+                  {isCurrent && claim.status !== 'Minted' && (
                     <div className="text-xs text-blue-400 mt-1">In progress...</div>
                   )}
                 </div>
@@ -166,12 +250,12 @@ function LegacyClaimDetailContent() {
           ← Back to Legacy Claims
         </Link>
         <a
-          href={`https://arbiscan.io/tx/0x123`}
+          href={`https://sepolia.arbiscan.io/address/${claim.evmWallet.id}`}
           target="_blank"
           rel="noopener noreferrer"
           className="bg-blue-600 hover:bg-blue-700 text-white text-sm px-5 py-3 rounded-xl font-medium transition-colors"
         >
-          View on Arbiscan ↗
+          View Wallet on Arbiscan ↗
         </a>
       </div>
     </div>

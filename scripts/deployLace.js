@@ -1,10 +1,15 @@
 const { ethers, upgrades } = require("hardhat");
+const { assertMockSafeForNetwork } = require("./guardMainnetDeploys");
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function main() {
   const [deployer] = await ethers.getSigners();
   console.log(`Deploying LACE contracts with deployer EOA: ${deployer.address}`);
+
+  // MAINNET GUARD: this script deploys MockSP1DormancyVerifier (test-only).
+  // Refuses to run against Arbitrum One / any mainnet chain.
+  assertMockSafeForNetwork(await ethers.provider.getNetwork(), "MockSP1DormancyVerifier");
 
   const TIMELOCK_ADDRESS = "0xf412aD48e83a2537f017b0CbeA5A990CCEA9cE87";
   const DISTRIBUTOR_ADDRESS = "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed";

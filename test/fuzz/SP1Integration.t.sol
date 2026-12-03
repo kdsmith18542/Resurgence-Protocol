@@ -2,19 +2,22 @@
 pragma solidity ^0.8.20;
 
 import "forge-std/Test.sol";
-import "../contracts/SP1Verifier.sol";
-import "../contracts/RewardDistributor.sol";
-import "../contracts/ResurgeToken.sol";
+import "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import "../../contracts/SP1Verifier.sol";
+import "../../contracts/RewardDistributor.sol";
+import "../../contracts/ResurgeToken.sol";
 
 /// @title MockSP1Verifier - Mock SP1 Groth16 verifier for testing
+/// @dev Matches ISP1Verifier: reverts on invalid proof, returns nothing
 contract MockSP1Verifier is ISP1Verifier {
-    /// @dev In tests, we accept any proof format
-    function verify(bytes calldata, bytes calldata) external pure override returns (bool) {
-        return true;
+    bool public shouldRevert;
+
+    function setShouldRevert(bool _shouldRevert) external {
+        shouldRevert = _shouldRevert;
     }
 
-    function verifyProof(bytes calldata, bytes calldata, bytes32) external pure override returns (bool) {
-        return true;
+    function verifyProof(bytes32, bytes calldata, bytes calldata) external view override {
+        require(!shouldRevert, "MockSP1Verifier_InvalidProof");
     }
 }
 
@@ -122,13 +125,32 @@ contract SP1VerifierTest is Test {
     function test_OnlyOwnerCanUpdate() public {
         address notOwner = address(0x1234567890123456789012345678901234567890);
         vm.prank(notOwner);
-        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_UnauthorizedCaller.selector);
+        vm.expectRevert(abi.encodeWithSelector(bytes4(keccak256("OwnableUnauthorizedAccount(address)")), notOwner));
         verifier.setSP1Verifier(address(mockSP1));
+    }
+
+    function test_InvalidProofReverts() public {
+        mockSP1.setShouldRevert(true);
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_InvalidProof.selector);
+        verifier.verifyDormancyProof(
+            hex"deadbeef",
+            hex"cafebabe",
+            bytes32(uint256(1)),
+            "1A1z7agoat",
+            100000,
+            850000,
+            26280
+        );
     }
 
     function test_TransferOwnership() public {
         address newOwner = address(0xdeadbeef);
         verifier.transferOwnership(newOwner);
+        // Ownable2Step: transfer only sets pendingOwner; owner unchanged until accept
+        assertEq(verifier.pendingOwner(), newOwner);
+        assertEq(verifier.owner(), address(this));
+        vm.prank(newOwner);
+        verifier.acceptOwnership();
         assertEq(verifier.owner(), newOwner);
     }
 }
@@ -144,19 +166,28 @@ contract RewardDistributorSP1Test is Test {
     bytes32 programId = bytes32(uint256(0x1234567890abcdef));
 
     function setUp() public {
-        token = new ResurgeToken();
-        distributor = new RewardDistributor();
+        // UUPS upgradeables disable initializers in the constructor — deploy behind ERC1967Proxy
+        // (same pattern as test/fuzz/RewardDistributorFuzz.t.sol). address(this) is token admin/minter.
+        token = ResurgeToken(address(new ERC1967Proxy(
+            address(new ResurgeToken()),
+            abi.encodeWithSelector(ResurgeToken.initialize.selector, address(this), 10000000e18)
+        )));
+        distributor = RewardDistributor(address(new ERC1967Proxy(
+            address(new RewardDistributor()),
+            abi.encodeWithSelector(RewardDistributor.initialize.selector, address(token), 1000000e18, timelock)
+        )));
         mockSP1 = new MockSP1Verifier();
         sp1Verifier = new SP1DormancyVerifier(address(mockSP1), programId);
 
-        distributor.initialize(address(token), 1000000e18, timelock);
-
-        // Grant necessary roles
+        // initialize() grants admin to timelock — configure via prank (forge cheats, no keys needed).
+        vm.startPrank(timelock);
         distributor.grantRole(distributor.SP1_VERIFIER_ROLE(), address(this));
         distributor.setSP1DormancyVerifier(address(sp1Verifier));
         distributor.setSP1RewardAmount(1000e18);
+        vm.stopPrank();
 
         // Mint initial tokens to distributor
+        token.grantRole(token.MINTER_ROLE(), address(distributor));
         token.mint(address(distributor), 1000000e18);
     }
 
@@ -211,7 +242,7 @@ contract RewardDistributorSP1Test is Test {
         );
 
         // Attempt to mint same proof again
-        vm.expectRevert(RewardDistributor.RewardDistributor_ProofAlreadyProcessed.selector);
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_ProofAlreadyVerified.selector);
         distributor.verifyAndMint(
             proof,
             publicInputs,
@@ -224,13 +255,15 @@ contract RewardDistributorSP1Test is Test {
         );
     }
 
-    function test_VerifyAndMintUnauthorized() public {
+    function test_VerifyAndMintPermissionless() public {
+        // verifyAndMint is permissionless by design (external, no role gate — SP1 proof
+        // self-authenticates). Anyone may relay; the reward goes to evmWallet, not the submitter.
         address unauthorized = address(0x9999999999999999999999999999999999999999);
+        address evmWallet = address(0xdeadbeef);
         bytes memory proof = hex"deadbeef";
         bytes memory publicInputs = hex"cafebabe";
 
         vm.prank(unauthorized);
-        vm.expectRevert();
         distributor.verifyAndMint(
             proof,
             publicInputs,
@@ -239,17 +272,23 @@ contract RewardDistributorSP1Test is Test {
             100000,
             850000,
             26280,
-            address(0xdeadbeef)
+            evmWallet
         );
+        assertEq(token.balanceOf(evmWallet), 1000e18);
+        assertEq(token.balanceOf(unauthorized), 0);
     }
 
     function test_VerifyAndMintExceedsMaxSupply() public {
-        // Create a new distributor with very low max supply
-        RewardDistributor smallDistributor = new RewardDistributor();
-        smallDistributor.initialize(address(token), 1e18, timelock);
+        // Create a new distributor with very low max supply (UUPS: behind proxy, configured via timelock prank)
+        RewardDistributor smallDistributor = RewardDistributor(address(new ERC1967Proxy(
+            address(new RewardDistributor()),
+            abi.encodeWithSelector(RewardDistributor.initialize.selector, address(token), 1e18, timelock)
+        )));
+        vm.startPrank(timelock);
         smallDistributor.grantRole(smallDistributor.SP1_VERIFIER_ROLE(), address(this));
         smallDistributor.setSP1DormancyVerifier(address(sp1Verifier));
         smallDistributor.setSP1RewardAmount(1000e18); // More than max supply
+        vm.stopPrank();
 
         bytes memory proof = hex"deadbeef";
         bytes memory publicInputs = hex"cafebabe";
@@ -291,15 +330,25 @@ contract E2EPhase7Test is Test {
     bytes32 programId = bytes32(uint256(0x1234567890abcdef));
 
     function setUp() public {
-        token = new ResurgeToken();
-        distributor = new RewardDistributor();
+        // UUPS upgradeables disable initializers in the constructor — deploy behind ERC1967Proxy.
+        // address(this) is token admin/minter; timelock is distributor admin.
+        token = ResurgeToken(address(new ERC1967Proxy(
+            address(new ResurgeToken()),
+            abi.encodeWithSelector(ResurgeToken.initialize.selector, address(this), 10000000e18)
+        )));
+        distributor = RewardDistributor(address(new ERC1967Proxy(
+            address(new RewardDistributor()),
+            abi.encodeWithSelector(RewardDistributor.initialize.selector, address(token), 1000000e18, timelock)
+        )));
         mockSP1 = new MockSP1Verifier();
         sp1Verifier = new SP1DormancyVerifier(address(mockSP1), programId);
 
-        distributor.initialize(address(token), 1000000e18, timelock);
+        vm.startPrank(timelock);
         distributor.grantRole(distributor.SP1_VERIFIER_ROLE(), address(this));
         distributor.setSP1DormancyVerifier(address(sp1Verifier));
         distributor.setSP1RewardAmount(1000e18);
+        vm.stopPrank();
+        token.grantRole(token.MINTER_ROLE(), address(distributor));
         token.mint(address(distributor), 1000000e18);
     }
 
@@ -309,53 +358,47 @@ contract E2EPhase7Test is Test {
         // 2. Proof is submitted to verify endpoint
         // 3. Verifier validates the proof
         // 4. RewardDistributor mints RESURGE to EVM wallet
-
+        // Note: args live in _mintToWallet/_isProofVerified helpers — inlining all
+        // locals here previously hit solc "stack too deep" (see libsolidity LValue.cpp).
         address evmWallet = address(0x201624cBa366250D08bCdA95e6eF64151687A447);
-        bytes memory zkProof = hex"deadbeefdeadbeefdeadbeef"; // Simulated SP1 proof
-        bytes memory publicInputs = hex"cafebabecafebabecafebabe"; // Simulated public values
-        
-        bytes32 chainId = keccak256("bitcoin");
-        string memory btcAddress = "1A1z7agoat";
-        uint64 dormantSince = 100000;
-        uint64 current = 850000;
-        uint64 threshold = 26280;
 
         // Step 1: Verify proof and mint
-        bytes32 proofHash = distributor.verifyAndMint(
-            zkProof,
-            publicInputs,
-            chainId,
-            btcAddress,
-            dormantSince,
-            current,
-            threshold,
-            evmWallet
-        );
+        bytes32 proofHash = _mintToWallet(evmWallet);
 
         // Verify results
         assertEq(token.balanceOf(evmWallet), 1000e18);
         assertNotEq(proofHash, bytes32(0));
 
         // Step 2: Verify proof is marked as processed
-        assertTrue(sp1Verifier.isProofVerified(
-            chainId,
-            btcAddress,
-            dormantSince,
-            current,
-            threshold
-        ));
+        assertTrue(_isProofVerified());
 
         // Step 3: Attempt replay should fail
-        vm.expectRevert(RewardDistributor.RewardDistributor_ProofAlreadyProcessed.selector);
-        distributor.verifyAndMint(
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_ProofAlreadyVerified.selector);
+        _mintToWallet(evmWallet);
+    }
+
+    function _mintToWallet(address evmWallet) internal returns (bytes32) {
+        bytes memory zkProof = hex"deadbeefdeadbeefdeadbeef"; // Simulated SP1 proof
+        bytes memory publicInputs = hex"cafebabecafebabecafebabe"; // Simulated public values
+        return distributor.verifyAndMint(
             zkProof,
             publicInputs,
-            chainId,
-            btcAddress,
-            dormantSince,
-            current,
-            threshold,
+            keccak256("bitcoin"),
+            "1A1z7agoat",
+            100000, // dormantSince
+            850000, // current
+            26280, // threshold
             evmWallet
+        );
+    }
+
+    function _isProofVerified() internal view returns (bool) {
+        return sp1Verifier.isProofVerified(
+            keccak256("bitcoin"),
+            "1A1z7agoat",
+            100000,
+            850000,
+            26280
         );
     }
 

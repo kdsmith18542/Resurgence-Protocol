@@ -37,6 +37,7 @@ contract MockCrossChainBridge is ICrossChainBridge, AccessControl {
         if (processedMessages[messageId]) revert MessageAlreadyProcessed();
         processedMessages[messageId] = true;
         emit MessageReceived(srcChainId, messageId, payload);
+        // slither-disable-next-line low-level-calls
         (bool success, ) = target.call(abi.encodeWithSignature("lzReceive(uint16,bytes,uint64,bytes)", srcChainId, abi.encodePacked(address(this)), 0, payload));
         if (!success) revert MessageDeliveryFailed();
     }
@@ -55,6 +56,7 @@ contract MockCrossChainBridge is ICrossChainBridge, AccessControl {
     }
 
     function withdrawNative(uint256 amount) external onlyRole(ADMIN_ROLE) {
+        // slither-disable-next-line low-level-calls
         (bool success, ) = payable(admin).call{value: amount}("");
         if (!success) revert MessageDeliveryFailed();
     }

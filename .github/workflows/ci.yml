@@ -29,8 +29,34 @@ jobs:
         env:
           REPORT_GAS: true
 
-      - name: Check upgradeable safety
-        run: npx hardhat run scripts/checkUpgrades.js 2>/dev/null || echo "checkUpgrades script not found, skipping"
+      - name: Mainnet mock guard (no mocks in mainnet manifests)
+        run: node scripts/guardMainnetDeploys.js
+
+      - name: Check upgradeable safety (fail loudly, never skip silently)
+        run: |
+          if [ -f scripts/checkUpgrades.js ]; then
+            npx hardhat run scripts/checkUpgrades.js
+          elif ls .openzeppelin/*.json 1>/dev/null 2>&1; then
+            echo "::error::OpenZeppelin upgrade manifest (.openzeppelin/*.json) exists but scripts/checkUpgrades.js is missing — refusing to silently skip the upgrade-safety check. Add the script or remove the stale manifest."
+            exit 1
+          else
+            echo "No upgrade manifest and no check script — nothing to verify."
+          fi
+
+  foundry:
+    name: Foundry — build & fuzz
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Forge build
+        run: forge build
+
+      - name: Forge test (incl. fuzz, test/fuzz)
+        run: forge test
 
   frontend:
     name: Frontend — typecheck & build
