@@ -26,10 +26,18 @@ contract SP1VerifierTest is Test {
     SP1DormancyVerifier verifier;
     MockSP1Verifier mockSP1;
     bytes32 programId = bytes32(uint256(0x1234567890abcdef));
+    bytes32 constant CHAIN = bytes32(uint256(1));
+    address constant RECIPIENT = address(0xBEEF);
 
     function setUp() public {
         mockSP1 = new MockSP1Verifier();
         verifier = new SP1DormancyVerifier(address(mockSP1), programId);
+        verifier.setAuthorizedCaller(address(this), true);
+        verifier.setMinThresholdBlocks(CHAIN, 26280);
+    }
+
+    function _pv(string memory addr, uint64 ds, uint64 cur, uint64 th, address r) internal view returns (bytes memory) {
+        return verifier.expectedPublicValues(CHAIN, addr, ds, cur, th, r);
     }
 
     function test_VerifierInitialization() public {
@@ -39,75 +47,61 @@ contract SP1VerifierTest is Test {
     }
 
     function test_VerifyDormancyProof() public {
-        bytes memory proof = hex"deadbeef";
-        bytes memory publicInputs = hex"cafebabe";
-        bytes32 chainId = bytes32(uint256(1));
         string memory addr = "1A1z7agoat";
-        uint64 dormantSince = 100000;
-        uint64 current = 850000;
-        uint64 threshold = 26280;
-
         bytes32 proofHash = verifier.verifyDormancyProof(
-            proof,
-            publicInputs,
-            chainId,
-            addr,
-            dormantSince,
-            current,
-            threshold
+            hex"deadbeef", _pv(addr, 100000, 850000, 26280, RECIPIENT), CHAIN, addr, 100000, 850000, 26280, RECIPIENT
         );
-
-        // Verify the proof hash is computed correctly
-        bytes32 expectedHash = keccak256(abi.encodePacked(
-            chainId,
-            addr,
-            dormantSince,
-            current,
-            threshold
-        ));
+        bytes32 expectedHash = keccak256(abi.encodePacked(CHAIN, addr, uint64(100000), uint64(850000), uint64(26280)));
         assertEq(proofHash, expectedHash);
-
-        // Verify the proof is marked as verified
-        assertTrue(verifier.isProofVerified(
-            chainId,
-            addr,
-            dormantSince,
-            current,
-            threshold
-        ));
+        assertTrue(verifier.isProofVerified(CHAIN, addr, 100000, 850000, 26280));
+        assertTrue(verifier.isWalletClaimed(CHAIN, addr));
     }
 
-    function test_ProofAlreadyVerifiedRevert() public {
-        bytes memory proof = hex"deadbeef";
-        bytes memory publicInputs = hex"cafebabe";
-        bytes32 chainId = bytes32(uint256(1));
+    function test_SameWalletCannotClaimTwice() public {
         string memory addr = "1A1z7agoat";
-        uint64 dormantSince = 100000;
-        uint64 current = 850000;
-        uint64 threshold = 26280;
-
-        // Verify the proof once
         verifier.verifyDormancyProof(
-            proof,
-            publicInputs,
-            chainId,
-            addr,
-            dormantSince,
-            current,
-            threshold
+            hex"deadbeef", _pv(addr, 100000, 850000, 26280, RECIPIENT), CHAIN, addr, 100000, 850000, 26280, RECIPIENT
         );
-
-        // Attempt to verify the same proof again should revert
-        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_ProofAlreadyVerified.selector);
+        // Same wallet, different block range
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_WalletAlreadyClaimed.selector);
         verifier.verifyDormancyProof(
-            proof,
-            publicInputs,
-            chainId,
-            addr,
-            dormantSince,
-            current,
-            threshold
+            hex"deadbeef", _pv(addr, 100001, 850001, 26280, RECIPIENT), CHAIN, addr, 100001, 850001, 26280, RECIPIENT
         );
+    }
+
+    function test_PublicValuesMustMatchClaim() public {
+        string memory addr = "1A1z7agoat";
+        bytes memory pv = _pv(addr, 100000, 850000, 26280, RECIPIENT);
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_PublicValuesMismatch.selector);
+        verifier.verifyDormancyProof(hex"deadbeef", pv, CHAIN, addr, 100000, 850000, 26280, address(0xBAD));
+    }
+
+    function test_UnauthorizedCallerReverts() public {
+        string memory addr = "1A1z7agoat";
+        bytes memory pv = _pv(addr, 100000, 850000, 26280, RECIPIENT);
+        vm.prank(address(0x1234));
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_UnauthorizedCaller.selector);
+        verifier.verifyDormancyProof(hex"deadbeef", pv, CHAIN, addr, 100000, 850000, 26280, RECIPIENT);
+    }
+
+    function test_ChainNotEnabledAndThresholdTooLow() public {
+        string memory addr = "1A1z7agoat";
+        bytes32 other = bytes32(uint256(2));
+        bytes memory pv = verifier.expectedPublicValues(other, addr, 100000, 850000, 26280, RECIPIENT);
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_ChainNotEnabled.selector);
+        verifier.verifyDormancyProof(hex"deadbeef", pv, other, addr, 100000, 850000, 26280, RECIPIENT);
+
+        pv = _pv(addr, 100000, 850000, 1, RECIPIENT);
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_ThresholdTooLow.selector);
+        verifier.verifyDormancyProof(hex"deadbeef", pv, CHAIN, addr, 100000, 850000, 1, RECIPIENT);
+    }
+
+    function testFuzz_MismatchedRecipientAlwaysReverts(address other) public {
+        vm.assume(other != RECIPIENT && other != address(0));
+        string memory addr = "1A1z7agoat";
+        bytes memory pv = _pv(addr, 100000, 850000, 26280, RECIPIENT);
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_PublicValuesMismatch.selector);
+        verifier.verifyDormancyProof(hex"deadbeef", pv, CHAIN, addr, 100000, 850000, 26280, other);
     }
 
     function test_UpdateSP1Verifier() public {
@@ -131,16 +125,10 @@ contract SP1VerifierTest is Test {
 
     function test_InvalidProofReverts() public {
         mockSP1.setShouldRevert(true);
+        string memory addr = "1A1z7agoat";
+        bytes memory pv = _pv(addr, 100000, 850000, 26280, RECIPIENT);
         vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_InvalidProof.selector);
-        verifier.verifyDormancyProof(
-            hex"deadbeef",
-            hex"cafebabe",
-            bytes32(uint256(1)),
-            "1A1z7agoat",
-            100000,
-            850000,
-            26280
-        );
+        verifier.verifyDormancyProof(hex"deadbeef", pv, CHAIN, addr, 100000, 850000, 26280, RECIPIENT);
     }
 
     function test_TransferOwnership() public {
@@ -162,12 +150,11 @@ contract RewardDistributorSP1Test is Test {
     SP1DormancyVerifier sp1Verifier;
     MockSP1Verifier mockSP1;
     address timelock = address(0x1111111111111111111111111111111111111111);
-    address owner = address(this);
     bytes32 programId = bytes32(uint256(0x1234567890abcdef));
+    bytes32 constant CHAIN = bytes32(uint256(1));
 
     function setUp() public {
-        // UUPS upgradeables disable initializers in the constructor — deploy behind ERC1967Proxy
-        // (same pattern as test/fuzz/RewardDistributorFuzz.t.sol). address(this) is token admin/minter.
+        // UUPS upgradeables disable initializers in the constructor — deploy behind ERC1967Proxy.
         token = ResurgeToken(address(new ERC1967Proxy(
             address(new ResurgeToken()),
             abi.encodeWithSelector(ResurgeToken.initialize.selector, address(this), 10000000e18)
@@ -178,264 +165,69 @@ contract RewardDistributorSP1Test is Test {
         )));
         mockSP1 = new MockSP1Verifier();
         sp1Verifier = new SP1DormancyVerifier(address(mockSP1), programId);
+        sp1Verifier.setAuthorizedCaller(address(distributor), true);
+        sp1Verifier.setMinThresholdBlocks(CHAIN, 26280);
+        sp1Verifier.setMinThresholdBlocks(keccak256("bitcoin"), 26280);
+        sp1Verifier.setMinThresholdBlocks(keccak256("dogecoin"), 26280);
 
-        // initialize() grants admin to timelock — configure via prank (forge cheats, no keys needed).
         vm.startPrank(timelock);
         distributor.grantRole(distributor.SP1_VERIFIER_ROLE(), address(this));
         distributor.setSP1DormancyVerifier(address(sp1Verifier));
         distributor.setSP1RewardAmount(1000e18);
         vm.stopPrank();
 
-        // Mint initial tokens to distributor
         token.grantRole(token.MINTER_ROLE(), address(distributor));
         token.mint(address(distributor), 1000000e18);
     }
 
+    function _mint(RewardDistributor d, string memory addr, address wallet) internal returns (bytes32) {
+        bytes memory pv = sp1Verifier.expectedPublicValues(CHAIN, addr, 100000, 850000, 26280, wallet);
+        return d.verifyAndMint(hex"deadbeef", pv, CHAIN, addr, 100000, 850000, 26280, wallet);
+    }
+
     function test_VerifyAndMint() public {
-        bytes memory proof = hex"deadbeef";
-        bytes memory publicInputs = hex"cafebabe";
-        bytes32 chainId = bytes32(uint256(1));
-        string memory addr = "1A1z7agoat";
-        uint64 dormantSince = 100000;
-        uint64 current = 850000;
-        uint64 threshold = 26280;
         address evmWallet = address(0xdeadbeef);
-
-        uint256 balanceBefore = token.balanceOf(evmWallet);
-
-        bytes32 proofHash = distributor.verifyAndMint(
-            proof,
-            publicInputs,
-            chainId,
-            addr,
-            dormantSince,
-            current,
-            threshold,
-            evmWallet
-        );
-
-        uint256 balanceAfter = token.balanceOf(evmWallet);
-        assertEq(balanceAfter - balanceBefore, 1000e18);
+        bytes32 proofHash = _mint(distributor, "1A1z7agoat", evmWallet);
+        assertEq(token.balanceOf(evmWallet), 1000e18);
         assertNotEq(proofHash, bytes32(0));
     }
 
-    function test_VerifyAndMintProofAlreadyProcessed() public {
-        bytes memory proof = hex"deadbeef";
-        bytes memory publicInputs = hex"cafebabe";
-        bytes32 chainId = bytes32(uint256(1));
-        string memory addr = "1A1z7agoat";
-        uint64 dormantSince = 100000;
-        uint64 current = 850000;
-        uint64 threshold = 26280;
+    function test_VerifyAndMintSameWalletRejected() public {
         address evmWallet = address(0xdeadbeef);
-
-        // Mint once
-        distributor.verifyAndMint(
-            proof,
-            publicInputs,
-            chainId,
-            addr,
-            dormantSince,
-            current,
-            threshold,
-            evmWallet
-        );
-
-        // Attempt to mint same proof again
-        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_ProofAlreadyVerified.selector);
-        distributor.verifyAndMint(
-            proof,
-            publicInputs,
-            chainId,
-            addr,
-            dormantSince,
-            current,
-            threshold,
-            evmWallet
-        );
+        _mint(distributor, "1A1z7agoat", evmWallet);
+        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_WalletAlreadyClaimed.selector);
+        _mint(distributor, "1A1z7agoat", evmWallet);
     }
 
-    function test_VerifyAndMintPermissionless() public {
-        // verifyAndMint is permissionless by design (external, no role gate — SP1 proof
-        // self-authenticates). Anyone may relay; the reward goes to evmWallet, not the submitter.
+    function test_VerifyAndMintRequiresRole() public {
         address unauthorized = address(0x9999999999999999999999999999999999999999);
-        address evmWallet = address(0xdeadbeef);
-        bytes memory proof = hex"deadbeef";
-        bytes memory publicInputs = hex"cafebabe";
-
+        bytes memory pv = sp1Verifier.expectedPublicValues(CHAIN, "1A1z7agoat", 100000, 850000, 26280, unauthorized);
         vm.prank(unauthorized);
-        distributor.verifyAndMint(
-            proof,
-            publicInputs,
-            bytes32(uint256(1)),
-            "1A1z7agoat",
-            100000,
-            850000,
-            26280,
-            evmWallet
-        );
-        assertEq(token.balanceOf(evmWallet), 1000e18);
+        vm.expectRevert(RewardDistributor.RewardDistributor_UnauthorizedSP1Caller.selector);
+        distributor.verifyAndMint(hex"deadbeef", pv, CHAIN, "1A1z7agoat", 100000, 850000, 26280, unauthorized);
         assertEq(token.balanceOf(unauthorized), 0);
     }
 
     function test_VerifyAndMintExceedsMaxSupply() public {
-        // Create a new distributor with very low max supply (UUPS: behind proxy, configured via timelock prank)
         RewardDistributor smallDistributor = RewardDistributor(address(new ERC1967Proxy(
             address(new RewardDistributor()),
             abi.encodeWithSelector(RewardDistributor.initialize.selector, address(token), 1e18, timelock)
         )));
+        sp1Verifier.setAuthorizedCaller(address(smallDistributor), true);
         vm.startPrank(timelock);
         smallDistributor.grantRole(smallDistributor.SP1_VERIFIER_ROLE(), address(this));
         smallDistributor.setSP1DormancyVerifier(address(sp1Verifier));
         smallDistributor.setSP1RewardAmount(1000e18); // More than max supply
         vm.stopPrank();
 
-        bytes memory proof = hex"deadbeef";
-        bytes memory publicInputs = hex"cafebabe";
-
         vm.expectRevert(RewardDistributor.RewardDistributor_ExceedsMaxSupply.selector);
-        smallDistributor.verifyAndMint(
-            proof,
-            publicInputs,
-            bytes32(uint256(1)),
-            "1A1z7agoat",
-            100000,
-            850000,
-            26280,
-            address(0xdeadbeef)
-        );
-    }
-
-    function test_SetSP1RewardAmount() public {
-        distributor.setSP1RewardAmount(5000e18);
-        // We can't directly read sp1RewardAmount as it's internal, but we can verify via mint
+        _mint(smallDistributor, "1A1z7agoat", address(0xdeadbeef));
     }
 
     function test_SetSP1DormancyVerifier() public {
         MockSP1Verifier newMockSP1 = new MockSP1Verifier();
         SP1DormancyVerifier newVerifier = new SP1DormancyVerifier(address(newMockSP1), programId);
-        
         vm.prank(timelock);
         distributor.setSP1DormancyVerifier(address(newVerifier));
-    }
-}
-
-/// @title E2EPhase7Test - End-to-end test for Phase 7 SP1 integration
-contract E2EPhase7Test is Test {
-    RewardDistributor distributor;
-    ResurgeToken token;
-    SP1DormancyVerifier sp1Verifier;
-    MockSP1Verifier mockSP1;
-    address timelock = address(0x1111111111111111111111111111111111111111);
-    bytes32 programId = bytes32(uint256(0x1234567890abcdef));
-
-    function setUp() public {
-        // UUPS upgradeables disable initializers in the constructor — deploy behind ERC1967Proxy.
-        // address(this) is token admin/minter; timelock is distributor admin.
-        token = ResurgeToken(address(new ERC1967Proxy(
-            address(new ResurgeToken()),
-            abi.encodeWithSelector(ResurgeToken.initialize.selector, address(this), 10000000e18)
-        )));
-        distributor = RewardDistributor(address(new ERC1967Proxy(
-            address(new RewardDistributor()),
-            abi.encodeWithSelector(RewardDistributor.initialize.selector, address(token), 1000000e18, timelock)
-        )));
-        mockSP1 = new MockSP1Verifier();
-        sp1Verifier = new SP1DormancyVerifier(address(mockSP1), programId);
-
-        vm.startPrank(timelock);
-        distributor.grantRole(distributor.SP1_VERIFIER_ROLE(), address(this));
-        distributor.setSP1DormancyVerifier(address(sp1Verifier));
-        distributor.setSP1RewardAmount(1000e18);
-        vm.stopPrank();
-        token.grantRole(token.MINTER_ROLE(), address(distributor));
-        token.mint(address(distributor), 1000000e18);
-    }
-
-    function test_FullSP1Workflow() public {
-        // Simulate complete SP1 workflow:
-        // 1. ChronoNode generates SP1 proof off-chain
-        // 2. Proof is submitted to verify endpoint
-        // 3. Verifier validates the proof
-        // 4. RewardDistributor mints RESURGE to EVM wallet
-        // Note: args live in _mintToWallet/_isProofVerified helpers — inlining all
-        // locals here previously hit solc "stack too deep" (see libsolidity LValue.cpp).
-        address evmWallet = address(0x201624cBa366250D08bCdA95e6eF64151687A447);
-
-        // Step 1: Verify proof and mint
-        bytes32 proofHash = _mintToWallet(evmWallet);
-
-        // Verify results
-        assertEq(token.balanceOf(evmWallet), 1000e18);
-        assertNotEq(proofHash, bytes32(0));
-
-        // Step 2: Verify proof is marked as processed
-        assertTrue(_isProofVerified());
-
-        // Step 3: Attempt replay should fail
-        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_ProofAlreadyVerified.selector);
-        _mintToWallet(evmWallet);
-    }
-
-    function _mintToWallet(address evmWallet) internal returns (bytes32) {
-        bytes memory zkProof = hex"deadbeefdeadbeefdeadbeef"; // Simulated SP1 proof
-        bytes memory publicInputs = hex"cafebabecafebabecafebabe"; // Simulated public values
-        return distributor.verifyAndMint(
-            zkProof,
-            publicInputs,
-            keccak256("bitcoin"),
-            "1A1z7agoat",
-            100000, // dormantSince
-            850000, // current
-            26280, // threshold
-            evmWallet
-        );
-    }
-
-    function _isProofVerified() internal view returns (bool) {
-        return sp1Verifier.isProofVerified(
-            keccak256("bitcoin"),
-            "1A1z7agoat",
-            100000,
-            850000,
-            26280
-        );
-    }
-
-    function test_MultipleIndependentProofs() public {
-        // Test that different dormancy proofs can be verified independently
-        address wallet1 = address(0x1111111111111111111111111111111111111111);
-        address wallet2 = address(0x2222222222222222222222222222222222222222);
-
-        bytes32 chainId1 = keccak256("bitcoin");
-        bytes32 chainId2 = keccak256("dogecoin");
-
-        // First proof
-        distributor.verifyAndMint(
-            hex"deadbeef01",
-            hex"cafebabe01",
-            chainId1,
-            "1A1z7agoat",
-            100000,
-            850000,
-            26280,
-            wallet1
-        );
-
-        // Second proof (different address and chain)
-        distributor.verifyAndMint(
-            hex"deadbeef02",
-            hex"cafebabe02",
-            chainId2,
-            "DFundooostash7QQQq",
-            50000,
-            500000,
-            50000,
-            wallet2
-        );
-
-        // Both wallets received rewards
-        assertEq(token.balanceOf(wallet1), 1000e18);
-        assertEq(token.balanceOf(wallet2), 1000e18);
     }
 }

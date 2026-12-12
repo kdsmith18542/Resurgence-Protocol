@@ -14,6 +14,7 @@ interface ISP1DormancyVerifier {
         string calldata walletAddress,
         uint64 dormantSinceBlock,
         uint64 currentBlock,
-        uint64 thresholdBlocks
+        uint64 thresholdBlocks,
+        address recipient
     ) external returns (bytes32);
 }
