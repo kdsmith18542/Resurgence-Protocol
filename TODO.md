@@ -25,7 +25,7 @@
 - [x] ResurgenceGovernance: OZ Governor + TimelockControl, 7-day voting, 4% quorum, 100k threshold
 - [x] Cross-chain contracts: LayerZeroBridge, ResurgeBridgeToken, GovernanceHub, GovernanceSpokeChain (NOTE: LayerZero approach superseded — Phase 10 uses Chainlink CCIP instead; these contracts are reference only)
 
-### Tests (230 passing)
+### Tests (351 passing in CI as of December 2026)
 - [x] ResurgeToken.test.js: ERC20Votes, ERC20Permit, ERC20Capped, burn, pausable, UUPS
 - [x] DeadCoinStakingPool.test.js: stake/unstake/claim, rewards, access control, pause, upgrade
 - [x] ResurgeStakingPool.test.js: boost, penalty, compound, delegation, access control, upgrade
@@ -87,6 +87,19 @@
 ---
 
 ## 🔲 REMAINING
+
+### ⛔ Launch blockers from the December 2026 review
+A full review in December 2026 found security and economics issues that must be fixed before an audit or mainnet.
+The detailed findings are kept in the private plan, not in this public repo. Order of work:
+- [ ] **Phase A — harden reward minting:** fix the reward-claim, proof-verification and relay minting paths before any further testnet work; keep those claim types switched off on testnets until then
+- [ ] **Phase A — fix CI on `main`:** upgrade-safety step (`scripts/checkUpgrades.js` is missing), Foundry job dependencies, subgraph schema
+- [ ] **Phase B — core pool correctness:** tokens with transfer fees or rebases, withdrawing while paused, rewards after a pool is removed, lock timing in `ResurgeStakingPool`, timelock of at least 2 days, a role check across every deployed contract
+- [ ] **Phase C — economics:** published emission schedule and per-pool budgets, pool admission rules, launch bootstrap plan, no USD APR in the frontend, treasury fee disclosure, legal review
+- [ ] **Phase D — audit:** expand `docs/audit-scope.md` to every contract that can mint, then audit a single-chain v1
+- [ ] **Phase E — expansion:** spoke chains, non-EVM claims and the relay only after their own audits
+- [ ] **Ongoing — post-quantum readiness:** hybrid post-quantum TLS and SSH on the frontend and servers, swappable signature verifiers, a migration path for BaaLS attestations
+
+The items below wait until Phase A is done.
 
 ### External gates (require action outside the repo)
 - [ ] **Engage professional audit firm** — CertiK, ConsenSys Diligence, OpenZeppelin, or Halborn. Budget $15k–$80k. Submit `docs/audit-scope.md`.
