@@ -98,10 +98,9 @@ contract LegacyClaimFuzzTest is Test {
         );
     }
 
-    /// @dev ManualReview quarantined claims do NOT mark consumedClaims — re-submission is
-    ///      intentionally allowed (the manual review queue can accept resubmissions).
-    ///      The second submission must not revert and the claim remains Quarantined.
-    function testFuzz_QuarantinedClaimCanBeResubmitted(
+    /// @dev A claim ID that is already under review (or was rejected) cannot be submitted again,
+    ///      so the reviewed claim data cannot be replaced and a rejection cannot be bypassed.
+    function testFuzz_QuarantinedClaimCannotBeResubmitted(
         address evmWallet,
         uint256 dormancySeconds,
         uint256 rewardAmount
@@ -117,11 +116,20 @@ contract LegacyClaimFuzzTest is Test {
         registry.submitLegacyClaim(claim, "");
         assertEq(uint8(registry.claimStatus(claimId)), uint8(LegacyClaimRegistry.ClaimStatus.Quarantined));
 
-        // Second submission of same ManualReview claim is allowed (review-queue semantics)
         vm.prank(oracle);
+        vm.expectRevert(abi.encodeWithSelector(
+            LegacyClaimRegistry.LegacyClaimRegistry_ClaimAlreadyConsumed.selector, claimId
+        ));
         registry.submitLegacyClaim(claim, "");
-        assertEq(uint8(registry.claimStatus(claimId)), uint8(LegacyClaimRegistry.ClaimStatus.Quarantined),
-            "claim must remain Quarantined after re-submission");
+
+        // Rejected claims stay rejected
+        vm.prank(riskManager);
+        registry.rejectClaim(claimId);
+        vm.prank(oracle);
+        vm.expectRevert(abi.encodeWithSelector(
+            LegacyClaimRegistry.LegacyClaimRegistry_ClaimAlreadyConsumed.selector, claimId
+        ));
+        registry.submitLegacyClaim(claim, "");
     }
 
     /// @dev Non-oracle cannot submit claims

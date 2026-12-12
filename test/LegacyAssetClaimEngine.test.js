@@ -274,6 +274,9 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
         campaignId: 0
       };
 
+      // Governance fixes the zk reward per chain; the claimant cannot choose it
+      await legacyClaimRegistry.connect(timelock).setZkRewardPerClaim(BITCOIN_CHAIN, claimAmount);
+
       // Submit zkVM claim
       await expect(legacyClaimRegistry.connect(user).submitZkDormancyClaim(
         "0x1234", // mock proof

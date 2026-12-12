@@ -126,7 +126,9 @@ describe("Security: Role-Based Access Control (All Contracts)", function () {
       await expect(
         distributor.connect(attacker).mintForRelay(attacker.address, ethers.parseEther("1"), 80002n, fakesender, 1n)
       ).to.be.reverted;
-      // Relayer with valid params succeeds
+      // Relayer with an approved sender and relay limits set succeeds
+      await distributor.connect(timelock).setRelaySender(80002n, fakesender, true);
+      await distributor.connect(timelock).setRelayLimits(ethers.parseEther("10"), ethers.parseEther("100"), 86400n);
       await distributor.connect(relayer).mintForRelay(user.address, ethers.parseEther("1"), 80002n, fakesender, 1n);
       expect(await token.balanceOf(user.address)).to.be.gte(ethers.parseEther("1"));
     });

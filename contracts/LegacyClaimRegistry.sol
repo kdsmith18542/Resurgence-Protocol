@@ -6,6 +6,8 @@ import "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "./utils/ReentrancyGuardUpgradeable.sol";
+import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 
 /// @title LegacyClaimRegistry
 /// @author Resurgence Protocol
@@ -22,6 +24,17 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     bytes32 public constant DORMANCY_ORACLE_ROLE = keccak256("DORMANCY_ORACLE_ROLE");
     /// @notice Role that may quarantine, release, or reject claims under review.
     bytes32 public constant RISK_MANAGER_ROLE = keccak256("RISK_MANAGER_ROLE");
+
+    /// @notice EIP-712 type of the attestation a DORMANCY_ORACLE_ROLE signer gives for a
+    ///         permissionless transfer/burn claim. Field order matches LegacyClaim, plus a deadline.
+    bytes32 public constant TRANSFER_CLAIM_TYPEHASH = keccak256(
+        "TransferClaim(bytes32 sourceChainId,bytes32 sourceAddressHash,address evmWallet,bytes32 proofHash,bytes32 sourceTxHash,uint8 claimType,uint8 confidenceTier,uint256 lastSeenTimestamp,uint256 dormancySeconds,uint256 rewardAmount,uint256 campaignId,uint256 deadline)"
+    );
+    bytes32 private constant EIP712_DOMAIN_TYPEHASH = keccak256(
+        "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
+    );
+    bytes32 private constant EIP712_NAME_HASH = keccak256("LegacyClaimRegistry");
+    bytes32 private constant EIP712_VERSION_HASH = keccak256("1");
 
     /// @notice Proof type used to substantiate a legacy dormancy claim.
     enum LegacyClaimType {
@@ -163,6 +176,16 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     error LegacyClaimRegistry_InvalidConfidenceTier(uint8 tier);
     /// @notice Reward amount exceeds maxRewardPerClaim or maxRewardPerEpoch policy cap.
     error LegacyClaimRegistry_RewardCapExceeded();
+    /// @notice The transfer-claim attestation is not signed by a DORMANCY_ORACLE_ROLE holder.
+    error LegacyClaimRegistry_InvalidAttestation();
+    /// @notice The transfer-claim attestation's deadline has passed.
+    error LegacyClaimRegistry_AttestationExpired();
+    /// @notice Minting this claim would exceed the campaign's reward budget.
+    error LegacyClaimRegistry_CampaignBudgetExceeded(uint256 campaignId);
+    /// @notice The claim's rewardAmount differs from the governance-set amount.
+    error LegacyClaimRegistry_RewardAmountMismatch();
+    /// @notice No zk reward amount is configured for this source chain.
+    error LegacyClaimRegistry_ZkRewardNotSet();
 
     // ── Events ────────────────────────────────────────────────────────────────
 
@@ -198,6 +221,8 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     event VaultAddressUpdated(bytes32 indexed sourceChainId, string vaultAddress);
     /// @notice Emitted when the burn address for a source chain is updated.
     event BurnAddressUpdated(bytes32 indexed sourceChainId, string burnAddress);
+    /// @notice Emitted when the fixed zk claim reward for a source chain is updated.
+    event ZkRewardPerClaimUpdated(bytes32 indexed sourceChainId, uint256 amount);
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
@@ -267,7 +292,10 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     function _submitClaimInternal(LegacyClaim calldata claim, bool permissionless) internal {
         bytes32 claimId = getClaimId(claim);
 
-        if (consumedClaims[claimId]) revert LegacyClaimRegistry_ClaimAlreadyConsumed(claimId);
+        // A claim ID that was ever seen (including quarantined or rejected) cannot be resubmitted.
+        if (consumedClaims[claimId] || claimStatus[claimId] != ClaimStatus.None) {
+            revert LegacyClaimRegistry_ClaimAlreadyConsumed(claimId);
+        }
         if (claim.proofHash != bytes32(0) && consumedProofs[claim.proofHash]) {
             revert LegacyClaimRegistry_ProofAlreadyConsumed(claim.proofHash);
         }
@@ -301,6 +329,7 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
             }
 
             claimStatus[claimId] = ClaimStatus.Minted;
+            _chargeCampaign(claim.campaignId, claim.rewardAmount);
             emit LegacyClaimSubmitted(claimId, claim.sourceChainId, claim.evmWallet, claim.claimType, claim.rewardAmount);
             emit ClaimMinted(claimId, claim.evmWallet, claim.rewardAmount);
 
@@ -308,15 +337,46 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         }
     }
 
-    /// @notice Verifies a BaaLS attestation signature (simplified — production should use full ed25519 verify)
+    /// @notice EIP-712 domain separator for transfer-claim attestations.
+    function domainSeparator() public view returns (bytes32) {
+        return keccak256(abi.encode(
+            EIP712_DOMAIN_TYPEHASH, EIP712_NAME_HASH, EIP712_VERSION_HASH, block.chainid, address(this)
+        ));
+    }
+
+    /// @notice Typed-data digest a DORMANCY_ORACLE_ROLE signer signs to attest a transfer/burn claim.
+    /// @dev LegacyClaim has only static fields, so abi.encode(claim) equals the flat field encoding.
+    function hashTransferClaim(LegacyClaim calldata claim, uint256 deadline) public view returns (bytes32) {
+        bytes32 structHash = keccak256(abi.encode(TRANSFER_CLAIM_TYPEHASH, claim, deadline));
+        return MessageHashUtils.toTypedDataHash(domainSeparator(), structHash);
+    }
+
+    /// @notice Verifies the oracle attestation for a permissionless transfer/burn claim.
+    /// @dev baalsAttestation = abi.encode(uint256 deadline, bytes signature), where signature is an
+    ///      EIP-712 signature over the full claim (including rewardAmount) by a DORMANCY_ORACLE_ROLE holder.
+    ///      The claimant therefore cannot choose the reward or any other claim field.
     function _verifyBaalsAttestation(
         bytes calldata baalsAttestation,
         LegacyClaim calldata claim
     ) internal view {
-        if (baalsAttestation.length < 64) {
-            revert LegacyClaimRegistry_PolicyValidationFailed();
+        if (claim.sourceTxHash == bytes32(0)) revert LegacyClaimRegistry_PolicyValidationFailed();
+        if (baalsAttestation.length < 128) revert LegacyClaimRegistry_InvalidAttestation();
+        (uint256 deadline, bytes memory signature) = abi.decode(baalsAttestation, (uint256, bytes));
+        if (block.timestamp > deadline) revert LegacyClaimRegistry_AttestationExpired();
+
+        (address signer, ECDSA.RecoverError err, ) = ECDSA.tryRecover(hashTransferClaim(claim, deadline), signature);
+        if (err != ECDSA.RecoverError.NoError || !hasRole(DORMANCY_ORACLE_ROLE, signer)) {
+            revert LegacyClaimRegistry_InvalidAttestation();
         }
-        require(claim.sourceTxHash != bytes32(0), "Transfer claim requires source tx hash");
+    }
+
+    /// @dev Adds to a campaign's minted total and enforces its budget. No-op for campaignId 0.
+    function _chargeCampaign(uint256 campaignId, uint256 amount) internal {
+        if (campaignId == 0) return;
+        Campaign storage campaign = campaigns[campaignId];
+        uint256 newTotal = campaign.rewardsMinted + amount;
+        if (newTotal > campaign.maxTotalRewards) revert LegacyClaimRegistry_CampaignBudgetExceeded(campaignId);
+        campaign.rewardsMinted = newTotal;
     }
 
     /// @notice Submits a zk-proof backed claim directly (trustless)
@@ -331,10 +391,19 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     ) external whenNotPaused nonReentrant {
         bytes32 claimId = getClaimId(claim);
 
-        if (consumedClaims[claimId]) revert LegacyClaimRegistry_ClaimAlreadyConsumed(claimId);
+        if (consumedClaims[claimId] || claimStatus[claimId] != ClaimStatus.None) {
+            revert LegacyClaimRegistry_ClaimAlreadyConsumed(claimId);
+        }
         if (claim.proofHash != bytes32(0) && consumedProofs[claim.proofHash]) {
             revert LegacyClaimRegistry_ProofAlreadyConsumed(claim.proofHash);
         }
+
+        // zk claims must be typed as zk claims (so zkProofEnabled applies) and the reward is
+        // fixed by governance per chain, never chosen by the claimant.
+        if (claim.claimType != LegacyClaimType.ZkDormancyProof) revert LegacyClaimRegistry_PolicyValidationFailed();
+        uint256 fixedReward = zkRewardPerClaim[claim.sourceChainId];
+        if (fixedReward == 0) revert LegacyClaimRegistry_ZkRewardNotSet();
+        if (claim.rewardAmount != fixedReward) revert LegacyClaimRegistry_RewardAmountMismatch();
 
         if (claim.campaignId != 0) {
             Campaign memory campaign = campaigns[claim.campaignId];
@@ -354,6 +423,7 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
             consumedProofs[claim.proofHash] = true;
         }
         claimStatus[claimId] = ClaimStatus.Minted;
+        _chargeCampaign(claim.campaignId, claim.rewardAmount);
 
         // Verify ZK Proof via reward controller (which wraps verifier call)
         IDormancyRewardController(rewardController).verifyZkProof(
@@ -398,6 +468,7 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         }
 
         claimStatus[claimId] = ClaimStatus.Minted;
+        _chargeCampaign(claim.campaignId, claim.rewardAmount);
         emit ClaimReleased(claimId);
         emit ClaimMinted(claimId, claim.evmWallet, claim.rewardAmount);
 
@@ -486,6 +557,13 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         emit BurnAddressUpdated(sourceChainId, burnAddress);
     }
 
+    /// @notice Sets the fixed RESURGE reward for a zk dormancy claim on a source chain.
+    /// @dev 0 disables zk claims for that chain.
+    function setZkRewardPerClaim(bytes32 sourceChainId, uint256 amount) external onlyRole(TIMELOCK_ROLE) {
+        zkRewardPerClaim[sourceChainId] = amount;
+        emit ZkRewardPerClaimUpdated(sourceChainId, amount);
+    }
+
     /// @notice Creates or updates a reward campaign.
     /// @param id       Campaign ID (1-based; 0 means no campaign affiliation).
     /// @param campaign Campaign struct with timing and reward cap parameters.
@@ -538,6 +616,12 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
 
     /// @inheritdoc UUPSUpgradeable
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
+
+    // ── Storage appended in the mint-authorization hardening upgrade ─────────
+    // Keep new state variables below this line to preserve the proxy storage layout.
+
+    /// @notice Fixed RESURGE reward (wei) per zk dormancy claim, by source chain. 0 = disabled.
+    mapping(bytes32 => uint256) public zkRewardPerClaim;
 }
 
 interface IDormancyRewardController {

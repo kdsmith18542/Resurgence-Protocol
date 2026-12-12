@@ -56,6 +56,13 @@ describe("BaaLS Relay Bridge Path (Phase 13)", function () {
     const SENDER_TIMELOCK_ROLE = await crossChainSender.TIMELOCK_ROLE();
     await crossChainSender.connect(timelock).grantRole(SENDER_TIMELOCK_ROLE, owner.address);
     await crossChainSender.authorizeCaller(pool.address);
+
+    // Hub relay config: approve the spoke sender and set (generous) relay limits.
+    // mintForRelay fails closed until governance sets both.
+    const spokeSender = await crossChainSender.getAddress();
+    await rewardDistributor.setRelaySender(SPOKE_CHAIN_ID, spokeSender, true);
+    await rewardDistributor.setRelaySender(84532n, spokeSender, true);
+    await rewardDistributor.setRelayLimits(ethers.MaxUint256, ethers.MaxUint256, 24n * 60n * 60n);
   });
 
   // ── CrossChainSender.bridgeClaimRelay ──────────────────────────────────
@@ -157,6 +164,7 @@ describe("BaaLS Relay Bridge Path (Phase 13)", function () {
 
     it("same nonce with different sender succeeds", async function () {
       const otherSender = ethers.Wallet.createRandom().address;
+      await rewardDistributor.setRelaySender(SPOKE_CHAIN_ID, otherSender, true);
       await rewardDistributor.connect(relayer).mintForRelay(user.address, CLAIM_AMOUNT, SPOKE_CHAIN_ID, senderAddress, 0n);
       await expect(
         rewardDistributor.connect(relayer).mintForRelay(user.address, CLAIM_AMOUNT, SPOKE_CHAIN_ID, otherSender, 0n)

@@ -68,6 +68,16 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     error RewardDistributor_SP1ProofVerificationFailed();
     /// @notice The legacy ed25519 submitDormancyProof path has been deactivated in favour of SP1.
     error RewardDistributor_LegacyPathDeactivated();
+    /// @notice Caller does not hold SP1_VERIFIER_ROLE.
+    error RewardDistributor_UnauthorizedSP1Caller();
+    /// @notice The (sourceChainId, crossChainSender) pair is not an approved relay source.
+    error RewardDistributor_UnauthorizedRelaySender();
+    /// @notice Relay mint limits have not been configured by governance.
+    error RewardDistributor_RelayLimitsNotSet();
+    /// @notice Relay mint would exceed the per-transaction or per-period limit.
+    error RewardDistributor_RelayCapExceeded();
+    /// @notice Relay limit parameters are out of range.
+    error RewardDistributor_InvalidRelayLimits();
 
     /// @notice The ResurgeToken contract whose `mint()` this contract calls.
     ResurgeToken public resurgenceToken;
@@ -110,6 +120,19 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     ///      Unique across spokes even when sender addresses are identical across chains.
     mapping(bytes32 => bool) public processedRelays;
 
+    /// @notice Approved relay sources: sourceChainId => CrossChainSender address => allowed.
+    mapping(uint256 => mapping(address => bool)) public authorizedRelaySenders;
+    /// @notice Maximum RESURGE a single mintForRelay call may mint (wei). 0 = relay minting disabled.
+    uint256 public maxRelayMintPerTx;
+    /// @notice Maximum RESURGE mintForRelay may mint per relay period (wei). 0 = relay minting disabled.
+    uint256 public maxRelayMintPerPeriod;
+    /// @notice Length of a relay rate-limit period in seconds. 0 = relay minting disabled.
+    uint256 public relayPeriodDuration;
+    /// @notice Start timestamp of the current relay period.
+    uint256 public relayPeriodStart;
+    /// @notice RESURGE minted through mintForRelay in the current period (wei).
+    uint256 public relayMintedInPeriod;
+
     /// @notice Emitted when a staking pool mints RESURGE via mintAndDistribute().
     event TokensMintedAndDistributed(address indexed to, uint256 amount);
     /// @notice Emitted when a CCIP bridge triggers minting via mintForBridge().
@@ -134,6 +157,10 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     event OraclePriceUpdated(uint256 price, uint256 timestamp);
     /// @notice Emitted when the per-proof non-EVM reward amount is changed.
     event NonEvmRewardAmountUpdated(uint256 newAmount);
+    /// @notice Emitted when a relay source is approved or removed.
+    event RelaySenderSet(uint256 indexed sourceChainId, address indexed crossChainSender, bool allowed);
+    /// @notice Emitted when relay mint limits change.
+    event RelayLimitsUpdated(uint256 maxPerTx, uint256 maxPerPeriod, uint256 periodDuration);
     event SP1DormancyProofProcessed(
         bytes32 indexed proofHash,
         bytes32 indexed chainId,
@@ -240,10 +267,13 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         if (!hasRole(RELAY_MINTER_ROLE, msg.sender)) revert RewardDistributor_UnauthorizedRelayer();
         if (user == address(0) || crossChainSender == address(0)) revert RewardDistributor_InvalidAddress();
         if (sourceChainId == 0) revert RewardDistributor_InvalidSourceChain();
+        if (!authorizedRelaySenders[sourceChainId][crossChainSender]) revert RewardDistributor_UnauthorizedRelaySender();
 
         bytes32 relayKey = keccak256(abi.encodePacked(sourceChainId, crossChainSender, nonce));
         if (processedRelays[relayKey]) revert RewardDistributor_RelayAlreadyProcessed();
         processedRelays[relayKey] = true;
+
+        _consumeRelayAllowance(amount);
 
         uint256 newTotalMinted = totalResurgeMinted + amount;
         if (newTotalMinted > maxMintSupply) revert RewardDistributor_ExceedsMaxSupply();
@@ -252,6 +282,45 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         resurgenceToken.mint(user, amount);
         emit TokensMintedForRelay(user, amount, crossChainSender, nonce);
         emit TokensMintedAndDistributed(user, amount);
+    }
+
+    /// @dev Enforces the per-transaction and per-period relay limits. Fails closed when unset,
+    ///      so a relayer key on its own can never mint more than governance allows per period.
+    function _consumeRelayAllowance(uint256 amount) internal {
+        if (maxRelayMintPerTx == 0 || maxRelayMintPerPeriod == 0 || relayPeriodDuration == 0) {
+            revert RewardDistributor_RelayLimitsNotSet();
+        }
+        if (amount > maxRelayMintPerTx) revert RewardDistributor_RelayCapExceeded();
+        if (block.timestamp >= relayPeriodStart + relayPeriodDuration) {
+            relayPeriodStart = block.timestamp;
+            relayMintedInPeriod = 0;
+        }
+        uint256 newPeriodTotal = relayMintedInPeriod + amount;
+        if (newPeriodTotal > maxRelayMintPerPeriod) revert RewardDistributor_RelayCapExceeded();
+        relayMintedInPeriod = newPeriodTotal;
+    }
+
+    /// @notice Approve or remove a spoke-chain CrossChainSender as a relay source
+    /// @param sourceChainId EVM chain ID of the spoke
+    /// @param crossChainSender CrossChainSender contract address on that spoke
+    /// @param allowed Whether relay claims from this source may be minted
+    function setRelaySender(uint256 sourceChainId, address crossChainSender, bool allowed) public onlyRole(TIMELOCK_ROLE) {
+        if (crossChainSender == address(0)) revert RewardDistributor_InvalidAddress();
+        if (sourceChainId == 0) revert RewardDistributor_InvalidSourceChain();
+        authorizedRelaySenders[sourceChainId][crossChainSender] = allowed;
+        emit RelaySenderSet(sourceChainId, crossChainSender, allowed);
+    }
+
+    /// @notice Sets relay mint limits. Any zero value disables relay minting.
+    /// @param _maxPerTx Maximum RESURGE per mintForRelay call (wei)
+    /// @param _maxPerPeriod Maximum RESURGE per period across all relay mints (wei)
+    /// @param _periodDuration Period length in seconds (at most 30 days)
+    function setRelayLimits(uint256 _maxPerTx, uint256 _maxPerPeriod, uint256 _periodDuration) public onlyRole(TIMELOCK_ROLE) {
+        if (_periodDuration > 30 days || _maxPerTx > _maxPerPeriod) revert RewardDistributor_InvalidRelayLimits();
+        maxRelayMintPerTx = _maxPerTx;
+        maxRelayMintPerPeriod = _maxPerPeriod;
+        relayPeriodDuration = _periodDuration;
+        emit RelayLimitsUpdated(_maxPerTx, _maxPerPeriod, _periodDuration);
     }
 
     /// @notice Authorize a CrossChainReceiver to call mintForBridge
@@ -419,7 +488,9 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     }
 
     /// @notice Verifies SP1 Groth16 dormancy proof and mints rewards (Phase 7)
-    /// @notice Trustless dormancy verification without requiring DORMANCY_ORACLE_ROLE
+    /// @dev Restricted to SP1_VERIFIER_ROLE. This path has no epoch caps, so the public
+    ///      zk claim path is LegacyClaimRegistry.submitZkDormancyClaim, which is rate-limited
+    ///      by DormancyRewardController.
     /// @param zkProof Hex-encoded SP1 Groth16 proof bytes
     /// @param publicInputs Hex-encoded public inputs/commitments from the proof
     /// @param chainId The blockchain chain ID (e.g., "bitcoin", "dogecoin")
@@ -439,6 +510,7 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         uint64 thresholdBlocks,
         address evmWallet
     ) external whenNotPaused nonReentrant returns (bytes32) {
+        if (!hasRole(SP1_VERIFIER_ROLE, msg.sender)) revert RewardDistributor_UnauthorizedSP1Caller();
         if (address(sp1DormancyVerifier) == address(0)) revert RewardDistributor_SP1VerifierNotSet();
         if (evmWallet == address(0)) revert RewardDistributor_InvalidAddress();
         if (zkProof.length == 0 || publicInputs.length == 0) revert RewardDistributor_InvalidProofData();
@@ -447,7 +519,7 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         // slither-disable-next-line reentrancy-benign
         bytes32 proofHash = sp1DormancyVerifier.verifyDormancyProof(
             zkProof, publicInputs, chainId, walletAddress,
-            dormantSinceBlock, currentBlock, thresholdBlocks
+            dormantSinceBlock, currentBlock, thresholdBlocks, evmWallet
         );
 
         // CEI: all state writes precede the mint call; nonReentrant prevents re-entry through verifyDormancyProof
@@ -499,5 +571,6 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     /**
      * @dev Gap for future storage variables.
      */
-    uint256[40] private __gap;
+    /// @dev Reduced from 40 to 34: six relay rate-limit slots were added above.
+    uint256[34] private __gap;
 }

@@ -48,6 +48,14 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
     /// @dev epochIndex => sourceChainId => amountMinted
     mapping(uint256 => mapping(bytes32 => uint256)) public chainEpochMinted;
 
+    /// @notice Maximum RESURGE (in wei) minted through this controller per epoch across all wallets and chains.
+    /// @dev 0 means minting is disabled. Per-wallet and per-chain caps alone can be split across many
+    ///      wallets and chain IDs, so this is the cap that bounds total issuance per epoch.
+    uint256 public maxRewardGlobalPerEpoch;
+
+    /// @notice Tracks total RESURGE minted per epoch. epochIndex => amountMinted
+    mapping(uint256 => uint256) public globalEpochMinted;
+
     // ── Custom Errors ─────────────────────────────────────────────────────────
 
     /// @notice Caller is not the authorized LegacyClaimRegistry.
@@ -58,6 +66,9 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
 
     /// @notice Minting this amount would exceed the per-chain epoch cap.
     error DormancyRewardController_ChainCapExceeded();
+
+    /// @notice Minting this amount would exceed the global epoch cap (or the cap is unset).
+    error DormancyRewardController_GlobalCapExceeded();
 
     /// @notice A zero address was provided for a required address parameter.
     error DormancyRewardController_InvalidAddress();
@@ -82,6 +93,9 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
     /// @param maxPerWallet New maximum RESURGE per wallet per epoch (wei).
     /// @param maxPerChain  New maximum RESURGE per chain per epoch (wei).
     event LimitsUpdated(uint256 maxPerWallet, uint256 maxPerChain);
+
+    /// @notice Emitted when the global per-epoch cap is updated.
+    event GlobalLimitUpdated(uint256 maxGlobalPerEpoch);
 
     /// @notice Emitted when the LegacyClaimRegistry address is updated.
     event RegistryUpdated(address indexed newRegistry);
@@ -135,6 +149,8 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
         epochDuration = 7 days;
         maxRewardPerWalletPerEpoch = 100000 * 10**18; // 100k RESURGE
         maxRewardPerChainPerEpoch = 1000000 * 10**18; // 1M RESURGE
+        maxRewardGlobalPerEpoch = 1000000 * 10**18; // 1M RESURGE across all chains and wallets
+        emit GlobalLimitUpdated(maxRewardGlobalPerEpoch);
     }
 
     // ── Internal ──────────────────────────────────────────────────────────────
@@ -250,7 +266,8 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
             walletAddress,
             dormantSinceBlock,
             currentBlock,
-            thresholdBlocks
+            thresholdBlocks,
+            claim.evmWallet
         );
 
         if (returnedProofHash != claim.proofHash) {
@@ -277,8 +294,12 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
         uint256 newChainMinted = chainEpochMinted[currentEpochIndex][sourceChainId] + amount;
         if (newChainMinted > maxRewardPerChainPerEpoch) revert DormancyRewardController_ChainCapExceeded();
 
+        uint256 newGlobalMinted = globalEpochMinted[currentEpochIndex] + amount;
+        if (newGlobalMinted > maxRewardGlobalPerEpoch) revert DormancyRewardController_GlobalCapExceeded();
+
         walletEpochMinted[currentEpochIndex][user] = newWalletMinted;
         chainEpochMinted[currentEpochIndex][sourceChainId] = newChainMinted;
+        globalEpochMinted[currentEpochIndex] = newGlobalMinted;
 
         bool success = distributor.mintAndDistribute(user, amount);
         require(success, "Mint failed");
@@ -304,6 +325,14 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
     function setMaxRewardPerChainPerEpoch(uint256 limit) external onlyRole(TIMELOCK_ROLE) {
         maxRewardPerChainPerEpoch = limit;
         emit LimitsUpdated(maxRewardPerWalletPerEpoch, maxRewardPerChainPerEpoch);
+    }
+
+    /// @notice Updates the maximum RESURGE minted per epoch across all wallets and chains.
+    /// @dev Must be set after upgrading an existing proxy: it starts at 0, which blocks minting.
+    /// @param limit New cap in wei.
+    function setMaxRewardGlobalPerEpoch(uint256 limit) external onlyRole(TIMELOCK_ROLE) {
+        maxRewardGlobalPerEpoch = limit;
+        emit GlobalLimitUpdated(limit);
     }
 
     /// @notice Replaces the LegacyClaimRegistry address. Use only when redeploying the registry.

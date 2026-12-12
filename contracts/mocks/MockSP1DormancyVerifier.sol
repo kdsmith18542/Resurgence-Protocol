@@ -11,7 +11,8 @@ contract MockSP1DormancyVerifier {
         string calldata walletAddress,
         uint64 dormantSinceBlock,
         uint64 currentBlock,
-        uint64 thresholdBlocks
+        uint64 thresholdBlocks,
+        address /* recipient */
     ) external returns (bytes32) {
         bytes32 proofHash = keccak256(abi.encodePacked(
             chainId,
