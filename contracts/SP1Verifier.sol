@@ -137,32 +137,57 @@ contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
     ) external returns (bytes32 proofHash) {
         if (!authorizedCallers[msg.sender]) revert SP1DormancyVerifier_UnauthorizedCaller();
         if (address(sp1Verifier) == address(0)) revert SP1DormancyVerifier_VerifierNotSet();
+        _checkClaim(publicInputs, chainId, walletAddress, dormantSinceBlock, currentBlock, thresholdBlocks, recipient);
+        _verifySp1Proof(proof, publicInputs);
+        proofHash = _recordProof(chainId, walletAddress, dormantSinceBlock, currentBlock, thresholdBlocks);
+    }
+
+    /// @dev Checks the claim parameters and binds them to the proof's committed public values.
+    function _checkClaim(
+        bytes calldata publicInputs,
+        bytes32 chainId,
+        string calldata walletAddress,
+        uint64 dormantSinceBlock,
+        uint64 currentBlock,
+        uint64 thresholdBlocks,
+        address recipient
+    ) internal view {
         if (recipient == address(0)) revert SP1DormancyVerifier_InvalidRecipient();
 
-        {
-            uint64 minBlocks = minThresholdBlocks[chainId];
-            if (minBlocks == 0) revert SP1DormancyVerifier_ChainNotEnabled();
-            if (thresholdBlocks < minBlocks) revert SP1DormancyVerifier_ThresholdTooLow();
-        }
+        uint64 minBlocks = minThresholdBlocks[chainId];
+        if (minBlocks == 0) revert SP1DormancyVerifier_ChainNotEnabled();
+        if (thresholdBlocks < minBlocks) revert SP1DormancyVerifier_ThresholdTooLow();
         if (uint256(currentBlock) < uint256(dormantSinceBlock) + uint256(thresholdBlocks)) {
             revert SP1DormancyVerifier_InvalidBlockRange();
         }
 
         // Bind every claim parameter to what the proof actually attests to.
-        if (keccak256(publicInputs) != keccak256(expectedPublicValues(
+        bytes32 expectedHash = keccak256(expectedPublicValues(
             chainId, walletAddress, dormantSinceBlock, currentBlock, thresholdBlocks, recipient
-        ))) revert SP1DormancyVerifier_PublicValuesMismatch();
+        ));
+        if (keccak256(publicInputs) != expectedHash) revert SP1DormancyVerifier_PublicValuesMismatch();
 
         // One reward per source wallet, regardless of the block range proven.
-        bytes32 walletKey = keccak256(abi.encode(chainId, walletAddress));
-        if (claimedWallets[walletKey]) revert SP1DormancyVerifier_WalletAlreadyClaimed();
+        if (claimedWallets[keccak256(abi.encode(chainId, walletAddress))]) {
+            revert SP1DormancyVerifier_WalletAlreadyClaimed();
+        }
+    }
 
-        // Call Succinct SP1 on-chain verifier — reverts if proof is invalid
+    /// @dev Calls the Succinct SP1 on-chain verifier, which reverts if the proof is invalid.
+    function _verifySp1Proof(bytes calldata proof, bytes calldata publicInputs) internal view {
         try sp1Verifier.verifyProof(dormancyProgramId, publicInputs, proof) {} catch {
             revert SP1DormancyVerifier_InvalidProof();
         }
-        
-        // Compute proof hash for deduplication
+    }
+
+    /// @dev Marks the proof and the source wallet as used and emits DormancyProofVerified.
+    function _recordProof(
+        bytes32 chainId,
+        string calldata walletAddress,
+        uint64 dormantSinceBlock,
+        uint64 currentBlock,
+        uint64 thresholdBlocks
+    ) internal returns (bytes32 proofHash) {
         proofHash = keccak256(abi.encodePacked(
             chainId,
             walletAddress,
@@ -170,12 +195,12 @@ contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
             currentBlock,
             thresholdBlocks
         ));
-        
+
         // Prevent re-verification of same proof
         if (verifiedProofs[proofHash]) revert SP1DormancyVerifier_ProofAlreadyVerified();
         verifiedProofs[proofHash] = true;
-        claimedWallets[walletKey] = true;
-        
+        claimedWallets[keccak256(abi.encode(chainId, walletAddress))] = true;
+
         emit DormancyProofVerified(
             proofHash,
             chainId,
@@ -184,8 +209,6 @@ contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
             currentBlock,
             thresholdBlocks
         );
-        
-        return proofHash;
     }
 
     /// @notice Returns whether a source wallet has already been rewarded
