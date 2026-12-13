@@ -8,7 +8,7 @@
 
 Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed by RESURGE holders through a time-locked DAO.
 
-> **Status:** Pre-audit. 537 passing (Hardhat) plus 71 Foundry fuzz tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete.
+> **Status:** Pre-audit. 539 passing (Hardhat) plus 71 Foundry fuzz tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete.
 
 ---
 
@@ -103,7 +103,7 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 ## Testing
 
 ```bash
-# Run full suite (537 tests, ~1min)
+# Run full suite (539 tests, ~1min)
 npx hardhat test
 
 # Run with gas report

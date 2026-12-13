@@ -404,8 +404,10 @@ contract ResurgeStakingPool is
     }
 
     /// @notice Updates the global reward emission rate.
+    /// @dev Not gated by `whenNotPaused`, matching DeadCoinStakingPool: a paused pool must still be
+    ///      able to have its rate zeroed so it can be retired through StakingPoolManager.
     /// @param _newRatePerSecond New RESURGE emission per second across all stakers (wei/s).
-    function setRewardRate(uint256 _newRatePerSecond) external onlyRole(RATE_SETTER_ROLE) whenNotPaused updateReward(address(0)) {
+    function setRewardRate(uint256 _newRatePerSecond) external onlyRole(RATE_SETTER_ROLE) updateReward(address(0)) {
         rewardRatePerSecond = _newRatePerSecond;
         emit RewardRateUpdated(_newRatePerSecond);
     }
@@ -428,9 +430,14 @@ contract ResurgeStakingPool is
         emit MaxBoostUpdated(_maxBoostBps);
     }
 
+    /// @notice Longest lock the pool accepts. Keeps `userStakedAt + minStakeDuration` from
+    ///         overflowing, which would panic every `unstake` and trap principal permanently.
+    uint256 public constant MAX_MIN_STAKE_DURATION = 365 days;
+
     /// @notice Updates the minimum stake duration before penalty-free unstaking.
-    /// @param _duration New minimum duration in seconds.
+    /// @param _duration New minimum duration in seconds (at most 365 days).
     function setMinStakeDuration(uint256 _duration) external onlyRole(TIMELOCK_ROLE) {
+        require(_duration <= MAX_MIN_STAKE_DURATION, "Duration exceeds maximum");
         minStakeDuration = _duration;
         emit MinStakeDurationUpdated(_duration);
     }

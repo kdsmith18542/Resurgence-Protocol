@@ -8,6 +8,20 @@ standalone VPS (`grindsquad`, `198.71.49.148`). Resurgence, BaaLS and ChronoNode
 Nothing here is applied automatically — it is the record of what the zone should contain, so a
 rebuild or a move does not have to be reverse-engineered from a running box.
 
+## Status: created (2026-12-13)
+
+All nine names below are live and resolve to `40.160.34.83` on the authoritative nameservers
+(`dns1/dns2.registrar-servers.com`, Namecheap). Verified by querying those servers directly.
+`api` and `app` were added too, so the optional aliases are available.
+
+If a name looks unresolvable from a workstation, check the authoritative server before assuming a
+mistake — the earlier caveat about propagation applies, and a local resolver can hold a negative
+answer:
+
+```bash
+dig +short subgraph.resurge.cc @dns1.registrar-servers.com
+```
+
 ## A records
 
 TTL 300 while migrating, 3600 once stable. All point at the same host for now; the reverse proxy

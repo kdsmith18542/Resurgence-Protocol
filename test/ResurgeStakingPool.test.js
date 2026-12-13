@@ -249,6 +249,28 @@ describe("ResurgeStakingPool (Upgradeable)", function () {
       expect(await resurgePool.earlyUnstakePenaltyBps()).to.equal(1000);
     });
 
+    it("should reject a lock longer than a year, which would overflow the lock comparison", async function () {
+      // userStakedAt + minStakeDuration must never overflow: an overflow panics every unstake
+      // and traps principal with no alternate exit.
+      const tooLong = 366 * 86400;
+      await expect(resurgePool.connect(timelock).setMinStakeDuration(tooLong))
+        .to.be.revertedWith("Duration exceeds maximum");
+      expect(await resurgePool.minStakeDuration()).to.equal(7 * 86400);
+
+      await resurgePool.connect(timelock).setMinStakeDuration(365 * 86400);
+      expect(await resurgePool.minStakeDuration()).to.equal(365 * 86400);
+    });
+
+    it("should let a paused pool have its rate zeroed so it can be retired", async function () {
+      await resurgePool.connect(timelock).setRewardRate(REWARD_RATE);
+      await resurgePool.connect(timelock).pause();
+
+      // Previously reverted with EnforcedPause, which made a paused pool impossible to retire
+      // because StakingPoolManager.deauthorizeRetiredPool requires a zero rate.
+      await expect(resurgePool.connect(timelock).setRewardRate(0n)).to.not.be.reverted;
+      expect(await resurgePool.rewardRatePerSecond()).to.equal(0n);
+    });
+
     it("should prevent penalty above 25%", async function () {
       await expect(resurgePool.connect(timelock).setEarlyUnstakePenalty(3000))
         .to.be.revertedWith("Max 25% penalty");
