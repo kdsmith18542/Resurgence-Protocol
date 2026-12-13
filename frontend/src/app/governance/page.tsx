@@ -49,6 +49,7 @@ export default function GovernancePage() {
   const { votingDelay, votingPeriod } = useGovernance();
   const [rawProposals, setRawProposals] = useState<SubgraphProposal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [indexUnavailable, setIndexUnavailable] = useState(false);
   const { data: currentBlock } = useBlockNumber({ watch: false, chainId: 421614 });
 
   const proposals = useMemo(
@@ -59,7 +60,10 @@ export default function GovernancePage() {
   useEffect(() => {
     (async () => {
       const data = await fetchProposals();
-      if (data) setRawProposals(data);
+      // null means the indexer could not be reached. Rendering the usual empty
+      // state would claim the DAO has no proposals, which is a different answer.
+      if (data === null) setIndexUnavailable(true);
+      else setRawProposals(data);
       setLoading(false);
     })();
   }, []);
@@ -101,12 +105,17 @@ export default function GovernancePage() {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
         <StatCard label="Voting Delay" value={votingDelay?.toString() || '-'} sub="blocks" />
         <StatCard label="Voting Period" value={votingPeriod?.toString() || '-'} sub="blocks" />
-        <StatCard label="Active" value={activeProposals.length.toString()} sub="proposals" />
-        <StatCard label="Passed" value={passedProposals.length.toString()} sub="proposals" />
-        <StatCard label="Total Votes" value={formatTokenAmount(totalVotes)} sub="cast" />
+        <StatCard label="Active" value={indexUnavailable ? '—' : activeProposals.length.toString()} sub="proposals" />
+        <StatCard label="Passed" value={indexUnavailable ? '—' : passedProposals.length.toString()} sub="proposals" />
+        <StatCard label="Total Votes" value={indexUnavailable ? '—' : formatTokenAmount(totalVotes)} sub="cast" />
       </div>
 
-      {proposals.length === 0 ? (
+      {indexUnavailable ? (
+        <EmptyState
+          title="Proposal data unavailable."
+          description="The indexer that serves governance data is not reachable, so this is unknown, not an empty DAO. Reload once indexing is back."
+        />
+      ) : proposals.length === 0 ? (
         <EmptyState title="No proposals yet." description="Proposals will appear here once created and indexed by the subgraph." />
       ) : (
         <>

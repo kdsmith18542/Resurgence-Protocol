@@ -20,6 +20,8 @@ export default function DashboardPage() {
   const [protocolMetrics, setProtocolMetrics] = useState<any>(null);
   const [resurgeTokenData, setResurgeTokenData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [userUnavailable, setUserUnavailable] = useState(false);
+  const [activityUnavailable, setActivityUnavailable] = useState(false);
 
   useEffect(() => {
     if (!address) return;
@@ -31,8 +33,12 @@ export default function DashboardPage() {
         fetchProtocolMetrics(),
         fetchResurgeToken(),
       ]);
-      setUserData(user);
-      setRecentActivity(history || []);
+      // undefined user / null history mean the indexer could not be reached.
+      // A null user is a real empty account and must still read as zero.
+      setUserUnavailable(user === undefined);
+      setActivityUnavailable(history === null);
+      setUserData(user ?? null);
+      setRecentActivity(history ?? []);
       setProtocolMetrics(metrics);
       setResurgeTokenData(tokenData);
       setLoading(false);
@@ -100,8 +106,16 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <StatCard label="RESURGE Balance" value={formatTokenAmount(balance || 0n)} sub={symbol as string} />
         <StatCard label="Voting Power" value={formatTokenAmount(votes || 0n)} sub="RESURGE" />
-        <StatCard label="Total Staked" value={formatTokenAmount(BigInt(userData?.stakedBalance || '0'))} sub="Across all pools" />
-        <StatCard label="Lifetime Earned" value={formatTokenAmount(BigInt(userData?.totalResurgeEarned || '0'))} sub="RESURGE" />
+        <StatCard
+          label="Total Staked"
+          value={userUnavailable ? '—' : formatTokenAmount(BigInt(userData?.stakedBalance || '0'))}
+          sub={userUnavailable ? 'indexer unavailable' : 'Across all pools'}
+        />
+        <StatCard
+          label="Lifetime Earned"
+          value={userUnavailable ? '—' : formatTokenAmount(BigInt(userData?.totalResurgeEarned || '0'))}
+          sub={userUnavailable ? 'indexer unavailable' : 'RESURGE'}
+        />
       </div>
 
       {protocolMetrics && (
@@ -140,7 +154,11 @@ export default function DashboardPage() {
             <h2 className="text-lg font-semibold">Your Positions</h2>
             <Link href="/pools" className="text-sm text-blue-400 hover:text-blue-300">View All Pools</Link>
           </div>
-          {userData?.stakingPositions?.length > 0 ? (
+          {userUnavailable ? (
+            <p className="text-gray-400 text-sm">
+              Position data unavailable &mdash; the indexer is unreachable, so this is unknown, not empty.
+            </p>
+          ) : userData?.stakingPositions?.length > 0 ? (
             userData.stakingPositions.map((pos: any) => (
               <Link key={pos.pool.id} href={`/pools/detail/?address=${pos.pool.poolAddress}`}
                 className="flex items-center justify-between py-3 border-b border-gray-700 last:border-0 hover:bg-gray-700/50 px-2 rounded transition-colors">
@@ -160,7 +178,11 @@ export default function DashboardPage() {
 
         <section className="bg-gray-800 rounded-xl p-5 border border-gray-700">
           <h2 className="text-lg font-semibold mb-4">Recent Activity</h2>
-          {recentActivity.length > 0 ? (
+          {activityUnavailable ? (
+            <p className="text-gray-400 text-sm">
+              Activity unavailable &mdash; the indexer that serves staking history is unreachable.
+            </p>
+          ) : recentActivity.length > 0 ? (
             recentActivity.map((evt: any, i: number) => (
               <div key={evt.id || i} className="flex items-center justify-between py-2 border-b border-gray-700 last:border-0">
                 <div className="flex items-center gap-2">

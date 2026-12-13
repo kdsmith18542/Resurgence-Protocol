@@ -81,12 +81,20 @@ function timeAgo(timestamp: string): string {
 export default function LegacyClaimsPage() {
   const [loading, setLoading] = useState(true);
   const [claims, setClaims] = useState<LegacyClaim[]>([]);
+  const [indexUnavailable, setIndexUnavailable] = useState(false);
   const [filterChain, setFilterChain] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterType, setFilterType] = useState('all');
 
   useEffect(() => {
     fetchLegacyClaims(50).then((raw) => {
+      if (raw === null) {
+        // Unreachable indexer. Mapping this to [] would make the page report
+        // "no claims", which is a claim about the chain rather than the query.
+        setIndexUnavailable(true);
+        setLoading(false);
+        return;
+      }
       const mapped: LegacyClaim[] = raw.map((r) => ({
         id: r.id,
         sourceChainId: bytes32ToChainName(r.sourceChainId),
@@ -101,7 +109,10 @@ export default function LegacyClaimsPage() {
       }));
       setClaims(mapped);
       setLoading(false);
-    }).catch(() => setLoading(false));
+    }).catch(() => {
+      setIndexUnavailable(true);
+      setLoading(false);
+    });
   }, []);
 
   const filteredClaims = claims.filter((claim) => {
@@ -138,6 +149,16 @@ export default function LegacyClaimsPage() {
           Track all legacy asset claims across supported chains. Includes transfer-backed, burn, signature, and zkVM proofs.
         </p>
       </div>
+
+      {indexUnavailable && (
+        <div className="rounded-xl border border-yellow-700 bg-yellow-900/20 px-4 py-3">
+          <p className="text-yellow-300 text-sm font-medium">Claim data unavailable.</p>
+          <p className="text-yellow-200/70 text-xs mt-1">
+            The indexer that serves legacy claims is not reachable. The counts below are unknown,
+            not zero, and the table cannot tell you whether any claims exist. Reload once indexing is back.
+          </p>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-4">
@@ -183,19 +204,19 @@ export default function LegacyClaimsPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400">Total Claims</div>
-          <div className="text-2xl font-bold text-white">{claims.length}</div>
+          <div className="text-2xl font-bold text-white">{indexUnavailable ? '—' : claims.length}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400">Minted</div>
-          <div className="text-2xl font-bold text-green-400">{claims.filter((c) => c.status === 'Minted').length}</div>
+          <div className="text-2xl font-bold text-green-400">{indexUnavailable ? '—' : claims.filter((c) => c.status === 'Minted').length}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400">Pending</div>
-          <div className="text-2xl font-bold text-yellow-400">{claims.filter((c) => c.status === 'Pending').length}</div>
+          <div className="text-2xl font-bold text-yellow-400">{indexUnavailable ? '—' : claims.filter((c) => c.status === 'Pending').length}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400">Quarantined</div>
-          <div className="text-2xl font-bold text-orange-400">{claims.filter((c) => c.status === 'Quarantined').length}</div>
+          <div className="text-2xl font-bold text-orange-400">{indexUnavailable ? '—' : claims.filter((c) => c.status === 'Quarantined').length}</div>
         </div>
       </div>
 
@@ -215,7 +236,14 @@ export default function LegacyClaimsPage() {
             </tr>
           </thead>
           <tbody>
-            {filteredClaims.map((claim) => {
+            {indexUnavailable && (
+              <tr>
+                <td colSpan={8} className="px-6 py-8 text-center text-gray-400">
+                  Claim history unavailable &mdash; the indexer is unreachable, so an empty table here would be misleading.
+                </td>
+              </tr>
+            )}
+            {!indexUnavailable && filteredClaims.map((claim) => {
               const badge = CONFIDENCE_BADGES[claim.confidenceTier] || { label: 'Unknown', color: 'bg-gray-800 text-gray-400' };
               return (
                 <tr key={claim.id} className="border-b border-gray-700/60 hover:bg-gray-900/20">
@@ -243,7 +271,7 @@ export default function LegacyClaimsPage() {
                 </tr>
               );
             })}
-            {filteredClaims.length === 0 && (
+            {!indexUnavailable && filteredClaims.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-6 py-8 text-center text-gray-500">
                   No claims match the selected filters.

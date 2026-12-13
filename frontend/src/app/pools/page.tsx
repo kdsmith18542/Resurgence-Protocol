@@ -151,6 +151,9 @@ export default function PoolsPage() {
   }
 
   const displayPools = poolsWithSymbols.length > 0 ? poolsWithSymbols : [];
+  // The list below already says "unavailable"; the summary cards must not contradict
+  // it by presenting 0 as a measured count when the indexer never answered.
+  const summaryUnknown = indexUnavailable && displayPools.length === 0;
 
   return (
     <div>
@@ -180,19 +183,19 @@ export default function PoolsPage() {
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
         <div className="bg-gray-800 rounded-xl p-4 border border-gray-700 text-center">
-          <p className="text-xl font-bold text-white">{displayPools.length}</p>
+          <p className="text-xl font-bold text-white">{summaryUnknown ? '—' : displayPools.length}</p>
           <p className="text-xs text-gray-400 mt-1">Total Pools</p>
         </div>
         <div className="bg-gray-800 rounded-xl p-4 border border-gray-700 text-center">
-          <p className="text-xl font-bold text-white">{displayPools.reduce((s, p) => s + p.stakerCount, 0)}</p>
+          <p className="text-xl font-bold text-white">{summaryUnknown ? '—' : displayPools.reduce((s, p) => s + p.stakerCount, 0)}</p>
           <p className="text-xs text-gray-400 mt-1">Total Stakers</p>
         </div>
         <div className="bg-gray-800 rounded-xl p-4 border border-gray-700 text-center">
-          <p className="text-xl font-bold text-green-400">{displayPools.filter(p => p.stakedAmount > 0n).length}</p>
+          <p className="text-xl font-bold text-green-400">{summaryUnknown ? '—' : displayPools.filter(p => p.stakedAmount > 0n).length}</p>
           <p className="text-xs text-gray-400 mt-1">Your Pools</p>
         </div>
         <div className="bg-gray-800 rounded-xl p-4 border border-gray-700 text-center">
-          <p className="text-xl font-bold text-blue-400">{displayPools.filter(p => p.apr > 0).length}</p>
+          <p className="text-xl font-bold text-blue-400">{summaryUnknown ? '—' : displayPools.filter(p => p.apr > 0).length}</p>
           <p className="text-xs text-gray-400 mt-1">Active Rewards</p>
         </div>
       </div>

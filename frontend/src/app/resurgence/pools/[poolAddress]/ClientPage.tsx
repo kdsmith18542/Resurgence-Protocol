@@ -22,6 +22,7 @@ export function ClientPage() {
   const [position, setPosition] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [indexUnavailable, setIndexUnavailable] = useState(false);
+  const [positionUnavailable, setPositionUnavailable] = useState(false);
 
   const deadCoinAddress = poolData?.deadCoinToken as `0x${string}` | undefined;
   const { data: symbol } = useErc20Symbol(deadCoinAddress);
@@ -42,7 +43,10 @@ export function ClientPage() {
       if (match) setPoolData(match);
       if (userAddress) {
         const pos = await fetchUserPosition(userAddress, poolAddress);
-        setPosition(pos);
+        // undefined means the indexer failed; null means "no position". Do not
+        // render the first as a zero stake.
+        if (pos === undefined) setPositionUnavailable(true);
+        else setPosition(pos);
       }
       setLoading(false);
     })();
@@ -105,8 +109,16 @@ export function ClientPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <StatCard label="Total Staked" value={formatTokenAmount(totalStaked)} sub={displaySymbol} />
-        <StatCard label="Your Stake" value={formatTokenAmount(userStaked)} sub={displaySymbol} />
-        <StatCard label="Pending Rewards" value={formatTokenAmount(userRewards)} sub="RESURGE" />
+        <StatCard
+          label="Your Stake"
+          value={positionUnavailable ? '—' : formatTokenAmount(userStaked)}
+          sub={positionUnavailable ? 'indexer unavailable' : displaySymbol}
+        />
+        <StatCard
+          label="Pending Rewards"
+          value={positionUnavailable ? '—' : formatTokenAmount(userRewards)}
+          sub={positionUnavailable ? 'indexer unavailable' : 'RESURGE'}
+        />
         <StatCard label="Reward Rate" value={formatTokenAmount(rewardRate * 86400n)} sub="RESURGE / day" />
       </div>
 

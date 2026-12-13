@@ -184,6 +184,11 @@ export async function fetchPoolsWithUserPosition(userAddress: string, chainId?: 
   });
 }
 
+/**
+ * `undefined` means the indexer could not be reached, `null` means it answered
+ * and has no position for this user, and an object is a real position. Callers
+ * must not render the last two the same way: "unknown" is not "empty".
+ */
 export async function fetchUserPosition(
   userAddress: string,
   poolAddress: string
@@ -191,7 +196,7 @@ export async function fetchUserPosition(
   id: string;
   stakedAmount: string;
   unclaimedRewards: string;
-} | null> {
+} | null | undefined> {
   const lowerUser = userAddress.toLowerCase();
   const lowerPool = poolAddress.toLowerCase();
   return query(`
@@ -203,10 +208,14 @@ export async function fetchUserPosition(
         pool { id }
       }
     }
-  `).then((d: any) => d?.stakingPosition || null);
+  `).then((d: any) => (d ? d.stakingPosition ?? null : undefined));
 }
 
-export async function fetchUserStakingHistory(userAddress: string, first: number = 20): Promise<any[]> {
+/**
+ * Returns `null` when the subgraph could not be reached, and `[]` only when it
+ * answered with no events. An unreachable indexer is not an empty history.
+ */
+export async function fetchUserStakingHistory(userAddress: string, first: number = 20): Promise<any[] | null> {
   return query(`
     {
       stakingEvents(
@@ -223,7 +232,7 @@ export async function fetchUserStakingHistory(userAddress: string, first: number
         pool { id deadCoinToken poolAddress }
       }
     }
-  `).then((d: any) => d?.stakingEvents || []);
+  `).then((d: any) => (d ? d.stakingEvents ?? [] : null));
 }
 
 export interface SubgraphProposal {
@@ -243,7 +252,12 @@ export interface SubgraphProposal {
   createdAt: string;
 }
 
-export async function fetchProposals(): Promise<SubgraphProposal[]> {
+/**
+ * Returns `null` when the subgraph could not be reached, and `[]` only when it
+ * answered with no proposals. Callers that say "no proposals yet" must tell
+ * those apart, or an indexer outage reads as an empty DAO.
+ */
+export async function fetchProposals(): Promise<SubgraphProposal[] | null> {
   return query(`
     {
       governanceProposals(
@@ -267,10 +281,14 @@ export async function fetchProposals(): Promise<SubgraphProposal[]> {
         createdAt
       }
     }
-  `).then((d: any) => d?.governanceProposals || []);
+  `).then((d: any) => (d ? d.governanceProposals ?? [] : null));
 }
 
-export async function fetchProposal(proposalId: string): Promise<SubgraphProposal | null> {
+/**
+ * `undefined` means the indexer could not be reached and `null` means the
+ * proposal does not exist. The detail page must not call an outage "not found".
+ */
+export async function fetchProposal(proposalId: string): Promise<SubgraphProposal | null | undefined> {
   return query(`
     {
       governanceProposal(id: "${proposalId}") {
@@ -302,10 +320,10 @@ export async function fetchProposal(proposalId: string): Promise<SubgraphProposa
         }
       }
     }
-  `).then((d: any) => d?.governanceProposal || null);
+  `).then((d: any) => (d ? d.governanceProposal ?? null : undefined));
 }
 
-export async function fetchUserVotes(userAddress: string): Promise<any[]> {
+export async function fetchUserVotes(userAddress: string): Promise<any[] | null> {
   return query(`
     {
       voteReceipts(
@@ -326,10 +344,10 @@ export async function fetchUserVotes(userAddress: string): Promise<any[]> {
         }
       }
     }
-  `).then((d: any) => d?.voteReceipts || []);
+  `).then((d: any) => (d ? d.voteReceipts ?? [] : null));
 }
 
-export async function fetchUserRewardClaims(userAddress: string, first: number = 20): Promise<any[]> {
+export async function fetchUserRewardClaims(userAddress: string, first: number = 20): Promise<any[] | null> {
   return query(`
     {
       rewardClaimEvents(
@@ -345,7 +363,7 @@ export async function fetchUserRewardClaims(userAddress: string, first: number =
         pool { id deadCoinToken }
       }
     }
-  `).then((d: any) => d?.rewardClaimEvents || []);
+  `).then((d: any) => (d ? d.rewardClaimEvents ?? [] : null));
 }
 
 export interface SubgraphLegacyClaim {
@@ -361,7 +379,12 @@ export interface SubgraphLegacyClaim {
   submittedAt: string;
 }
 
-export async function fetchLegacyClaim(id: string): Promise<SubgraphLegacyClaim | null> {
+/**
+ * `undefined` means the indexer could not be reached, `null` means it answered
+ * and the claim does not exist. A detail page must not label an outage as
+ * "not found".
+ */
+export async function fetchLegacyClaim(id: string): Promise<SubgraphLegacyClaim | null | undefined> {
   return query(`
     {
       legacyClaim(id: "${id.toLowerCase()}") {
@@ -377,10 +400,14 @@ export async function fetchLegacyClaim(id: string): Promise<SubgraphLegacyClaim 
         submittedAt
       }
     }
-  `).then((d: any) => d?.legacyClaim || null);
+  `).then((d: any) => (d ? d.legacyClaim ?? null : undefined));
 }
 
-export async function fetchLegacyClaims(first: number = 50): Promise<SubgraphLegacyClaim[]> {
+/**
+ * Returns `null` when the subgraph could not be reached, and `[]` only when it
+ * answered with no claims.
+ */
+export async function fetchLegacyClaims(first: number = 50): Promise<SubgraphLegacyClaim[] | null> {
   return query(`
     {
       legacyClaims(
@@ -400,10 +427,10 @@ export async function fetchLegacyClaims(first: number = 50): Promise<SubgraphLeg
         submittedAt
       }
     }
-  `).then((d: any) => d?.legacyClaims || []);
+  `).then((d: any) => (d ? d.legacyClaims ?? [] : null));
 }
 
-export async function fetchAllUsers(first: number = 100): Promise<any[]> {
+export async function fetchAllUsers(first: number = 100): Promise<any[] | null> {
   return query(`
     {
       users(first: ${first}, orderBy: stakedBalance, orderDirection: desc) {
@@ -413,9 +440,14 @@ export async function fetchAllUsers(first: number = 100): Promise<any[]> {
         rewardsClaimed
       }
     }
-  `).then((d: any) => d?.users || []);
+  `).then((d: any) => (d ? d.users ?? [] : null));
 }
 
+/**
+ * `undefined` means the indexer could not be reached and `null` means it has no
+ * row for this address. The dashboard shows zeros for a real new wallet, so it
+ * has to be able to tell an outage apart from an empty account.
+ */
 export async function fetchUser(userAddress: string): Promise<{
   id: string;
   stakedBalance: string;
@@ -426,7 +458,7 @@ export async function fetchUser(userAddress: string): Promise<{
     unclaimedRewards: string;
     pool: { id: string; poolAddress: string; deadCoinToken: string };
   }>;
-} | null> {
+} | null | undefined> {
   return query(`
     {
       user(id: "${userAddress.toLowerCase()}") {
@@ -445,7 +477,7 @@ export async function fetchUser(userAddress: string): Promise<{
         }
       }
     }
-  `).then((d: any) => d?.user || null);
+  `).then((d: any) => (d ? d.user ?? null : undefined));
 }
 
 export interface ProtocolFeeTreasuryTotal {

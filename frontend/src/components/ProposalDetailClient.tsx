@@ -16,6 +16,7 @@ export default function ProposalDetailClient() {
   const chainId = useChainId();
   const [proposal, setProposal] = useState<SubgraphProposal | null>(null);
   const [loading, setLoading] = useState(true);
+  const [indexUnavailable, setIndexUnavailable] = useState(false);
   const [voting, setVoting] = useState(false);
 
   const govAddress = getContractAddress(chainId, 'ResurgenceGovernance');
@@ -24,7 +25,9 @@ export default function ProposalDetailClient() {
   useEffect(() => {
     (async () => {
       const data = await fetchProposal(id);
-      setProposal(data);
+      // undefined is an unreachable indexer; null is a proposal that does not exist.
+      if (data === undefined) setIndexUnavailable(true);
+      else setProposal(data);
       setLoading(false);
     })();
   }, [id]);
@@ -44,6 +47,18 @@ export default function ProposalDetailClient() {
         <div className="h-8 bg-gray-800 rounded-xl w-48"></div>
         <div className="h-16 bg-gray-800 rounded-xl"></div>
         <div className="h-32 bg-gray-800 rounded-xl"></div>
+      </div>
+    );
+  }
+
+  if (indexUnavailable) {
+    return (
+      <div className="text-center py-20">
+        <h1 className="text-3xl font-bold mb-4">Proposal data unavailable</h1>
+        <p className="text-gray-400 max-w-lg mx-auto">
+          The indexer that serves governance data is not reachable, so this proposal is
+          <strong className="text-white"> unknown</strong>, not missing. Reload once indexing is back.
+        </p>
       </div>
     );
   }

@@ -99,15 +99,18 @@ function LegacyClaimDetailContent() {
   const [loading, setLoading] = useState(true);
   const [claim, setClaim] = useState<Awaited<ReturnType<typeof fetchLegacyClaim>>>(null);
   const [notFound, setNotFound] = useState(false);
+  const [indexUnavailable, setIndexUnavailable] = useState(false);
 
   useEffect(() => {
     if (!claimId) { setLoading(false); setNotFound(true); return; }
     fetchLegacyClaim(claimId)
       .then((c) => {
-        if (c) setClaim(c);
+        // undefined is an unreachable indexer; null is a real "no such claim".
+        if (c === undefined) setIndexUnavailable(true);
+        else if (c) setClaim(c);
         else setNotFound(true);
       })
-      .catch(() => setNotFound(true))
+      .catch(() => setIndexUnavailable(true))
       .finally(() => setLoading(false));
   }, [claimId]);
 
@@ -117,6 +120,26 @@ function LegacyClaimDetailContent() {
         <div className="h-10 bg-gray-800 rounded-xl w-64"></div>
         <div className="h-48 bg-gray-800 rounded-xl"></div>
         <div className="h-32 bg-gray-800 rounded-xl"></div>
+      </div>
+    );
+  }
+
+  if (indexUnavailable) {
+    return (
+      <div className="max-w-4xl mx-auto py-6 space-y-4 text-left">
+        <div className="text-sm text-gray-400 flex items-center gap-2">
+          <Link href="/resurgence" className="hover:text-white transition-colors">Explorer</Link>
+          <span>/</span>
+          <Link href="/resurgence/legacy-claims" className="hover:text-white transition-colors">Legacy Claims</Link>
+        </div>
+        <div className="bg-gray-800/50 rounded-xl p-8 border border-yellow-700/60 text-center">
+          <div className="text-yellow-300 font-medium mb-2">Claim data unavailable</div>
+          <p className="text-gray-400 text-sm max-w-xl mx-auto">
+            The indexer that serves legacy claims could not be reached. This claim is
+            <strong className="text-white"> unknown</strong>, not missing &mdash; reload once indexing is back.
+          </p>
+          <div className="font-mono text-xs text-gray-500 break-all mt-4">{claimId || '(no id provided)'}</div>
+        </div>
       </div>
     );
   }

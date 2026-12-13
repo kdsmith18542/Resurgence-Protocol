@@ -27,10 +27,10 @@ interface BridgeRelay {
   transactionHash: string;
 }
 
-async function fetchUserRelays(address: string): Promise<BridgeRelay[]> {
+async function fetchUserRelays(address: string): Promise<BridgeRelay[] | null> {
   const { getSubgraphUrl } = await import('@/lib/graphql');
   const url = getSubgraphUrl();
-  if (!url) return [];
+  if (!url) return null;
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -52,10 +52,11 @@ async function fetchUserRelays(address: string): Promise<BridgeRelay[]> {
         }`
       }),
     });
+    if (!res.ok) return null;
     const json = await res.json();
     return json?.data?.bridgeClaimEvents || [];
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -69,6 +70,9 @@ export function ClientPage() {
   const [relays, setRelays] = useState<BridgeRelay[]>([]);
   const [totalStaked, setTotalStaked] = useState('0');
   const [totalRewards, setTotalRewards] = useState('0');
+  const [userUnavailable, setUserUnavailable] = useState(false);
+  const [votesUnavailable, setVotesUnavailable] = useState(false);
+  const [relaysUnavailable, setRelaysUnavailable] = useState(false);
 
   useEffect(() => {
     if (!address) return;
@@ -84,6 +88,12 @@ export function ClientPage() {
 
       if (cancelled) return;
 
+      // undefined/null here mean the indexer was unreachable. A null user with a
+      // reachable indexer is a real empty account and stays a legitimate zero.
+      setUserUnavailable(userData === undefined);
+      setVotesUnavailable(voteData === null);
+      setRelaysUnavailable(relayData === null);
+
       if (userData) {
         const positions = userData.stakingPositions || [];
         setStakes(positions.map((p: any) => ({
@@ -98,7 +108,7 @@ export function ClientPage() {
         setTotalRewards(userData.totalResurgeEarned || '0');
       }
 
-      setVotes((voteData || []).map((v: any) => ({
+      setVotes((voteData ?? []).map((v: any) => ({
         proposalId: v.proposal?.proposalId || v.id,
         title: v.proposal?.description?.slice(0, 80) || `Proposal ${v.proposal?.proposalId}`,
         support: v.support,
@@ -106,7 +116,7 @@ export function ClientPage() {
         timestamp: Number(v.timestamp),
       })));
 
-      setRelays(relayData);
+      setRelays(relayData ?? []);
       setLoading(false);
     }
 
@@ -143,24 +153,39 @@ export function ClientPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
           <p className="text-xs text-gray-400">Active Stakes</p>
-          <p className="text-2xl font-bold text-white mt-1">{stakes.length} {stakes.length === 1 ? 'Pool' : 'Pools'}</p>
-          <p className="text-xs text-gray-500 mt-1">{stakedTotal} total staked</p>
+          <p className="text-2xl font-bold text-white mt-1">
+            {userUnavailable ? '—' : `${stakes.length} ${stakes.length === 1 ? 'Pool' : 'Pools'}`}
+          </p>
+          <p className="text-xs text-gray-500 mt-1">
+            {userUnavailable ? 'indexer unavailable' : `${stakedTotal} total staked`}
+          </p>
         </div>
         <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
           <p className="text-xs text-gray-400">Pending Rewards</p>
-          <p className="text-2xl font-bold text-emerald-400 mt-1">{pendingRewards.toFixed(4)} RESURGE</p>
-          <p className="text-xs text-gray-500 mt-1">{rewardsEarned} lifetime earned</p>
+          <p className="text-2xl font-bold text-emerald-400 mt-1">
+            {userUnavailable ? '—' : `${pendingRewards.toFixed(4)} RESURGE`}
+          </p>
+          <p className="text-xs text-gray-500 mt-1">
+            {userUnavailable ? 'indexer unavailable' : `${rewardsEarned} lifetime earned`}
+          </p>
         </div>
         <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
           <p className="text-xs text-gray-400">Proposals Voted</p>
-          <p className="text-2xl font-bold text-blue-400 mt-1">{votes.length} {votes.length === 1 ? 'Vote' : 'Votes'}</p>
+          <p className="text-2xl font-bold text-blue-400 mt-1">
+            {votesUnavailable ? '—' : `${votes.length} ${votes.length === 1 ? 'Vote' : 'Votes'}`}
+          </p>
+          {votesUnavailable && <p className="text-xs text-gray-500 mt-1">indexer unavailable</p>}
         </div>
       </div>
 
       {/* Active Stakes */}
       <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
         <h2 className="text-lg font-semibold mb-4 text-white">Active Staking Positions</h2>
-        {stakes.length === 0 ? (
+        {userUnavailable ? (
+          <p className="text-gray-400 text-sm">
+            Position data unavailable &mdash; the indexer is unreachable, so this is unknown, not empty.
+          </p>
+        ) : stakes.length === 0 ? (
           <p className="text-gray-500 text-sm">No active staking positions found on-chain.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -201,7 +226,11 @@ export function ClientPage() {
         {/* Voting History */}
         <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
           <h2 className="text-lg font-semibold mb-4 text-white">Governance Voting History</h2>
-          {votes.length === 0 ? (
+          {votesUnavailable ? (
+            <p className="text-gray-400 text-sm">
+              Vote history unavailable &mdash; the indexer is unreachable. This is not an empty voting record.
+            </p>
+          ) : votes.length === 0 ? (
             <p className="text-gray-500 text-sm">No on-chain votes found for this address.</p>
           ) : (
             <div className="space-y-4">
@@ -228,7 +257,11 @@ export function ClientPage() {
         {/* CCIP Bridge Relays */}
         <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
           <h2 className="text-lg font-semibold mb-4 text-white">CCIP Cross-Chain Relays</h2>
-          {relays.length === 0 ? (
+          {relaysUnavailable ? (
+            <p className="text-gray-400 text-sm">
+              Relay history unavailable &mdash; the indexer is unreachable. This is not an empty relay record.
+            </p>
+          ) : relays.length === 0 ? (
             <p className="text-gray-500 text-sm">No cross-chain relay events found for this address.</p>
           ) : (
             <div className="space-y-4">
