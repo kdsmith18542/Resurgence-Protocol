@@ -60,7 +60,7 @@ USD or TVL limit; the caller supplies `_amount` and authority is the only gate
 (`RewardDistributor.sol:237`). A pool derives it from `rewardRatePerSecond` and `totalStakedSupply`
 (`DeadCoinStakingPool.sol:158`), so a high rate with thin stake mints a whole accrual in one claim.
 `ResurgeStakingPool` is authorized at deploy with 1 RESURGE/s (`scripts/deployResurgenceProtocol.js:91`,
-`:108`) = 31,536,000 RESURGE/year, and per-user boost up to 30,000 bps (`ResurgeStakingPool.sol:143`)
+`:108`) = 31,536,000 RESURGE/year, and per-user boost up to 30,000 bps (`ResurgeStakingPool.sol:143`), with a `MAX_BOOST_BPS_CEILING` of 100,000 bps (10x) as a hard ceiling that governance cannot exceed
 is minted in full at claim (`:292`), so up to 3× the raw stream.
 
 **2. `mintForBridge` — second.** [CODE] Only `maxMintSupply` is enforced in the distributor

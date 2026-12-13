@@ -245,6 +245,17 @@ describe("ResurgeStakingPool (Upgradeable)", function () {
       expect(await resurgePool.userBoostBps(user1.address)).to.equal(20000);
     });
 
+    it("should refuse a max boost above the ceiling", async function () {
+      const ceiling = await resurgePool.MAX_BOOST_BPS_CEILING();
+      expect(ceiling).to.equal(100000n);
+
+      await expect(resurgePool.connect(timelock).setMaxBoost(ceiling + 1n))
+        .to.be.revertedWith("Max boost exceeds ceiling");
+
+      await resurgePool.connect(timelock).setMaxBoost(ceiling);
+      expect(await resurgePool.maxBoostBps()).to.equal(ceiling);
+    });
+
     it("should prevent boost below 1x", async function () {
       await expect(resurgePool.connect(timelock).setUserBoost(user1.address, 5000))
         .to.be.revertedWith("Boost must be >= 1x");

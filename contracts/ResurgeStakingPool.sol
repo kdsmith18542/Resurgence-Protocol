@@ -433,10 +433,17 @@ contract ResurgeStakingPool is
         emit BoostUpdated(_user, _boostBps);
     }
 
+    /// @notice Absolute ceiling on per-user boost, well above the 3x design cap documented in
+    ///         docs/economics.md, so governance can still tune it but cannot raise the multiplier
+    ///         to a value that overflows the reward maths. Boost multiplies accrued rewards and
+    ///         updateReward runs on unstake, so an absurd multiplier would block withdrawals.
+    uint256 public constant MAX_BOOST_BPS_CEILING = 100000; // 10x
+
     /// @notice Updates the hard cap on per-user boost multipliers.
-    /// @param _maxBoostBps New cap in basis points (must be ≥ 10000).
+    /// @param _maxBoostBps New cap in basis points (at least 10000 and at most MAX_BOOST_BPS_CEILING).
     function setMaxBoost(uint256 _maxBoostBps) external onlyRole(TIMELOCK_ROLE) {
         require(_maxBoostBps >= 10000, "Max boost must be >= 1x");
+        require(_maxBoostBps <= MAX_BOOST_BPS_CEILING, "Max boost exceeds ceiling");
         maxBoostBps = _maxBoostBps;
         emit MaxBoostUpdated(_maxBoostBps);
     }

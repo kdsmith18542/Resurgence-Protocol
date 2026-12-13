@@ -25,7 +25,7 @@
 - [x] ResurgenceGovernance: OZ Governor + TimelockControl, block-based voting window, 4% quorum, 1,000 RESURGE threshold (deploy-script defaults)
 - [x] Cross-chain contracts: LayerZeroBridge, ResurgeBridgeToken, GovernanceHub, GovernanceSpokeChain (NOTE: LayerZero approach superseded — Phase 10 uses Chainlink CCIP instead; these contracts are reference only)
 
-### Tests (554 passing as of December 2026)
+### Tests (555 passing as of December 2026)
 - [x] ResurgeToken.test.js: ERC20Votes, ERC20Permit, ERC20Capped, burn, pausable, UUPS
 - [x] DeadCoinStakingPool.test.js: stake/unstake/claim, rewards, access control, pause, upgrade
 - [x] ResurgeStakingPool.test.js: boost, penalty, compound, delegation, access control, upgrade
@@ -116,6 +116,7 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
   - [x] **Source-transaction replay:** `consumedSourceTxHashes` rejects a second claim naming an already-minted source transaction
   - [x] **Chain policy disable actually disables:** a `claimPolicyConfigured` flag stops `setClaimPolicy(X, {enabled:false})` from falling back to the enabled default policy
   - [x] **A paused RESURGE pool can be retired:** `setRewardRate` is no longer pause-gated
+  - [x] **Boost multiplier is bounded:** `setMaxBoost` is capped by `MAX_BOOST_BPS_CEILING` (10x), so governance cannot raise the multiplier far enough to overflow reward maths and freeze exits. Boost is still applied retroactively at claim time, which remains open
   - [x] **A bad reward rate can no longer block withdrawals:** both pools cap `setRewardRate` at `MAX_REWARD_RATE` (1e27 wei/s, the whole supply per second), because `unstake` runs `updateReward` and an overflowing accumulator would have frozen exits, not just rewards
   - [x] **`deauthorizeRetiredPool` can no longer sever an arbitrary pool:** it requires the pool to report this manager through `stakingPoolManager()` and refuses the RESURGE pool, which must keep minting for every compound
   - [ ] **Quarantine is still unreachable** — nothing sets `ClaimStatus.Pending`, so `markClaimQuarantined` always reverts. Needs a decision: add a Pending submission state, or drop the function
