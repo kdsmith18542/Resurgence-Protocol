@@ -38,7 +38,10 @@ export default function AnalyticsPage() {
       ]);
       setMetrics(m);
       setTokenData(t);
-      setPools(p);
+      // null means the subgraph was unreachable; treat it as no rows so the aggregates
+      // below stay numeric instead of crashing on a null. The derived totals then read
+      // 0 - see TODO: this view still needs an explicit "not indexed" state.
+      setPools(p ?? []);
       setLoading(false);
     })();
   }, []);

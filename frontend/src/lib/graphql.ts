@@ -120,7 +120,12 @@ export interface SubgraphPoolWithPosition extends SubgraphPool {
   };
 }
 
-export async function fetchPools(chainId?: number): Promise<SubgraphPool[]> {
+/**
+ * Returns `null` when the subgraph could not be reached, and `[]` only when it
+ * answered with no pools. Callers that render `0`/`0.00%` for a missing row must
+ * tell those apart: an unreachable indexer is not an empty pool.
+ */
+export async function fetchPools(chainId?: number): Promise<SubgraphPool[] | null> {
   return query(`
     {
       stakingPools(first: 100, orderBy: createdAt, orderDirection: desc) {
@@ -134,7 +139,7 @@ export async function fetchPools(chainId?: number): Promise<SubgraphPool[]> {
         stakerCount
       }
     }
-  `, chainId).then((d: any) => d?.stakingPools || []);
+  `, chainId).then((d: any) => (d?.stakingPools as SubgraphPool[] | undefined) ?? null);
 }
 
 export async function fetchPoolsWithUserPosition(userAddress: string, chainId?: number): Promise<SubgraphPoolWithPosition[]> {

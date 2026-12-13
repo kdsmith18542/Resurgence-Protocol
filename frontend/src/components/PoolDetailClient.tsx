@@ -20,6 +20,7 @@ export default function PoolDetailClient() {
   const [poolData, setPoolData] = useState<any>(null);
   const [position, setPosition] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [indexUnavailable, setIndexUnavailable] = useState(false);
 
   const deadCoinAddress = poolData?.deadCoinToken as `0x${string}` | undefined;
   const { data: symbol } = useErc20Symbol(deadCoinAddress);
@@ -28,7 +29,14 @@ export default function PoolDetailClient() {
   useEffect(() => {
     (async () => {
       const pools = await fetchPools();
-      const match = pools?.find(p => p.poolAddress.toLowerCase() === poolAddress.toLowerCase());
+      if (pools === null) {
+        // The indexer is unreachable. Falling through would render this page as a pool
+        // with 0 staked and 0.00% APR, which is a fabricated answer, not an empty one.
+        setIndexUnavailable(true);
+        setLoading(false);
+        return;
+      }
+      const match = pools.find(p => p.poolAddress.toLowerCase() === poolAddress.toLowerCase());
       if (match) setPoolData(match);
       if (userAddress) {
         const pos = await fetchUserPosition(userAddress, poolAddress);
@@ -54,6 +62,19 @@ export default function PoolDetailClient() {
         <div className="grid grid-cols-4 gap-4">
           {[...Array(4)].map((_, i) => <div key={i} className="h-24 bg-gray-800 rounded-xl"></div>)}
         </div>
+      </div>
+    );
+  }
+
+  if (indexUnavailable && !poolData) {
+    return (
+      <div className="text-center py-20">
+        <h1 className="text-3xl font-bold mb-4">Pool data unavailable</h1>
+        <p className="text-gray-400 max-w-lg mx-auto">
+          The indexer that serves pool data is not reachable, so this page cannot show this
+          pool&apos;s stake, rate or APR. Those values are <strong>unknown</strong>, not zero.
+          Reload once indexing is back.
+        </p>
       </div>
     );
   }
