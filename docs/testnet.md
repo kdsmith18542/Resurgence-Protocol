@@ -75,7 +75,9 @@ elf_sha256 = 6b565669876c189135107eb147702fc9166574cd8dcd29f5803a725f7e21a3b6
 
 Rust `public_values` tests (including the shared keccak `0xac0bd8…68ca00`
 golden vector) and Resurgence's `test/ZkPublicValuesVector.test.js` both pass.
-A governance proposal to set this program ID on the fresh verifier is in flight.
+The governance proposal executed (`0x81ad5dd6…f54a`); the fresh verifier now reports
+`dormancyProgramId = 0x003d5af2…1532`, owner `0xe404…792B`, and authorised callers for both the
+controller and distributor. `minThresholdBlocks(bitcoin)` remains 0, so zk claims stay off.
 
 ## Verification commands
 
