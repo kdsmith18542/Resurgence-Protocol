@@ -89,9 +89,6 @@ contract ResurgeStakingPool is
     Checkpoints.Trace208 private _totalStakedCheckpoints;
     /// @notice Hard cap on per-user boost multiplier (basis points).
     uint256 public maxBoostBps;
-    /// @notice Per-user staked-balance checkpoints (the user's own stake, not delegated votes).
-    /// @dev Read by the exit desk's FeeRewardDistributor. Consumes 1 slot from __gap (was 41, now 40).
-    mapping(address => Checkpoints.Trace208) private _userStakeCheckpoints;
 
     /// @notice Emitted when a user stakes RESURGE.
     event Staked(address indexed user, uint256 amount, address delegation);
@@ -243,7 +240,6 @@ contract ResurgeStakingPool is
             _stakedVoteCheckpoints[finalDelegatee].latest() + uint208(_amount)
         );
         _pushTotalStakedCheckpoint(uint208(totalStakedSupply));
-        _pushTraceCheckpoint(_userStakeCheckpoints[_user], uint208(userStakedAmount[_user]));
 
         if (!resurgeToken.transferFrom(msg.sender, address(this), _amount))
             revert ResurgeStaking_TransferFailed();
@@ -272,7 +268,6 @@ contract ResurgeStakingPool is
             _stakedVoteCheckpoints[delegatee].latest() - uint208(_amount)
         );
         _pushTotalStakedCheckpoint(uint208(totalStakedSupply));
-        _pushTraceCheckpoint(_userStakeCheckpoints[msg.sender], uint208(userStakedAmount[msg.sender]));
 
         uint256 returnAmount = _amount - penalty;
         if (!resurgeToken.transfer(msg.sender, returnAmount))
@@ -316,7 +311,6 @@ contract ResurgeStakingPool is
                 _stakedVoteCheckpoints[delegatee].latest() + uint208(rewards)
             );
             _pushTotalStakedCheckpoint(uint208(totalStakedSupply));
-            _pushTraceCheckpoint(_userStakeCheckpoints[msg.sender], uint208(userStakedAmount[msg.sender]));
 
             bool success = RewardDistributor(rewardDistributor).mintAndDistribute(address(this), rewards);
             if (!success) revert ResurgeStaking_RewardMintingFailed();
@@ -388,20 +382,6 @@ contract ResurgeStakingPool is
         return _totalStakedCheckpoints.upperLookupRecent(uint48(blockNumber));
     }
 
-    /// @notice A user's own staked balance at a past block number (ignores delegation).
-    /// @dev Positions opened before this checkpoint existed read as 0 until the user interacts
-    ///      with the pool or anyone calls syncStakeCheckpoint for them.
-    function getPastUserStake(address account, uint256 blockNumber) public view returns (uint256) {
-        return _userStakeCheckpoints[account].upperLookupRecent(uint48(blockNumber));
-    }
-
-    /// @notice Records the current staked balance of `account` (and the total) as a checkpoint.
-    ///         Harmless to call at any time; used once after the upgrade for existing positions.
-    function syncStakeCheckpoint(address account) external {
-        _pushTraceCheckpoint(_userStakeCheckpoints[account], uint208(userStakedAmount[account]));
-        _pushTotalStakedCheckpoint(uint208(totalStakedSupply));
-    }
-
     /// @notice Updates the global reward emission rate.
     /// @param _newRatePerSecond New RESURGE emission per second across all stakers (wei/s).
     function setRewardRate(uint256 _newRatePerSecond) external onlyRole(RATE_SETTER_ROLE) whenNotPaused updateReward(address(0)) {
@@ -458,5 +438,5 @@ contract ResurgeStakingPool is
     /// @inheritdoc UUPSUpgradeable
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
 
-    uint256[40] private __gap;
+    uint256[41] private __gap;
 }

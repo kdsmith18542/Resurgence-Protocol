@@ -15,7 +15,8 @@ const ETHER = (s) => {
   return BigInt(whole) * 10n ** 18n + BigInt((frac + "0".repeat(18)).slice(0, 18));
 };
 
-const DAY = 24 * 60 * 60;
+const HOUR = 60 * 60;
+const DAY = 24 * HOUR;
 
 module.exports = {
   network: "arbitrum",
@@ -40,17 +41,24 @@ module.exports = {
     eth: { firstTokenFee: ETHER("0.002"), extraTokenFee: ETHER("0.0007"), maxFee: ETHER("0.007") },
   },
 
-  // Fee split: 70% stakers, 20% treasury, 10% float.
-  treasuryBps: 2000,
-  floatBps: 1000,
+  // Fee split. A USDC fee first refills the float by exactly the price the sale paid out,
+  // so the float stays level. What is left goes half to buy-and-burn, half to the treasury.
+  // Stakers get no share of fees.
+  burnBps: 5000,
 
   // Limits.
   maxItemsPerSale: 25,
   maxLotsPerTokenPerDay: 500,
 
-  // Fee rewards.
-  periodLength: 7 * DAY,
-  claimWindowPeriods: 26,
+  // Buy-and-burn limits for the BuybackBurner. Buys can't run until the timelock approves a
+  // swap route and a price source, which needs a RESURGE market first. Until then the burn
+  // half of fees waits in the BuybackBurner.
+  buyback: {
+    // Uniswap SwapRouter02 on Arbitrum One, from Uniswap's deployment list. Check again before use.
+    swapRouter02: "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+    usdc: { maxAmountPerBuy: USDC(50), minInterval: HOUR, maxSlippageBps: 200, minResurgePerUnit: 0n },
+    eth: { maxAmountPerBuy: ETHER("0.03"), minInterval: HOUR, maxSlippageBps: 200, minResurgePerUnit: 0n },
+  },
 
   // Float the treasury puts in at launch (10,000 lots at the launch price).
   initialFloat: USDC(100),
@@ -66,9 +74,7 @@ module.exports = {
     guardian: process.env.EXIT_DESK_GUARDIAN,
     // Treasury multisig that receives the treasury share.
     treasury: process.env.EXIT_DESK_TREASURY,
-    // Upgraded ResurgeStakingPool proxy (with per-user stake checkpoints).
-    stakingPool: process.env.EXIT_DESK_STAKING_POOL,
-    // RESURGE token, so it can be forbidden in the registry.
+    // RESURGE token: forbidden in the registry, and what the BuybackBurner buys and burns.
     resurgeToken: process.env.EXIT_DESK_RESURGE_TOKEN,
     // WETH on Arbitrum, so it can be forbidden in the registry. Check the address
     // against Arbitrum's own docs before use.

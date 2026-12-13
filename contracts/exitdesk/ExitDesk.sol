@@ -10,11 +10,6 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "../utils/ReentrancyGuardUpgradeable.sol";
 import {IDeadTokenRegistry, ISanctionsList} from "./IExitDeskTypes.sol";
 
-/// @notice Fee intake of the FeeRewardDistributor.
-interface IFeeRewardDistributor {
-    function depositFees(address asset, uint256 amount) external payable;
-}
-
 error ExitDesk_ZeroAddress();
 error ExitDesk_BadLength();
 error ExitDesk_TooManyItems();
@@ -39,8 +34,12 @@ error ExitDesk_ForbiddenAsset();
 ///         For each token the desk pulls the tokens straight into the DeskVault, checks the vault
 ///         received exactly the amount sent, pays a fixed price per lot from its float, and charges
 ///         a flat fee (first token, then a lower fee for each extra token). One Sale event per
-///         token is the on-chain sale record. Fees are split between stakers (forwarded to the
-///         FeeRewardDistributor), the treasury and the desk float.
+///         token is the on-chain sale record.
+///
+///         Fees: when the fee is paid in the price token, the part that covers the sale price goes
+///         back into the float, so the desk keeps paying sellers without top-ups. What is left is
+///         split between the treasury and buy-and-burn (forwarded to the BuybackBurner, which buys
+///         RESURGE on the market and burns it). Stakers get no share of fees.
 /// @dev No minting anywhere: this contract holds no role on ResurgeToken or RewardDistributor
 ///      and never calls them. No price feed: the price per lot is fixed by governance under a
 ///      hard cap set at initialization. UUPS upgradeable through the timelock.
@@ -60,9 +59,6 @@ contract ExitDesk is
     address public constant ETH = address(0);
 
     uint256 public constant BPS = 10_000;
-    /// @notice Hard caps on the treasury and float shares; stakers always get the rest (>= 40%).
-    uint256 public constant MAX_TREASURY_BPS = 3_000;
-    uint256 public constant MAX_FLOAT_BPS = 3_000;
     /// @notice Hard cap on tokens per sale, to keep gas predictable.
     uint256 public constant HARD_MAX_ITEMS = 50;
 
@@ -76,7 +72,8 @@ contract ExitDesk is
 
     IDeadTokenRegistry public registry;
     address public vault;
-    address public feeDistributor;
+    /// @notice BuybackBurner that receives the buy-and-burn share of fees.
+    address public buyback;
     address public treasury;
 
     /// @notice Asset the sale price is paid in (USDC on Arbitrum).
@@ -88,8 +85,8 @@ contract ExitDesk is
 
     mapping(address => FeeConfig) public feeConfig;
 
-    uint256 public treasuryBps;
-    uint256 public floatBps;
+    /// @notice Share of fees (after the float refill) that goes to buy-and-burn; the treasury gets the rest.
+    uint256 public burnBps;
 
     uint256 public maxItemsPerSale;
     /// @notice Max lots bought per token per UTC day (the per-token daily budget for the price).
@@ -102,7 +99,7 @@ contract ExitDesk is
 
     /// @notice Balances held by the desk, per asset, by purpose.
     mapping(address => uint256) public floatBalance;
-    mapping(address => uint256) public stakerOwed;
+    mapping(address => uint256) public burnOwed;
     mapping(address => uint256) public treasuryOwed;
 
     uint256 public nextSaleId;
@@ -117,17 +114,17 @@ contract ExitDesk is
         address feeAsset,
         uint256 fee
     );
-    event FeeSplit(address indexed asset, uint256 toStakers, uint256 toTreasury, uint256 toFloat);
+    event FeeSplit(address indexed asset, uint256 toFloat, uint256 toTreasury, uint256 toBurn);
     event FloatFunded(address indexed from, uint256 amount);
     event FloatWithdrawn(address indexed asset, address indexed to, uint256 amount);
-    event StakerFeesForwarded(address indexed asset, uint256 amount);
+    event BurnShareForwarded(address indexed asset, uint256 amount);
     event TreasuryPaid(address indexed asset, uint256 amount);
     event PriceUpdated(uint256 pricePerLot);
     event FeeAssetConfigured(address indexed asset, bool enabled, uint256 firstTokenFee, uint256 extraTokenFee, uint256 maxFee);
-    event FeeSplitUpdated(uint256 treasuryBps, uint256 floatBps);
+    event FeeSplitUpdated(uint256 burnBps);
     event LimitsUpdated(uint256 maxItemsPerSale, uint256 maxLotsPerTokenPerDay);
     event TreasuryUpdated(address treasury);
-    event FeeDistributorUpdated(address feeDistributor);
+    event BuybackUpdated(address buyback);
     event SanctionsListUpdated(address sanctionsList);
 
     /// @custom:oz-upgrades-unsafe-allow constructor
@@ -140,13 +137,12 @@ contract ExitDesk is
         address emergencyPauser;
         address registry;
         address vault;
-        address feeDistributor;
+        address buyback;
         address treasury;
         address priceToken;
         uint256 pricePerLot;
         uint256 maxPricePerLot;
-        uint256 treasuryBps;
-        uint256 floatBps;
+        uint256 burnBps;
         uint256 maxItemsPerSale;
         uint256 maxLotsPerTokenPerDay;
     }
@@ -156,7 +152,7 @@ contract ExitDesk is
     function initialize(InitParams calldata p) external initializer {
         if (
             p.timelock == address(0) || p.emergencyPauser == address(0) || p.registry == address(0)
-                || p.vault == address(0) || p.feeDistributor == address(0) || p.treasury == address(0)
+                || p.vault == address(0) || p.buyback == address(0) || p.treasury == address(0)
                 || p.priceToken == address(0)
         ) revert ExitDesk_ZeroAddress();
         if (p.pricePerLot > p.maxPricePerLot) revert ExitDesk_AboveHardCap();
@@ -172,12 +168,12 @@ contract ExitDesk is
 
         registry = IDeadTokenRegistry(p.registry);
         vault = p.vault;
-        feeDistributor = p.feeDistributor;
+        buyback = p.buyback;
         treasury = p.treasury;
         priceToken = IERC20(p.priceToken);
         maxPricePerLot = p.maxPricePerLot;
         pricePerLot = p.pricePerLot;
-        _setFeeSplit(p.treasuryBps, p.floatBps);
+        _setFeeSplit(p.burnBps);
         _setLimits(p.maxItemsPerSale, p.maxLotsPerTokenPerDay);
     }
 
@@ -222,7 +218,7 @@ contract ExitDesk is
             revert ExitDesk_WrongEthValue(0, msg.value);
         }
         uint256 totalPrice = _reserveFloat(n);
-        _splitFee(feeAsset, fee);
+        _splitFee(feeAsset, fee, totalPrice);
         _checkAndCount(tokens, amounts);
 
         // ── Interactions ──
@@ -291,33 +287,32 @@ contract ExitDesk is
         if (received != amount) revert ExitDesk_AmountMismatch(token, amount, received);
     }
 
-    function _splitFee(address asset, uint256 fee) internal {
+    /// @dev A fee paid in the price token first puts back what the sale paid out (`totalPrice`), so
+    ///      the float stays level. The rest is split: `burnBps` to buy-and-burn, the remainder to the
+    ///      treasury. A fee in another asset (ETH) can't refill the float and is split whole.
+    function _splitFee(address asset, uint256 fee, uint256 totalPrice) internal {
         if (fee == 0) return;
-        uint256 toTreasury = (fee * treasuryBps) / BPS;
-        uint256 toFloat = (fee * floatBps) / BPS;
-        uint256 toStakers = fee - toTreasury - toFloat;
-        stakerOwed[asset] += toStakers;
-        treasuryOwed[asset] += toTreasury;
+        uint256 toFloat;
+        if (asset == address(priceToken)) toFloat = fee < totalPrice ? fee : totalPrice;
+        uint256 rest = fee - toFloat;
+        uint256 toBurn = (rest * burnBps) / BPS;
+        uint256 toTreasury = rest - toBurn;
         floatBalance[asset] += toFloat;
-        emit FeeSplit(asset, toStakers, toTreasury, toFloat);
+        burnOwed[asset] += toBurn;
+        treasuryOwed[asset] += toTreasury;
+        emit FeeSplit(asset, toFloat, toTreasury, toBurn);
     }
 
     // ── Moving collected fees (anyone can call) ───────────────────────────
 
-    /// @notice Forwards the stakers' share of `asset` to the FeeRewardDistributor.
-    function forwardStakerFees(address asset) external nonReentrant {
-        uint256 amount = stakerOwed[asset];
+    /// @notice Sends the buy-and-burn share of `asset` to the BuybackBurner, where it waits until
+    ///         a buy is allowed (market, swap route and price source approved by the timelock).
+    function forwardBurnShare(address asset) external nonReentrant {
+        uint256 amount = burnOwed[asset];
         if (amount == 0) return;
-        stakerOwed[asset] = 0;
-        address d = feeDistributor;
-        if (asset == ETH) {
-            IFeeRewardDistributor(d).depositFees{value: amount}(ETH, amount);
-        } else {
-            IERC20(asset).forceApprove(d, amount);
-            IFeeRewardDistributor(d).depositFees(asset, amount);
-            IERC20(asset).forceApprove(d, 0);
-        }
-        emit StakerFeesForwarded(asset, amount);
+        burnOwed[asset] = 0;
+        _send(asset, buyback, amount);
+        emit BurnShareForwarded(asset, amount);
     }
 
     /// @notice Sends the treasury's share of `asset` to the treasury address.
@@ -384,8 +379,10 @@ contract ExitDesk is
         emit FeeAssetConfigured(asset, enabled, firstTokenFee, extraTokenFee, cap);
     }
 
-    function setFeeSplit(uint256 _treasuryBps, uint256 _floatBps) external onlyRole(TIMELOCK_ROLE) {
-        _setFeeSplit(_treasuryBps, _floatBps);
+    /// @param _burnBps Share of fees (after the float refill) for buy-and-burn, out of 10,000.
+    ///        The treasury gets the rest. Launch value: 5,000 (half and half).
+    function setFeeSplit(uint256 _burnBps) external onlyRole(TIMELOCK_ROLE) {
+        _setFeeSplit(_burnBps);
     }
 
     function setLimits(uint256 _maxItemsPerSale, uint256 _maxLotsPerTokenPerDay) external onlyRole(TIMELOCK_ROLE) {
@@ -398,10 +395,10 @@ contract ExitDesk is
         emit TreasuryUpdated(_treasury);
     }
 
-    function setFeeDistributor(address _feeDistributor) external onlyRole(TIMELOCK_ROLE) {
-        if (_feeDistributor == address(0)) revert ExitDesk_ZeroAddress();
-        feeDistributor = _feeDistributor;
-        emit FeeDistributorUpdated(_feeDistributor);
+    function setBuyback(address _buyback) external onlyRole(TIMELOCK_ROLE) {
+        if (_buyback == address(0)) revert ExitDesk_ZeroAddress();
+        buyback = _buyback;
+        emit BuybackUpdated(_buyback);
     }
 
     /// @param _sanctionsList Oracle address, or address(0) to turn screening off.
@@ -420,11 +417,10 @@ contract ExitDesk is
 
     // ── Internals ─────────────────────────────────────────────────────────
 
-    function _setFeeSplit(uint256 _treasuryBps, uint256 _floatBps) internal {
-        if (_treasuryBps > MAX_TREASURY_BPS || _floatBps > MAX_FLOAT_BPS) revert ExitDesk_BadSplit();
-        treasuryBps = _treasuryBps;
-        floatBps = _floatBps;
-        emit FeeSplitUpdated(_treasuryBps, _floatBps);
+    function _setFeeSplit(uint256 _burnBps) internal {
+        if (_burnBps > BPS) revert ExitDesk_BadSplit();
+        burnBps = _burnBps;
+        emit FeeSplitUpdated(_burnBps);
     }
 
     function _setLimits(uint256 _maxItemsPerSale, uint256 _maxLotsPerTokenPerDay) internal {

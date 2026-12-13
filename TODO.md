@@ -95,7 +95,7 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
 - [ ] **Phase A — finish the minting fixes outside the contracts:** update the zk program to send the new proof fields, choose the per-chain reward and dormancy limits, epoch cap and relayer limits, and decide who holds the direct mint role; keep those claim types switched off on testnets until then
 - [ ] **Phase A — fix CI on `main`:** upgrade-safety step (`scripts/checkUpgrades.js` is missing), Foundry job dependencies, subgraph schema
 - [ ] **Phase B — core pool correctness:** tokens with transfer fees or rebases, withdrawing while paused, rewards after a pool is removed, lock timing in `ResurgeStakingPool`, timelock of at least 2 days, a role check across every deployed contract
-- [ ] **Phase C — economics:** published emission schedule and per-pool budgets, pool admission rules, launch bootstrap plan, no USD APR in the frontend, treasury fee disclosure, legal review
+- [ ] **Phase C — economics:** published emission schedule and per-pool budgets, pool admission rules, launch bootstrap plan, no USD APR in the frontend, treasury fee disclosure, legal review (including whether the exit desk's buy-and-burn of RESURGE with fees raises securities risk)
 - [ ] **Phase D — audit:** expand `docs/audit-scope.md` to every contract that can mint, then audit a single-chain v1
 - [ ] **Phase E — expansion:** spoke chains, non-EVM claims and the relay only after their own audits
 - [ ] **Ongoing — post-quantum readiness:** hybrid post-quantum TLS and SSH on the frontend and servers, swappable signature verifiers, a migration path for BaaLS attestations
@@ -110,6 +110,7 @@ The items below wait until Phase A is done.
 - [ ] **Multi-chain spoke deployment** — deploy StakingPoolManager + CrossChainSender on Polygon, BSC, Base (Phase 10)
 - [ ] **Set up initial dead coin pools** — run `scripts/proposeInitialPools.js` post-mainnet
 - [ ] **Seed DEX liquidity** — Uniswap v3 or Camelot RESURGE/ETH pool on Arbitrum
+- [ ] **Exit desk buyback** — after the RESURGE pool exists: write a time-weighted price source (at least 30 minutes, minimum-liquidity check), have it audited, deploy `UniswapV3SwapAdapter` with the USDC and ETH paths, and approve both through the timelock (a Camelot pool would need its own adapter). Until then the burn half of exit desk fees waits in `BuybackBurner`. See `docs/exit-desk-launch-values.md`
 - [ ] **Wire monitoring** — import `monitoring/tenderly-alerts.json`, `monitoring/defender-sentinel.json`, deploy Forta bot
 - [ ] **Frontend already live** at resurge.baals.network (VPS static export via rsync; Fleek/IPFS is optional)
 
