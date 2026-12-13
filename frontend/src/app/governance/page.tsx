@@ -1,5 +1,5 @@
 'use client';
-import { useAccount, useBlockNumber } from 'wagmi';
+import { useAccount, useChainId, useReadContract, useReadContracts } from 'wagmi';
 import { useState, useEffect, useMemo } from 'react';
 import { ProposalInfo, ProposalState } from '@/types';
 import ProposalCard from '@/components/ProposalCard';
@@ -9,13 +9,23 @@ import { LoadingSpinner, EmptyState } from '@/components/StateComponents';
 import { useGovernance } from '@/hooks/useGovernance';
 import { formatTokenAmount } from '@/lib/utils';
 import { fetchProposals, type SubgraphProposal } from '@/lib/graphql';
+import { getContractAddress } from '@/lib/contracts';
+import { ABIS } from '@/lib/abis';
 
-function mapSubgraphProposal(p: SubgraphProposal, currentBlock?: bigint): ProposalInfo {
+function mapSubgraphProposal(
+  p: SubgraphProposal,
+  currentBlock?: bigint,
+  onChainState?: ProposalState,
+): ProposalInfo {
   let state: ProposalState;
-  if (p.executed) {
+  if (onChainState !== undefined) {
+    state = onChainState;
+  } else if (p.executed) {
     state = ProposalState.Executed;
   } else if (p.canceled) {
     state = ProposalState.Canceled;
+  } else if (p.queued) {
+    state = ProposalState.Queued;
   } else if (currentBlock !== undefined) {
     const start = BigInt(p.startBlock);
     const end = BigInt(p.endBlock);
@@ -50,11 +60,42 @@ export default function GovernancePage() {
   const [rawProposals, setRawProposals] = useState<SubgraphProposal[]>([]);
   const [loading, setLoading] = useState(true);
   const [indexUnavailable, setIndexUnavailable] = useState(false);
-  const { data: currentBlock } = useBlockNumber({ watch: false, chainId: 421614 });
+  const chainId = useChainId();
+  const governanceAddress = getContractAddress(chainId, 'ResurgenceGovernance');
+  // Governor windows are stored in the token's ERC-5805 clock. On Arbitrum that is the
+  // L1 block number (~12s), not wagmi's L2 block number (~0.25s); using the latter made
+  // every finished proposal look Defeated.
+  const { data: governanceClock } = useReadContract({
+    abi: ABIS.ResurgenceGovernance,
+    address: governanceAddress as `0x${string}`,
+    functionName: 'clock',
+    query: { enabled: !!governanceAddress, refetchInterval: 12_000 },
+  });
+  const currentBlock = governanceClock as bigint | undefined;
+
+  // The contract's state() is authoritative: it accounts for quorum and the for/against
+  // result, which a start/end block comparison cannot. The block clock remains a fallback
+  // for the moment before the batched reads resolve.
+  const { data: onChainStates } = useReadContracts({
+    contracts: rawProposals.map((p) => ({
+      abi: ABIS.ResurgenceGovernance,
+      address: governanceAddress as `0x${string}`,
+      functionName: 'state' as const,
+      args: [BigInt(p.proposalId)] as const,
+    })),
+    query: { enabled: !!governanceAddress && rawProposals.length > 0, refetchInterval: 12_000 },
+  });
 
   const proposals = useMemo(
-    () => rawProposals.map(p => mapSubgraphProposal(p, currentBlock)),
-    [rawProposals, currentBlock],
+    () => rawProposals.map((p, i) => {
+      const raw = onChainStates?.[i]?.result;
+      return mapSubgraphProposal(
+        p,
+        currentBlock,
+        typeof raw === 'number' ? (raw as ProposalState) : undefined,
+      );
+    }),
+    [rawProposals, currentBlock, onChainStates],
   );
 
   useEffect(() => {

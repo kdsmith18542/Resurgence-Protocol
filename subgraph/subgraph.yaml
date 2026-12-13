@@ -114,9 +114,9 @@ dataSources:
           handler: handleProposalExecuted
         - event: ProposalCanceled(uint256)
           handler: handleProposalCanceled
-        - event: ProposalQueued(uint256)
+        - event: ProposalQueued(uint256,uint256)
           handler: handleProposalQueued
-        - event: VoteCast(uint256,indexed address,uint8,uint256,string)
+        - event: VoteCast(indexed address,uint256,uint8,uint256,string)
           handler: handleVoteCast
       file: ./src/mappings/governance.ts
 

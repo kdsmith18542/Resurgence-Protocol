@@ -109,6 +109,7 @@ export function handleProposalQueued(event: ProposalQueued): void {
 
   if (proposal != null) {
     proposal.queued = true
+    proposal.eta = event.params.etaSeconds
     proposal.save()
   }
 }
