@@ -276,6 +276,48 @@ describe("StakingPoolManager", function () {
       await expect(manager.connect(user1).deauthorizeRetiredPool(user1.address))
         .to.be.revertedWithCustomError(manager, "AccessControlUnauthorizedAccount");
     });
+
+    it("deauthorizeRetiredPool rejects a pool that is not managed by this manager", async function () {
+      const { manager, distributor, resurgeToken, deadCoin1, timelock } = await loadFixture(deployFixture);
+      const initData = new ethers.Interface([
+        "function initialize(address,address,address,address,address,address)"
+      ]).encodeFunctionData("initialize", [
+        await deadCoin1.getAddress(),
+        await resurgeToken.getAddress(),
+        await distributor.getAddress(),
+        timelock.address,
+        timelock.address,
+        timelock.address
+      ]);
+      const rogue = await ethers.deployContract("ERC1967Proxy", [
+        await manager.stakingPoolImplementation(),
+        initData
+      ]);
+
+      await expect(manager.connect(timelock).deauthorizeRetiredPool(await rogue.getAddress()))
+        .to.be.revertedWithCustomError(manager, "StakingPoolManager_PoolNotRegistered");
+    });
+
+    it("deauthorizeRetiredPool refuses the RESURGE pool even when it is empty", async function () {
+      const { manager, distributor, resurgeToken, timelock } = await loadFixture(deployFixture);
+      const initData = new ethers.Interface([
+        "function initialize(address,address,address,address,address,address)"
+      ]).encodeFunctionData("initialize", [
+        await resurgeToken.getAddress(),
+        await resurgeToken.getAddress(),
+        await distributor.getAddress(),
+        await manager.getAddress(),
+        timelock.address,
+        timelock.address
+      ]);
+      const proxy = await ethers.deployContract("ERC1967Proxy", [
+        await manager.stakingPoolImplementation(),
+        initData
+      ]);
+
+      await expect(manager.connect(timelock).deauthorizeRetiredPool(await proxy.getAddress()))
+        .to.be.revertedWithCustomError(manager, "StakingPoolManager_ResurgePoolNotRetirable");
+    });
   });
 
   describe("Manager Pause", function () {

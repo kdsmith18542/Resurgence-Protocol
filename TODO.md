@@ -25,7 +25,7 @@
 - [x] ResurgenceGovernance: OZ Governor + TimelockControl, block-based voting window, 4% quorum, 1,000 RESURGE threshold (deploy-script defaults)
 - [x] Cross-chain contracts: LayerZeroBridge, ResurgeBridgeToken, GovernanceHub, GovernanceSpokeChain (NOTE: LayerZero approach superseded — Phase 10 uses Chainlink CCIP instead; these contracts are reference only)
 
-### Tests (550 passing as of December 2026)
+### Tests (552 passing as of December 2026)
 - [x] ResurgeToken.test.js: ERC20Votes, ERC20Permit, ERC20Capped, burn, pausable, UUPS
 - [x] DeadCoinStakingPool.test.js: stake/unstake/claim, rewards, access control, pause, upgrade
 - [x] ResurgeStakingPool.test.js: boost, penalty, compound, delegation, access control, upgrade
@@ -116,6 +116,7 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
   - [x] **Source-transaction replay:** `consumedSourceTxHashes` rejects a second claim naming an already-minted source transaction
   - [x] **Chain policy disable actually disables:** a `claimPolicyConfigured` flag stops `setClaimPolicy(X, {enabled:false})` from falling back to the enabled default policy
   - [x] **A paused RESURGE pool can be retired:** `setRewardRate` is no longer pause-gated
+  - [x] **`deauthorizeRetiredPool` can no longer sever an arbitrary pool:** it requires the pool to report this manager through `stakingPoolManager()` and refuses the RESURGE pool, which must keep minting for every compound
   - [ ] **Quarantine is still unreachable** — nothing sets `ClaimStatus.Pending`, so `markClaimQuarantined` always reverts. Needs a decision: add a Pending submission state, or drop the function
   - [ ] **`minHistoricalBalance` cannot be enforced** — the claim struct carries no historical-balance field, so enforcing it needs a struct/ABI change
   - [ ] **⛔ Medium — the lock is per position, not per token:** stake 1 wei, wait `minStakeDuration`, add a large amount, then unstake in the next block and pay no penalty. Fixing it means re-locking on top-up or tracking per-deposit lots, which changes staking economics, so it stays deliberately unchanged pending a decision

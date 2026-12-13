@@ -29,6 +29,8 @@ interface IDeadCoinStakingPool {
     function unpause() external;
     function grantRole(bytes32 role, address account) external;
     function TIMELOCK_ROLE() external view returns (bytes32);
+    function deadCoin() external view returns (address);
+    function stakingPoolManager() external view returns (address);
     function rewardRatePerSecond() external view returns (uint256);
     function totalStakedSupply() external view returns (uint256);
     function stakeFor(address user, uint256 amount) external;
@@ -54,6 +56,12 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
     error StakingPoolManager_PoolNotFound();
     /// @notice The pool still has a live reward rate or staked principal, so it may not be deauthorized.
     error StakingPoolManager_PoolNotRetired();
+
+    /// @notice The address passed to deauthorizeRetiredPool is not a pool this manager created.
+    error StakingPoolManager_PoolNotRegistered();
+
+    /// @notice deauthorizeRetiredPool was pointed at the RESURGE pool, which must keep its claim path.
+    error StakingPoolManager_ResurgePoolNotRetirable();
 
     /// @notice When true, applyDynamicRateAll() adjusts reward rates based on pool TVL.
     bool public dynamicRateEnabled;
@@ -288,6 +296,18 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
         nonReentrant
     {
         if (_poolAddress == address(0)) revert StakingPoolManager_InvalidAddress();
+        // Only a pool that points back at this manager may be deauthorized. The forward
+        // deadCoinToPoolAddress mapping cannot be used because removeStakingPool clears it
+        // before retirement. Without this check any address with a zero rate and zero stake
+        // could be severed from the RewardDistributor.
+        if (IDeadCoinStakingPool(_poolAddress).stakingPoolManager() != address(this)) {
+            revert StakingPoolManager_PoolNotRegistered();
+        }
+        // The RESURGE pool stakes RESURGE itself and must keep its mint authorization: its
+        // stakeFor() compound path mints through the distributor for every user.
+        if (address(IDeadCoinStakingPool(_poolAddress).deadCoin()) == resurgenceTokenAddress) {
+            revert StakingPoolManager_ResurgePoolNotRetirable();
+        }
         if (
             IDeadCoinStakingPool(_poolAddress).rewardRatePerSecond() != 0 ||
             IDeadCoinStakingPool(_poolAddress).totalStakedSupply() != 0
