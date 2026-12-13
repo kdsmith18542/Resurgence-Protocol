@@ -41,7 +41,7 @@ The test wallet must delegate to itself before it has voting power.
 
 - LACE wiring proposal executed: controller authorized, real SP1 verifier set, verifier owner
   is the timelock, timelock delay shortened from 1 hour to **60 seconds**.
-- DEADTEST pool proposal executed and the pool is indexed with zero stake.
+- DEADTEST pool proposal executed; the test wallet approved and staked 100 DEADTEST, and the pool now reports 100 staked / 1 staker in the UI and subgraph.
 - `npm run audit:live`: **0 failures, 4 warnings** (manager has no `RATE_SETTER_ROLE` getter;
   no CCIP receiver; historical legacy timelock canceller; testnet premint).
 - Strict `checkRoles.js`: no unexpected EOA role holders.
