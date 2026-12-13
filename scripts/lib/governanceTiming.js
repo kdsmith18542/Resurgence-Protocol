@@ -5,9 +5,15 @@
  *
  * ResurgenceGovernance stores its voting delay and voting period in *blocks*
  * (GovernorSettings) and is NOT upgradeable, so the constructor arguments chosen at
- * deploy time are permanent. The old deploy defaults (7200 / 50400 blocks) were written
- * for 12-second blocks: they are a week on Ethereum but about 3.5 hours on Arbitrum,
- * where blocks are ~0.25 s.
+ * deploy time are permanent.
+ *
+ * Arbitrum is the trap: Solidity's `block.number` on Arbitrum is the **L1 Ethereum
+ * block number**, not the L2 block number. It advances with Ethereum's ~12-second
+ * blocks, even though Arbitrum produces L2 blocks every ~0.25 s. A vote window written
+ * for 0.25-second blocks is therefore ~48x too short in wall-clock terms, and one
+ * written from an L2 assumption is ~48x too long. `ArbSys(0x64).arbBlockNumber()`
+ * exposes the L2 number, but the token's ERC-5805 clock uses `block.number`, so the
+ * governance windows must use the L1 cadence.
  *
  * This helper converts the intended durations into block counts per chain, and refuses
  * to produce a mainnet configuration that is clearly a mistake (e.g. a voting period of
@@ -24,9 +30,9 @@ const BLOCK_TIME_SECONDS = {
   56: 3, // BNB Smart Chain
   137: 2.1, // Polygon PoS (Bor ~2.1 s)
   8453: 2, // Base
-  42161: 0.25, // Arbitrum One (~0.25 s since Nitro)
+  42161: 12, // Arbitrum One — block.number is the L1 block number
   43114: 2, // Avalanche C-Chain
-  421614: 0.25, // Arbitrum Sepolia
+  421614: 12, // Arbitrum Sepolia — block.number is the L1 block number
   80002: 2.1, // Polygon Amoy
   84532: 2, // Base Sepolia
   11155420: 2, // Optimism Sepolia
@@ -98,7 +104,7 @@ function resolveGovernanceTiming({
     if (blockTime === undefined) {
       throw new Error(
         `Cannot validate VOTING_DELAY/VOTING_PERIOD for chain ${id}${where}: unknown block time. ` +
-        `Set BLOCK_TIME_SECONDS (e.g. 0.25 for Arbitrum) or use the *_SECONDS variables instead.`
+        `Set BLOCK_TIME_SECONDS (e.g. 12 for Arbitrum L1 block cadence) or use the *_SECONDS variables instead.`
       );
     }
     delayBlocks = explicitDelay !== undefined ? Math.trunc(explicitDelay) : Math.ceil(delaySeconds / blockTime);

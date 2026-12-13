@@ -155,7 +155,45 @@ absence — compare against the `-groups ?` list from the same client before con
 If the installed Caddy cannot, cost order: (1) upgrade the Caddy binary (the Caddyfile does not change);
 (2) put a hybrid-capable terminator in front; (3) do SSH first and treat TLS as best-effort. Option 3 is
 legitimate — SN-DL on the public site exposes public content, while SSH carries the secrets. Repeat for
-`subgraph.baals.network` and `chrono.baals.network` (`agents.md:118-120`), separate site blocks.
+`subgraph.resurge.cc` and `chrono.resurge.cc` (`agents.md:118-120`), separate site blocks.
+
+**Measured on `hashhard-dedi`, 2026-12-13:** `caddy 2.6.2`; the service is configured by
+`/etc/caddy/sites/resurge.cc.caddy` and `subgraph.resurge.cc.caddy`, both behind the shared
+`/etc/caddy/Caddyfile`. Caddy 2.6.2 is a 2022 binary on a Go toolchain that predates
+`X25519MLKEM768`; it cannot be configured into PQ support. The host OpenSSL is 3.5.5, so a local
+probe can verify the upgraded server once the client supports the group.
+
+| Option | What it buys | Cost / risk | Verdict |
+| --- | --- | --- | --- |
+| **Upgrade Caddy to 2.10+ (Go 1.24+)** | Hybrid `X25519MLKEM768` on every Caddy site, no Caddyfile change; keeps one terminator and one certificate store | One package swap and a `systemctl restart caddy`; a few seconds of downtime on a host serving five projects | **Recommended.** Stage the binary, validate the config, use a short maintenance window |
+| Newer terminator in front (Caddy 2.10 on :8443, nginx built with OpenSSL 3.5, HAProxy 3.x) | PQ from client to the new hop | Two TLS layers, two certificate stores, another failure domain; origin hop may still be classical | Only if the Caddy restart cannot be scheduled |
+| CDN edge (Cloudflare or similar) | PQ between client and edge, DDoS/WAF | DNS/trust change, origin link still needs its own TLS; not self-hosted | Not optimal for a protocol front door |
+| Rebuild Caddy 2.6.2 with Go 1.24 | Maybe picks up Go's TLS defaults | Unsupported old source on a new toolchain; no security updates; non-reproducible | Do not |
+| Leave 2.6.2 | Nothing; clients fall back to X25519 | SN-DL risk continues | Only as a temporary state |
+
+If a Caddyfile sets `curves` explicitly, keep `x25519mlkem768` in the list; setting the directive
+replaces the defaults and silently removes the hybrid group. Caddy 2.10+ enables it by default, so the
+least risky change is to not add a `curves` directive at all.
+
+Safe upgrade shape (short window, rollback ready):
+
+```bash
+# On a workstation: fetch the official linux_amd64 tarball and its checksum, then copy it up.
+scp caddy_2.10.x_linux_amd64.tar.gz hashhard-dedi:/tmp/
+ssh hashhard-dedi
+sudo cp /usr/bin/caddy /usr/bin/caddy-2.6.2.bak
+sudo tar -xzf /tmp/caddy_2.10.x_linux_amd64.tar.gz -C /tmp caddy
+sudo /tmp/caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo install -m 0755 /tmp/caddy /usr/bin/caddy
+sudo systemctl restart caddy          # reload keeps the old binary running
+caddy version
+# From the host (OpenSSL 3.5.5) or a current Chrome:
+openssl s_client -connect 127.0.0.1:443 -servername resurge.cc -groups X25519MLKEM768 </dev/null 2>&1 | grep -Ei 'temp key|negotiated|error'
+```
+
+The last command must report a hybrid temp key. If it fails, restore `/usr/bin/caddy-2.6.2.bak` and
+restart. Do the same check for `subgraph.resurge.cc` and `chrono.resurge.cc`; a single Caddy process
+serves all three.
 
 Staging and monitoring:
 

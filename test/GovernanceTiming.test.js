@@ -8,13 +8,13 @@ const {
 } = require("../scripts/lib/governanceTiming");
 
 describe("governanceTiming helper", function () {
-  it("converts the intended windows to Arbitrum block counts", function () {
+  it("converts the intended windows to Arbitrum L1 block counts", function () {
     const timing = resolveGovernanceTiming({ chainId: 42161, networkName: "arbitrum" });
 
-    expect(timing.blockTimeSeconds).to.equal(0.25);
-    // 1 day / 0.25s and 7 days / 0.25s
-    expect(timing.votingDelayBlocks).to.equal(345_600);
-    expect(timing.votingPeriodBlocks).to.equal(2_419_200);
+    // Arbitrum's block.number is the L1 block number, so it advances every ~12s.
+    expect(timing.blockTimeSeconds).to.equal(12);
+    expect(timing.votingDelayBlocks).to.equal(7_200);
+    expect(timing.votingPeriodBlocks).to.equal(50_400);
     expect(timing.votingDelaySeconds).to.equal(DEFAULT_VOTING_DELAY_SECONDS);
     expect(timing.votingPeriodSeconds).to.equal(DEFAULT_VOTING_PERIOD_SECONDS);
     expect(timing.source).to.equal("duration");
@@ -42,14 +42,17 @@ describe("governanceTiming helper", function () {
 
   it("honours duration overrides", function () {
     const timing = resolveGovernanceTiming({ chainId: 42161, votingPeriodSeconds: 3 * 86400 });
-    expect(timing.votingPeriodBlocks).to.equal(1_036_800); // 3 days / 0.25s
+    expect(timing.votingPeriodBlocks).to.equal(21_600); // 3 days / 12s
   });
 
   it("refuses a mainnet voting period that is obviously a leftover block count", function () {
-    // 50,400 blocks is one week on Ethereum but 3.5 hours on Arbitrum.
+    // 7,200 blocks is only one day at Arbitrum's L1 block cadence.
     expect(() =>
-      resolveGovernanceTiming({ chainId: 42161, networkName: "arbitrum", votingPeriodBlocks: "50400" })
-    ).to.throw(/3\.5 hours|at least 2 days/i);
+      resolveGovernanceTiming({ chainId: 42161, networkName: "arbitrum", votingPeriodBlocks: "7200" })
+    ).to.throw(/at least 2 days/i);
+    // 50,400 blocks is exactly one week, so it must be accepted.
+    const week = resolveGovernanceTiming({ chainId: 42161, votingPeriodBlocks: "50400" });
+    expect(week.votingPeriodSeconds).to.equal(7 * 86400);
   });
 
   it("still allows a short window on a testnet", function () {
@@ -84,10 +87,10 @@ describe("governanceTiming helper", function () {
 
   it("formats a readable summary for the deploy log", function () {
     const summary = formatGovernanceTiming(resolveGovernanceTiming({ chainId: 42161 }));
-    expect(summary).to.include("votingDelay=345600 blocks");
-    expect(summary).to.include("votingPeriod=2419200 blocks");
+    expect(summary).to.include("votingDelay=7200 blocks");
+    expect(summary).to.include("votingPeriod=50400 blocks");
     expect(summary).to.include("7.00d");
-    expect(summary).to.include("0.25s/block");
+    expect(summary).to.include("12s/block");
   });
 
   it("keeps a block-time entry for every chain the deploy scripts support", function () {
