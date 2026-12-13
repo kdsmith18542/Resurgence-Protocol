@@ -311,6 +311,7 @@ These are enforced in the contracts and covered by regression tests:
 |---|---|
 | [`docs/audit-scope.md`](docs/audit-scope.md) | Audit submission: scope, architecture, invariants, known issues |
 | [`docs/role-check.md`](docs/role-check.md) | Live role-holder evidence, EOA findings and the mainnet role gate |
+| [`docs/post-quantum.md`](docs/post-quantum.md) | Post-quantum readiness: signature inventory, hybrid TLS/SSH, swappable verifiers, attestation migration |
 | [`docs/minting-parameters.md`](docs/minting-parameters.md) | Chosen minting limits, role decisions and the zk-program hand-off |
 | [`docs/economics.md`](docs/economics.md) | Emission schedule proposal, pool admission rules, launch bootstrap, fee disclosure |
 | [`docs/exit-desk.md`](docs/exit-desk.md) | Exit desk design, safety properties and deployment order |

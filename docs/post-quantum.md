@@ -1,0 +1,315 @@
+# Post-quantum readiness plan
+
+> **This is a plan, not an implemented property.** Nothing in this repository enables post-quantum
+> TLS, post-quantum SSH, or a post-quantum signature verifier today.
+
+Covers the open item in `TODO.md:116` ("hybrid post-quantum TLS and SSH on the frontend and servers,
+swappable signature verifiers, a migration path for BaaLS attestations"). Current behaviour is cited
+to source. Where an answer depends on a version that only exists on the box, the text says so and
+gives the command rather than a number.
+
+---
+
+## 1. Where signatures and keys actually are
+
+Signer identities are from `docs/role-check.md` (live testnet reads), not assumed.
+
+| # | Surface | Where | What it authorises | If the key breaks | Timing |
+|---|---|---|---|---|---|
+| 1 | EIP-712 transfer-claim attestation, secp256k1 | `contracts/LegacyClaimRegistry.sol:356-359`; typehash `:30-32`; domain `:33-37`, `:348-352`; recovery `:374` | A whole `LegacyClaim` incl. `rewardAmount`, with `deadline` (`:362-364`, `:372`). Signer must hold `DORMANCY_ORACLE_ROLE` (`:375`); on testnet that is the BaaLS EVMSubmitter EOA `0x2016…a447`, which holds the same role on the registry (`docs/role-check.md:85-86`, `:154-155`). Submission is permissionless (`:287-297`), so the signature *is* the authority | Mint without dormancy. Capped by policy and auto-quarantine above `maxRewardPerClaim` (`:323-324`), campaign budget (`:381-387`), controller epoch caps (`contracts/DormancyRewardController.sol:295-302`) | **Forgery-now.** No store-now value: claims are public on-chain (`:144`) |
+| 2 | ChronoNode ed25519 fields | `contracts/RewardDistributor.sol:478-488` (`signerPubkey` `:484`, `signature` `:485`) | Nothing. NatSpec: stored "for audit but access control is via msg.sender role" (`:468-469`); reverts unconditionally (`:487`) and is declared `view` (`:486`), so it cannot mint even without the revert | Nothing — dead path. Callers pass `ZeroHash` / `"0x"` (`scripts/liveNonEvmProof.js:100-101`) | None |
+| 3 | BaaLS attestation blob, live path | `contracts/LegacyClaimRegistry.sol:279` — `bytes calldata /* baalsAttestation */`, discarded; trust is the caller role at `:280` | Nothing on-chain. No on-chain attestation envelope exists today | Nothing to forge here; forged off-chain attestation still needs an oracle-role key | None — this is the gap §5 fills |
+| 4 | SP1 Groth16 proof verification | `contracts/interfaces/ISP1DormancyVerifier.sol:9-19`; address `contracts/RewardDistributor.sol:112`, set `:546-549`, called `:520`; controller resolves live `contracts/DormancyRewardController.sol:263`, calls `:266` | One dormancy claim per `(chainId, wallet)` (`contracts/SP1Verifier.sol:171-173`), with chain, wallet, block range and recipient committed by the program (`:104-113`, `:164-168`) | No key involved. Soundness rests on pairing-based Groth16 plus the program ID (`:178`); Shor attacks discrete log generally, so a CRQC would be expected to break this too — that needs a cryptographer's review, and it is unaddressed in the repo | Forgery-now, ranked below #1: a forged proof must be *constructed*, and `verifyAndMint` has no epoch cap (`contracts/RewardDistributor.sol:491-493`) |
+| 5 | Token permit (EIP-2612), secp256k1 | `contracts/ResurgeToken.sol:24`, `:51` | Approving RESURGE allowances | Drain approved balances | Forgery-now, bounded by nonce and deadline |
+| 6 | Admin roles, timelock, multisig | `docs/role-check.md:42-47`, `:66-73`, `:81-87`; upgrades gated by `TIMELOCK_ROLE` (`contracts/ResurgeToken.sol:96`, `contracts/RewardDistributor.sol:569`, `contracts/LegacyClaimRegistry.sol:625`) | Code changes, role grants, verifier swaps | A CRQC recovers an EOA key from its public key and takes the role. There is **no multisig in the live role table yet** — holders are EOAs (`docs/role-check.md:42-47`, `:66-72`) | **Forgery-now, and it dominates**: it bypasses every cap |
+| 7 | Other role-gated mint paths | `mintForRelay` needs `RELAY_MINTER_ROLE` + relay key (`contracts/RewardDistributor.sol:267`, `:272-274`); `mintForBridge` needs `authorizedBridges[msg.sender]` (`:346`); votes are `msg.sender` only (no `castVoteBySig` in `contracts/ResurgenceGovernance.sol`) | Bounded minting; governance | No signature surface — key compromise only | Key-compromise class, not PQ-specific |
+| 8 | Frontend wallet connectors | `frontend/src/config/wagmi.ts:25-29` (injected, Coinbase Wallet, WalletConnect) | User-signed transactions | User keys, not protocol keys; the protocol cannot migrate them | Out of our control |
+| 9 | TLS to the hosts and SSH to the VPS | Caddy on `198.71.49.148` serving `/var/www/resurge.baals.network/` (`agents.md:90-93`); deploy by `rsync` over SSH (`:66`); subgraph admin and IPFS over SSH tunnels (`:82-84`, `:94-95`) | Confidentiality of deploy traffic, env values, BaaLS/ChronoNode payloads (`:127-131`), subgraph admin | **Store-now-decrypt-later**: recorded sessions decrypt later. Includes operator keys and the legacy-address ↔ EVM-wallet link before it is published | SN-DL is happening now; mitigation is fixing it, not detecting it |
+
+Two structural facts shape the rest: the EVM has no post-quantum verification precompile, so
+"swappable verifier" always means a contract call; and the frontend is a static export
+(`frontend/next.config.mjs:3`), so it terminates no TLS itself — the only levers are the terminator
+and the client's group preferences.
+
+## 2. Threat model and priorities
+
+**A. Store-now-decrypt-later (confidentiality).** Matters only where traffic carries something secret
+*and* still valuable later: SSH and the rsync channel (`agents.md:66`), the subgraph/IPFS tunnels
+(`:82-84`, `:94-95`), BaaLS/ChronoNode payloads with legacy addresses and evidence (`:127-131`), env
+values. It does **not** meaningfully include claim data: `LegacyClaim` records are public
+(`contracts/LegacyClaimRegistry.sol:144`), so a recorded session reveals a link published on-chain
+minutes later. Frontend RPC reads go to third-party endpoints from viem defaults
+(`frontend/src/config/wagmi.ts:44-46`); that TLS is not ours.
+
+**B. Forgery-now (authenticity).** Every on-chain authority in §1 is secp256k1 or a role check on an
+address derived from it, and any EOA that has ever signed has published its public key. Ranked:
+
+1. **Admin/timelock keys** (#6). One key can upgrade a UUPS implementation, swap the verifier, or grant
+   itself `DORMANCY_ORACLE_ROLE`; no cap applies. It is also the current blocker for this plan:
+   `ResurgeToken` is governed by an orphaned 60-second timelock, not the hub timelock
+   (`docs/role-check.md:99-104`), so "the timelock can fix it" is not yet true for the token.
+2. **The BaaLS EVMSubmitter key** (#1). Direct mint authority on the live path, capped but real; it also
+   holds `RELAY_MINTER_ROLE` (`docs/role-check.md:85-86`).
+3. **SP1 path soundness** (#4). No key, but no epoch cap either (`contracts/RewardDistributor.sol:491-493`).
+4. **Permits** (#5). Narrow window, per-user, and the user owns the key.
+5. **TLS/SSH** (§3). The only item already exposed to SN-DL, and the only one that needs neither an
+   audit nor a governance vote — so it runs in parallel with everything above, not after it.
+
+The ordering conclusion: fix keys and authority before adding new cryptography, and do the transport
+work now because nothing blocks it.
+
+## 3. Hybrid post-quantum TLS and SSH
+
+No Caddyfile, `sshd_config` or Ansible is in this repository. Everything starts with a read-only
+inventory, and every version-dependent statement is left to that check.
+
+```bash
+ssh grindsquad 'cat /etc/caddy/Caddyfile; caddy version; openssl version; uname -a'
+ssh grindsquad 'sudo ss -ltnp'                  # what listens, and on which interface
+ssh -Q kex                                      # client KEX list
+ssh grindsquad 'ssh -Q kex; ssh -Q key'         # server KEX and host-key lists
+sudo sshd -T | grep -i kexalgorithms            # effective config, not the file on disk
+openssl s_client -groups ? </dev/null 2>&1 | head -30   # local client: groups this OpenSSL knows
+```
+
+Record it in the ops runbook. If `ss` shows BaaLS on `18080` (`agents.md:127`) or the subgraph admin
+port reachable on a public interface rather than through Caddy or an SSH tunnel, fix that first — it
+outranks everything here.
+
+### 3.1 SSH
+
+Target: add hybrid KEX, never replace the defaults. In `/etc/ssh/sshd_config`, and (for the deploy
+host only) under `Host grindsquad` in `~/.ssh/config`:
+
+```
+KexAlgorithms +mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
+```
+
+- The `+` prefix is the whole staging story: a peer that does not know an algorithm simply does not
+  negotiate it, so old clients keep working. Using `=` instead locks older clients out, which is the
+  usual way this change breaks a deploy.
+- **A name the installed OpenSSH does not know stops `sshd` from starting.** Validate
+  `sudo sshd -t && sudo systemctl reload sshd`, and drop any rejected name. The usable set depends
+  entirely on the version on the box, so none is asserted here.
+- Verify negotiation, not configuration:
+  `ssh -o KexAlgorithms=mlkem768x25519-sha256 -v grindsquad true 2>&1 | grep -i 'kex:'`.
+- Residual risk, stated plainly: hybrid KEX protects the session key, not the server's identity. Host
+  authentication stays Ed25519/ECDSA/RSA, so a future CRQC could still impersonate the host. PQ host
+  keys are a `[WATCH]` item, not part of this plan.
+
+### 3.2 TLS (Caddy in front of the static export and the subgraph proxy)
+
+The hybrid group is negotiated from the TLS library's group list. In Caddy that comes from the Go
+runtime the binary was built with; there is no Caddyfile directive this repo knows of that sets
+key-exchange groups, and the deployed Caddyfile is not in the repo — so step one is `caddy version`
+plus reading the config on the host. Do not assume the group exists because a recent Go has it.
+
+If it is available, no config change is needed and the work is verification:
+
+```bash
+openssl s_client -connect resurge.baals.network:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -Ei 'negotiated|temp key|error'
+openssl s_client -connect resurge.baals.network:443 -tls1_3 </dev/null 2>&1 | grep -Ei 'negotiated|temp key'
+```
+
+The field reporting the negotiated group differs between OpenSSL builds; if the grep says nothing
+useful, rerun without it and read the handshake block. A forced-group failure is a result, not proof of
+absence — compare against the `-groups ?` list from the same client before concluding anything.
+
+If the installed Caddy cannot, cost order: (1) upgrade the Caddy binary (the Caddyfile does not change);
+(2) put a hybrid-capable terminator in front; (3) do SSH first and treat TLS as best-effort. Option 3 is
+legitimate — SN-DL on the public site exposes public content, while SSH carries the secrets. Repeat for
+`subgraph.baals.network` and `chrono.baals.network` (`agents.md:118-120`), separate site blocks.
+
+Staging and monitoring:
+
+- Hybrid groups are additive: keep the classical groups so clients that lack the hybrid one still
+  connect. After any change, test one old client and one current browser.
+- Caddy access logs do not record the negotiated group, so probe externally — a cron or uptime check
+  running the `openssl s_client` line, alerting when the group is classical or the handshake fails.
+- For SSH, drift-check `sudo sshd -T | grep -i kexalgorithms` against the intended string, plus a
+  periodic forced-algorithm probe. `monitoring/` holds only Forta, Tenderly and Defender configs, so
+  this lives in the ops runbook.
+
+## 4. Swappable signature verifiers
+
+### 4.1 The pattern the repo already uses
+
+1. `RewardDistributor` holds a verifier **address**, not code: `ISP1DormancyVerifier public
+   sp1DormancyVerifier` (`contracts/RewardDistributor.sol:112`), set under `TIMELOCK_ROLE` (`:546-549`).
+2. The consumer resolves it **at call time** instead of caching it
+   (`contracts/DormancyRewardController.sol:263`, `:266`), so a swap applies to the next claim with no
+   redeploy of controller or registry.
+3. The verifier rotates its inner verifier and program ID under `onlyOwner`
+   (`contracts/SP1Verifier.sol:246`, `:270`); the NatSpec requires that owner to be the timelock and
+   warns that a persistent EOA owner "would let a single key swap the verifier or program ID and forge
+   dormancy attestations" (`:20-28`).
+
+The interface is one function in 20 lines (`contracts/interfaces/ISP1DormancyVerifier.sol:9-19`), kept in
+one file because duplicate declarations broke the build (`:6-8`). New interfaces should copy that shape.
+
+### 4.2 Extending it to PQ without redeploying the registry
+
+The live check is `_verifyBaalsAttestation` (`contracts/LegacyClaimRegistry.sol:365-378`): decode
+`(deadline, signature)`, enforce the deadline, `ECDSA.tryRecover`, then `hasRole(DORMANCY_ORACLE_ROLE,
+signer)` (`:374-375`). Target shape:
+
+```solidity
+interface IClaimAttestationVerifier {
+    function schemeId() external view returns (bytes32);   // e.g. keccak256("ecdsa-secp256k1-v1")
+    function verify(bytes32 digest, bytes calldata sig, bytes calldata pubkey) external view returns (bool ok, bytes32 keyId);
+}
+// Registry state, appended after existing storage (append-only convention: LegacyClaimRegistry.sol:627-631)
+mapping(bytes32 schemeId => address verifier) public attestationVerifiers;  // timelock-set
+mapping(bytes32 schemeId => bool enabled)      public attestationSchemeEnabled;
+mapping(bytes32 keyId => bool authorised)      public attestationKeys;      // replaces hasRole for PQ
+```
+
+Two things that are easy to get wrong:
+
+- **`hasRole` cannot survive unchanged.** ML-DSA has no address to grant a role to. Either the verifier
+  returns a scheme-scoped 20-byte identifier the timelock has granted the role to, or the registry keeps
+  the `attestationKeys` allowlist and skips `hasRole` for non-ECDSA schemes. Decide before any key
+  exists, because it defines what "revoke the oracle key" means in an incident.
+- **The router must recompute the digest**, exactly as `hashTransferClaim` does (`:356-359`). Accepting
+  a caller-supplied digest lets an attacker submit one the verifier likes.
+
+### 4.3 Version and domain tagging
+
+Today's digest is EIP-712, name `LegacyClaimRegistry`, version `1` (`contracts/LegacyClaimRegistry.sol:33-37`),
+domain over chain id and verifying contract (`:348-352`), struct hash over `TRANSFER_CLAIM_TYPEHASH`
+(`:30-32`). That stops cross-chain and cross-contract replay; it does not stop cross-*scheme* replay,
+because the scheme is not signed.
+
+Rule: **the scheme identifier must be inside the digest.** Either bump `EIP712_VERSION_HASH` to `"2"`
+and add `bytes32 schemeId` to the struct, or add the field to the typehash and keep version `1`. Both
+change the struct hash, so both invalidate outstanding signatures — acceptable, because they are
+deadline-bounded (`:372`). Carrying the scheme as a calldata sibling of the signature is not an option:
+an unsigned scheme lets an attacker present a valid ECDSA signature as scheme `ml-dsa-65-v1`.
+
+### 4.4 The dual-verify window
+
+Two schemes enabled at once, both recorded. Code facts that decide the design:
+
+- **Why the window is safe:** `getClaimId` hashes the claim fields but not the signature or the scheme
+  (`:258-269`), and any previously seen claim id is refused (`:303-305`), so the same claim signed under
+  a second scheme cannot mint twice.
+- **Why you must not "fix" that:** adding the scheme to `getClaimId` would let one claim mint once per
+  scheme. Leave `getClaimId` alone.
+- **What is missing:** `LegacyClaimSubmitted` has no scheme field (`:195-201`). Add one plus a
+  `schemeOfClaim` mapping, so every mint is attributable and the window's close is provable.
+
+Refusing the old scheme is one timelock transaction — `attestationSchemeEnabled[ecdsa] = false` — which
+is also the rollback, with no redeploy, because the registry only holds addresses.
+
+### 4.5 Target the live path, not the dead one
+
+`RewardDistributor.submitDormancyProof` is deactivated in code (`:487`) and its signature is `public
+view ... onlyRole(DORMANCY_ORACLE_ROLE)` (`:478-488`); a `view` function cannot mint, so removing the
+revert would not revive it — that needs a new implementation through the UUPS path (`:569`). The live
+non-EVM path is `LegacyClaimRegistry` (`docs/role-check.md:149-155`). The wizard calls
+`submitLegacyClaim` (`frontend/src/app/non-evm-claims/page.tsx:194`), which is
+`onlyRole(DORMANCY_ORACLE_ROLE)` (`contracts/LegacyClaimRegistry.sol:280`), so a retail wallet cannot
+succeed through that call today; the permissionless `submitTransferClaim` route (`:287-297`) is not used
+by the wizard at all. Decide which is the production route before building a verifier for it, because
+supporting both doubles the audit surface for no benefit.
+
+## 5. BaaLS attestation migration
+
+Current state: on-chain the blob is discarded (`contracts/LegacyClaimRegistry.sol:279`) and authority is
+the caller's role (`:280`); the ed25519 fields exist only in the dead distributor path
+(`contracts/RewardDistributor.sol:484-485`) and are audit-only by design (`:468-469`). The envelope to
+migrate is therefore **off-chain**, in BaaLS/ChronoNode, whose source is not in this repository —
+`agents.md:127-131` is the only description (ChronoNode signs a `DormancyProof` and POSTs to BaaLS
+`/api/v1/oracle/attest`; EVMSubmitter relays). Plan against that description and confirm the real
+schema on the host.
+
+### 5.1 Envelope v2
+
+```
+version        "2"
+scheme         "ed25519-v1" | "ml-dsa-65-v1" | "hybrid-ed25519+ml-dsa-65-v1"
+keyId          hash of the signing key (rotation handle, not the key)
+pubkey         the key itself, or a keyId resolved against a registry
+domain         {name, version, chainId, registryAddress}   // must equal the on-chain EIP-712 domain
+claimDigest    the digest the registry will compute (claim fields + scheme + deadline)
+issuedAt       / deadline
+signatures[]   {scheme, keyId, sig}; a hybrid envelope carries two signatures over the SAME digest
+```
+
+The single-digest rule is what makes "hybrid" mean anything: both signatures cover the same bytes, so a
+verifier cannot be handed two messages. `domain` must be copied from the registry domain (`:348-352`),
+not invented per service, or an attestation signed for one deployment becomes valid on another.
+
+### 5.2 Adding an ML-DSA (or hybrid) signer
+
+1. New key type in the BaaLS keystore, separate from the ed25519 operator key, with its own `keyId` and
+   rotation procedure. Do not reuse ed25519 material. ChronoNode keeps signing the dormancy facts and
+   BaaLS keeps counter-signing — only the proof mechanism changes (`agents.md:127-129`).
+2. On-chain cost decides where verification happens. Verifying ML-DSA in EVM code is expensive, and no
+   PQ verification library is vendored here (root `package.json` has no PQ crypto dependency). Either
+   (a) verify ML-DSA off-chain in BaaLS and keep an on-chain ECDSA attestation over a digest committing
+   to the ML-DSA signature and keyId, or (b) verify a zk proof of the ML-DSA signature, reusing the
+   existing indirection (`contracts/SP1Verifier.sol:178`). (b) fits §4 and keeps on-chain verification
+   cheap; (a) ships sooner but leaves the forgery surface where it is.
+
+### 5.3 How the EVMSubmitter proves which scheme it used
+
+The submitter passes `(schemeId, keyId, pubkey)` with the signature; the registry checks
+`attestationSchemeEnabled[schemeId]` and the key allowlist, then records: a `schemeOfClaim[claimId]`
+mapping (appended at `contracts/LegacyClaimRegistry.sol:631`) so an audit can answer "which scheme
+minted this claim", and a scheme field on `LegacyClaimSubmitted` (`:195-201`) so the subgraph and
+monitoring can attribute mints per scheme without tracing storage. Because `submitTransferClaim` is
+permissionless (`:287-297`), those records are also the claimant's proof of PQ attestation.
+
+### 5.4 Rollback
+
+- **Shadow mode.** BaaLS stores ML-DSA/hybrid signatures for every attestation while the on-chain
+  scheme is still ed25519; nothing mints under the new scheme. Compare acceptance and latency.
+- **Dual-verify.** Enable both (§4.4); a faulty new verifier is recovered by disabling the scheme — one
+  timelock transaction, no redeploy.
+- **Retirement.** Disable `ed25519-v1` once nothing in flight needs it. Attestations carry a deadline
+  (`contracts/LegacyClaimRegistry.sol:372`), so the cutoff is "deadline + margin", not a calendar date.
+- **Failure to avoid:** retiring the old scheme while attestations are still only being signed under it.
+  Guard with a monitored per-scheme attestation count, and refuse the retirement transaction while that
+  count is non-zero.
+
+## 6. Ordered roadmap with gates
+
+| # | Item | Gate | Why here |
+|---|---|---|---|
+| 1 | Run the §3 inventory: `openssl`, `caddy`, `sshd`, `ssh -Q kex`, listening sockets | `[NOW]` | No code, no vote, no audit; every transport statement here depends on it |
+| 2 | Add hybrid SSH KEX with `+`; `sshd -t` before reload; verify from two clients | `[NOW]` | Cheap, reversible, closes an SN-DL channel open today |
+| 3 | Enable/verify hybrid TLS per hostname; if the Caddy build cannot, record the blocker and upgrade path | `[NOW]` | The static export (`frontend/next.config.mjs:3`) means nothing to change in the app |
+| 4 | External probe for negotiated TLS group and SSH KEX drift | `[NOW]` | Silent regression is the failure mode; `monitoring/` does not cover it |
+| 5 | Revoke the dead `DORMANCY_ORACLE_ROLE` on `RewardDistributor`; mark superseded scripts | `[NOW]` | `docs/role-check.md:149-155`; shrinks the forgery surface to the one live path |
+| 6 | Hub timelock must hold `ResurgeToken` `TIMELOCK_ROLE`/`DEFAULT_ADMIN_ROLE` | `[BEFORE MAINNET]` | `docs/role-check.md:99-104`, gate `:184-187`; without it #9 has no authority path |
+| 7 | Confirm `SP1DormancyVerifier.owner()` is the timelock; move pause roles to a multisig | `[BEFORE MAINNET]` | `contracts/SP1Verifier.sol:20-28`; `docs/role-check.md:180-191` |
+| 8 | Freeze the digest format (§4.3): scheme inside the signed payload | `[BEFORE MAINNET]` | Must be decided before any PQ attestation exists; changing later invalidates live signatures |
+| 9 | Registry upgrade: router, scheme/key allowlists, `schemeOfClaim`, scheme in the event | `[POST-AUDIT]` | New mint path means new audit surface; `docs/audit-scope.md` §4 lists mint paths |
+| 10 | Deploy a PQ verifier (direct or zk-proved) behind the router; testnet rehearsal with real ML-DSA keys | `[POST-AUDIT]` | The repo has no PQ verification code; unaudited surface |
+| 11 | Envelope v2 in shadow mode → dual-verify → retire ed25519 | `[POST-AUDIT]` | Off-chain first, on-chain second; the reverse has no rollback |
+| 12 | Rehearse rollback: disable the PQ scheme mid-window, confirm minting continues | `[POST-AUDIT]` | One tx to prove before it is needed |
+| 13 | Browser/Go/OpenSSL hybrid-group rollout; Caddy updates; PQ host keys and certificates | `[WATCH]` | Vendor-dependent; hybrid KEX does not fix server authentication (§3.1) |
+| 14 | EVM verification cost / any PQ precompile; PQ validation in the chosen multisig | `[WATCH]` | The desk's posture — a multisig that "can later move to post-quantum signature checks without redeploying the desk" (`docs/exit-desk-launch-values.md:66-68`) — holds only if its validation logic is upgradeable |
+| 15 | Cryptographer's review: does Groth16 soundness survive a CRQC? | `[WATCH]` | Unaddressed in the repo; decides whether the SP1 path needs replacing |
+
+Hard ordering: #6 and #7 before #8 (a frozen digest with no authority to implement it is a dead
+document); #11 after #9 (an envelope the registry cannot verify is just more data at rest).
+
+## 7. Open questions
+
+1. Which route is production for non-EVM claims — the role-gated `submitLegacyClaim` the wizard calls
+   (`frontend/src/app/non-evm-claims/page.tsx:194`), or `submitTransferClaim`
+   (`contracts/LegacyClaimRegistry.sol:287-297`)?
+2. Does the oracle identity stay one key (`0x2016…a447`, `docs/role-check.md:86`), or become a threshold?
+   A single ML-DSA key is still a single point of forgery if the host falls.
+3. Direct on-chain ML-DSA verification or a zk proof of it? Decides whether the work lands in the
+   verifier or the prover, and whether a claim's gas budget changes materially.
+4. Is the scheme allowed to change without changing the claim id? §4.4 argues yes — confirm with the
+   auditor, since it makes "the same claim" one claim across schemes.
+5. Retention rule for retired keys: revoke in BaaLS, on-chain, or both? Both is safer; only the on-chain
+   side is enforceable.
+6. Which multisig, and does it support PQ validation? Neither vendor nor address is recorded here
+   (`docs/role-check.md:180-191` states the requirement, not the implementation).
+7. Actual OpenSSH, Caddy/Go and OpenSSL versions on `198.71.49.148`? §3 answers it; until then §3.1 and
+   §3.2 are conditional. And is the BaaLS `18080` listener behind Caddy or directly on the internet?

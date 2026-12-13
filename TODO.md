@@ -113,7 +113,13 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
   - [ ] **Legal review** — including whether using exit desk fees to buy back and burn RESURGE raises securities risk (blocking before any real-money deploy; see [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md))
 - [ ] **Phase D — audit:** (scope done) [`docs/audit-scope.md`](docs/audit-scope.md) now covers all 31 in-scope contracts and every mint/burn path with its guard, and the exit desk has its own pre-audit review with dispositions in [`docs/exit-desk-review.md`](docs/exit-desk-review.md) (no critical/high/medium findings); remaining is the external engagement of a single-chain v1 audit (listed under external gates)
 - [ ] **Phase E — expansion:** spoke chains, non-EVM claims and the relay only after their own audits
-- [ ] **Ongoing — post-quantum readiness:** hybrid post-quantum TLS and SSH on the frontend and servers, swappable signature verifiers, a migration path for BaaLS attestations
+- [ ] **Ongoing — post-quantum readiness** — plan written in [`docs/post-quantum.md`](docs/post-quantum.md), with every signature/key surface inventoried and cited:
+  - [x] Inventory and threat ranking, including the finding that the live `LegacyClaimRegistry.submitLegacyClaim` path discards the BaaLS attestation blob (`:279`) and authorises purely on the caller's role, so no on-chain attestation envelope exists today
+  - [x] Ordered roadmap marked `[NOW]` / `[BEFORE MAINNET]` / `[POST-AUDIT]` / `[WATCH]`
+  - [ ] `[NOW]` — fix the admin/authority gaps first (they dominate a quantum threat and are fixable today): see the two role blockers above
+  - [ ] `[BEFORE MAINNET]` — hybrid PQ TLS/SSH on the VPS and frontend, with the verification commands in the plan run on the host
+  - [ ] `[BEFORE MAINNET]` — put the signature scheme inside the EIP-712 digest so old and new attestations cannot be replayed against each other
+  - [ ] `[POST-AUDIT]` — add a second verifier behind the existing timelock-set address and run a dual-verify window
 
 The items below wait until Phase A is done.
 
