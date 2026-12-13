@@ -4,7 +4,7 @@ import { fetchProtocolMetrics, fetchResurgeToken, fetchPools, SubgraphPool } fro
 import { useResurgePrice } from '@/hooks/useTokenData';
 import { useChainId } from 'wagmi';
 import { getContractAddress } from '@/lib/contracts';
-import { formatTokenAmount, formatUSD, truncateAddress } from '@/lib/utils';
+import { formatTokenAmount, truncateAddress } from '@/lib/utils';
 import { LoadingSpinner } from '@/components/StateComponents';
 
 function BarFill({ pct }: { pct: number }) {
@@ -96,9 +96,9 @@ export default function AnalyticsPage() {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         {[
           {
-            label: 'Total Value Locked',
-            value: formatUSD(Number(totalTVL) / 1e18),
-            sub: 'across all pools',
+            label: 'Staked Token Units',
+            value: formatTokenAmount(totalTVL),
+            sub: 'not USD — dead coins have no price',
           },
           {
             label: 'RESURGE Price',
@@ -132,7 +132,7 @@ export default function AnalyticsPage() {
 
       {/* TVL by pool */}
       <section>
-        <h2 className="text-xl font-semibold mb-4">TVL Breakdown by Pool</h2>
+        <h2 className="text-xl font-semibold mb-4">Staked by Pool (token units)</h2>
         {sortedPools.length === 0 ? (
           <p className="text-gray-400 text-sm">No pools found. Data will appear after pools are created.</p>
         ) : (
@@ -142,7 +142,7 @@ export default function AnalyticsPage() {
                 <tr className="border-b border-gray-700 text-gray-400 text-xs uppercase">
                   <th className="text-left px-4 py-3">Pool (dead coin)</th>
                   <th className="text-right px-4 py-3">Stakers</th>
-                  <th className="text-right px-4 py-3">TVL</th>
+                  <th className="text-right px-4 py-3">Staked (units)</th>
                   <th className="text-right px-4 py-3">Share</th>
                   <th className="text-left px-4 py-3 w-32">Distribution</th>
                   <th className="text-right px-4 py-3">Status</th>

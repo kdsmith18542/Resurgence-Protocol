@@ -2,7 +2,7 @@
 import { useAccount, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
 import { useState, useEffect } from 'react';
 import { useResurgeToken, useResurgePrice } from '@/hooks/useTokenData';
-import { formatTokenAmount, truncateAddress, formatUSD } from '@/lib/utils';
+import { formatTokenAmount, truncateAddress } from '@/lib/utils';
 import StatCard from '@/components/StatCard';
 import { LoadingSpinner } from '@/components/StateComponents';
 import Link from 'next/link';
@@ -123,8 +123,9 @@ export default function DashboardPage() {
           <h2 className="text-lg font-semibold mb-4">Protocol Overview</h2>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
             <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-              <p className="text-2xl font-bold text-white">{formatUSD(Number(BigInt(protocolMetrics.totalValueLocked || '0')) / 1e18)}</p>
-              <p className="text-xs text-gray-400 mt-1">Total Value Locked</p>
+              <p className="text-2xl font-bold text-white">{formatTokenAmount(BigInt(protocolMetrics.totalValueLocked || '0'))}</p>
+              <p className="text-xs text-gray-400 mt-1">Staked (dead-coin units)</p>
+              <p className="text-[10px] text-gray-600 mt-0.5">not USD &mdash; dead coins have no reliable price</p>
             </div>
             <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
               <p className="text-2xl font-bold text-white">{protocolMetrics.totalPools || '0'}</p>
