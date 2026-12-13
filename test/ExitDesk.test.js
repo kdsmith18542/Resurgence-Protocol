@@ -2,11 +2,10 @@ const { expect } = require("chai");
 const { ethers, upgrades } = require("hardhat");
 const { time } = require("@nomicfoundation/hardhat-network-helpers");
 
-// Exit desk (phase 1): DeadTokenRegistry, ExitDesk, DeskVault, FeeRewardDistributor,
-// plus the per-user stake checkpoints added to ResurgeStakingPool.
+// Exit desk (phase 1): DeadTokenRegistry, ExitDesk, DeskVault, and the BuybackBurner that
+// receives the buy-and-burn half of fees. Buyback behaviour is tested in BuybackBurner.test.js.
 // All numbers below are placeholders for tests, not proposed production values.
 describe("Exit desk", function () {
-  const WEEK = 7 * 24 * 60 * 60;
   const DAY = 24 * 60 * 60;
   const EVIDENCE = ethers.keccak256(ethers.toUtf8Bytes("listing evidence bundle"));
   const PRICE = ethers.parseUnits("0.01", 18); // price per lot, in the mock "USDC"
@@ -19,12 +18,12 @@ describe("Exit desk", function () {
   const ETH_CAP = ethers.parseEther("0.01");
   const ETH = ethers.ZeroAddress;
 
-  let deployer, timelock, guardian, treasury, seller, staker1, staker2, staker3, other;
-  let resurge, rewardDistributor, pool, usdc, deadA, deadB, deadC;
-  let registry, vault, feeRewards, desk;
+  let deployer, timelock, guardian, treasury, seller, other;
+  let resurge, rewardDistributor, usdc, deadA, deadB, deadC;
+  let registry, vault, buyback, desk;
 
   async function deployCore() {
-    [deployer, timelock, guardian, treasury, seller, staker1, staker2, staker3, other] = await ethers.getSigners();
+    [deployer, timelock, guardian, treasury, seller, other] = await ethers.getSigners();
 
     const ResurgeToken = await ethers.getContractFactory("ResurgeToken");
     resurge = await upgrades.deployProxy(ResurgeToken, [timelock.address, ethers.parseEther("1000000000")], { kind: "uups" });
@@ -34,18 +33,6 @@ describe("Exit desk", function () {
       [await resurge.getAddress(), ethers.parseEther("500000000"), timelock.address],
       { kind: "uups" }
     );
-    const Pool = await ethers.getContractFactory("ResurgeStakingPool");
-    pool = await upgrades.deployProxy(
-      Pool,
-      [await resurge.getAddress(), await rewardDistributor.getAddress(), timelock.address, 0],
-      { kind: "uups" }
-    );
-    const poolAddr = await pool.getAddress();
-
-    for (const s of [staker1, staker2, staker3]) {
-      await resurge.connect(timelock).mint(s.address, ethers.parseEther("1000000"));
-      await resurge.connect(s).approve(poolAddr, ethers.MaxUint256);
-    }
 
     const ERC20Mock = await ethers.getContractFactory("ERC20Mock");
     usdc = await ERC20Mock.deploy("USD Coin (mock)", "USDC", 0);
@@ -63,10 +50,10 @@ describe("Exit desk", function () {
     );
     const Vault = await ethers.getContractFactory("DeskVault");
     vault = await upgrades.deployProxy(Vault, [timelock.address], { kind: "uups" });
-    const FeeRewards = await ethers.getContractFactory("FeeRewardDistributor");
-    feeRewards = await upgrades.deployProxy(
-      FeeRewards,
-      [timelock.address, guardian.address, await pool.getAddress(), [ETH, await usdc.getAddress()], WEEK, 26],
+    const Buyback = await ethers.getContractFactory("BuybackBurner");
+    buyback = await upgrades.deployProxy(
+      Buyback,
+      [timelock.address, guardian.address, await resurge.getAddress(), treasury.address],
       { kind: "uups" }
     );
     const Desk = await ethers.getContractFactory("ExitDesk");
@@ -78,13 +65,12 @@ describe("Exit desk", function () {
           emergencyPauser: guardian.address,
           registry: await registry.getAddress(),
           vault: await vault.getAddress(),
-          feeDistributor: await feeRewards.getAddress(),
+          buyback: await buyback.getAddress(),
           treasury: treasury.address,
           priceToken: await usdc.getAddress(),
           pricePerLot: PRICE,
           maxPricePerLot: MAX_PRICE,
-          treasuryBps: 2000,
-          floatBps: 1000,
+          burnBps: 5000,
           maxItemsPerSale: 25,
           maxLotsPerTokenPerDay: 2,
         },
@@ -112,9 +98,6 @@ describe("Exit desk", function () {
 
   beforeEach(async function () {
     await deployCore();
-    // Stakers 1 and 2 stake 3:1 before the fee distributor opens its first period.
-    await pool.connect(staker1).stake(ethers.parseEther("3000"), staker1.address);
-    await pool.connect(staker2).stake(ethers.parseEther("1000"), staker1.address); // delegates votes away
     await deployDesk();
   });
 
@@ -150,7 +133,7 @@ describe("Exit desk", function () {
   });
 
   describe("ExitDesk selling", function () {
-    it("buys one token: tokens to the vault, price to the seller, fee split", async function () {
+    it("buys one token: tokens to the vault, price to the seller, fee refills the float then splits 50/50", async function () {
       const a = await deadA.getAddress();
       const amount = ethers.parseEther("1234567");
       const usdcBefore = await usdc.balanceOf(seller.address);
@@ -164,10 +147,11 @@ describe("Exit desk", function () {
       expect(await usdc.balanceOf(seller.address)).to.equal(usdcBefore - USDC_FIRST + PRICE);
 
       const u = await usdc.getAddress();
-      expect(await desk.treasuryOwed(u)).to.equal((USDC_FIRST * 2000n) / 10000n);
-      expect(await desk.stakerOwed(u)).to.equal((USDC_FIRST * 7000n) / 10000n);
-      // float = funded 1.0 - price + 10% of fee
-      expect(await desk.floatBalance(u)).to.equal(ethers.parseUnits("1", 18) - PRICE + (USDC_FIRST * 1000n) / 10000n);
+      // The fee first puts back the price paid, so the float is unchanged; the rest is split in half.
+      expect(await desk.floatBalance(u)).to.equal(ethers.parseUnits("1", 18));
+      const rest = USDC_FIRST - PRICE;
+      expect(await desk.burnOwed(u)).to.equal(rest / 2n);
+      expect(await desk.treasuryOwed(u)).to.equal(rest - rest / 2n);
     });
 
     it("charges first + extra fee for several tokens, paid in ETH", async function () {
@@ -178,7 +162,10 @@ describe("Exit desk", function () {
         .to.be.revertedWithCustomError(desk, "ExitDesk_WrongEthValue");
       await expect(desk.connect(seller).sell(tokens, [1n, 2n], ETH, { value: fee }))
         .to.emit(desk, "Sale").withArgs(1, seller.address, tokens[1], 2n, await usdc.getAddress(), PRICE, ETH, ETH_EXTRA);
-      expect(await desk.stakerOwed(ETH)).to.equal(fee - (fee * 2000n) / 10000n - (fee * 1000n) / 10000n);
+      // An ETH fee can't refill the USDC float, so all of it is split in half.
+      expect(await desk.burnOwed(ETH)).to.equal(fee / 2n);
+      expect(await desk.treasuryOwed(ETH)).to.equal(fee - fee / 2n);
+      expect(await desk.floatBalance(ETH)).to.equal(0);
       expect(await desk.nextSaleId()).to.equal(2);
     });
 
@@ -235,7 +222,7 @@ describe("Exit desk", function () {
       await evil.setAttack(await desk.getAddress(), payload);
       await expect(desk.connect(seller).sell([evilAddr], [10n], await usdc.getAddress()))
         .to.be.revertedWithCustomError(desk, "ReentrancyGuardReentrantCall");
-      const drain = desk.interface.encodeFunctionData("forwardStakerFees", [await usdc.getAddress()]);
+      const drain = desk.interface.encodeFunctionData("forwardBurnShare", [await usdc.getAddress()]);
       await evil.setAttack(await desk.getAddress(), drain);
       await expect(desk.connect(seller).sell([evilAddr], [10n], await usdc.getAddress()))
         .to.be.revertedWithCustomError(desk, "ReentrancyGuardReentrantCall");
@@ -285,7 +272,7 @@ describe("Exit desk", function () {
   });
 
   describe("ExitDesk limits on governance", function () {
-    it("keeps fees, price and split under their hard caps", async function () {
+    it("keeps fees, price and split within their limits", async function () {
       const u = await usdc.getAddress();
       await expect(desk.connect(timelock).configureFeeAsset(u, true, USDC_CAP + 1n, 0, 0))
         .to.be.revertedWithCustomError(desk, "ExitDesk_AboveHardCap");
@@ -295,14 +282,15 @@ describe("Exit desk", function () {
       expect((await desk.feeConfig(u)).maxFee).to.equal(5n);
       await expect(desk.connect(timelock).setPricePerLot(MAX_PRICE + 1n))
         .to.be.revertedWithCustomError(desk, "ExitDesk_AboveHardCap");
-      await expect(desk.connect(timelock).setFeeSplit(3001, 0)).to.be.revertedWithCustomError(desk, "ExitDesk_BadSplit");
-      await expect(desk.connect(timelock).setFeeSplit(0, 3001)).to.be.revertedWithCustomError(desk, "ExitDesk_BadSplit");
+      await expect(desk.connect(timelock).setFeeSplit(10001)).to.be.revertedWithCustomError(desk, "ExitDesk_BadSplit");
+      await expect(desk.connect(other).setFeeSplit(0)).to.be.reverted;
+      await desk.connect(timelock).setFeeSplit(10000); // all to buy-and-burn is allowed
       await expect(desk.connect(timelock).setLimits(51, 1)).to.be.revertedWithCustomError(desk, "ExitDesk_TooManyItems");
       await expect(desk.connect(other).setPricePerLot(0)).to.be.reverted;
     });
 
     it("gives the deployer no role on any desk contract", async function () {
-      for (const c of [registry, vault, feeRewards, desk]) {
+      for (const c of [registry, vault, buyback, desk]) {
         expect(await c.hasRole(await c.DEFAULT_ADMIN_ROLE(), deployer.address)).to.equal(false);
         expect(await c.hasRole(await c.TIMELOCK_ROLE(), deployer.address)).to.equal(false);
       }
@@ -318,7 +306,7 @@ describe("Exit desk", function () {
         await rewardDistributor.DORMANCY_ORACLE_ROLE(),
         await rewardDistributor.ORACLE_MANAGER_ROLE(),
       ];
-      for (const c of [registry, vault, feeRewards, desk]) {
+      for (const c of [registry, vault, buyback, desk]) {
         const addr = await c.getAddress();
         expect(await resurge.hasRole(MINTER_ROLE, addr)).to.equal(false);
         for (const r of roles) expect(await rewardDistributor.hasRole(r, addr)).to.equal(false);
@@ -331,17 +319,48 @@ describe("Exit desk", function () {
   });
 
   describe("Fees out", function () {
-    it("pays the treasury and forwards the stakers' share", async function () {
+    it("pays the treasury and forwards the burn share to the BuybackBurner, in USDC and ETH", async function () {
       const u = await usdc.getAddress();
-      await desk.connect(seller).sell([await deadA.getAddress()], [1n], u);
-      const staker = await desk.stakerOwed(u);
-      const treas = await desk.treasuryOwed(u);
+      const a = await deadA.getAddress();
+      await desk.connect(seller).sell([a], [1n], u);
+      await desk.connect(seller).sell([await deadB.getAddress()], [1n], ETH, { value: ETH_FIRST });
+
+      const treasUsdc = await desk.treasuryOwed(u);
+      const burnUsdc = await desk.burnOwed(u);
+      const burnEth = await desk.burnOwed(ETH);
       await desk.connect(other).payTreasury(u);
-      expect(await usdc.balanceOf(treasury.address)).to.equal(treas);
-      await desk.connect(other).forwardStakerFees(u);
-      expect(await desk.stakerOwed(u)).to.equal(0);
-      expect(await feeRewards.periodFees(0, u)).to.equal(staker);
-      expect(await usdc.allowance(await desk.getAddress(), await feeRewards.getAddress())).to.equal(0);
+      expect(await usdc.balanceOf(treasury.address)).to.equal(treasUsdc);
+
+      const buybackAddr = await buyback.getAddress();
+      await expect(desk.connect(other).forwardBurnShare(u)).to.emit(desk, "BurnShareForwarded").withArgs(u, burnUsdc);
+      await expect(desk.connect(other).forwardBurnShare(ETH)).to.changeEtherBalance(buyback, burnEth);
+      expect(await usdc.balanceOf(buybackAddr)).to.equal(burnUsdc);
+      expect(await desk.burnOwed(u)).to.equal(0);
+      expect(await desk.burnOwed(ETH)).to.equal(0);
+      expect(await buyback.pending(u)).to.equal(burnUsdc);
+      expect(await buyback.pending(ETH)).to.equal(burnEth);
+      // Forwarding again does nothing.
+      await desk.connect(other).forwardBurnShare(u);
+      expect(await usdc.balanceOf(buybackAddr)).to.equal(burnUsdc);
+    });
+
+    it("only the timelock can point the burn share somewhere else", async function () {
+      await expect(desk.connect(other).setBuyback(other.address)).to.be.reverted;
+      await expect(desk.connect(timelock).setBuyback(ethers.ZeroAddress))
+        .to.be.revertedWithCustomError(desk, "ExitDesk_ZeroAddress");
+      await expect(desk.connect(timelock).setBuyback(other.address)).to.emit(desk, "BuybackUpdated");
+    });
+
+    it("keeps the float level when a fee smaller than the price is paid in USDC", async function () {
+      const u = await usdc.getAddress();
+      // Price $0.50 per lot, fee $0.30: the whole fee refills the float and nothing is split.
+      await desk.connect(timelock).setPricePerLot(ethers.parseUnits("0.5", 18));
+      await desk.connect(timelock).configureFeeAsset(u, true, ethers.parseUnits("0.3", 18), 0n, 0);
+      const floatBefore = await desk.floatBalance(u);
+      await desk.connect(seller).sell([await deadA.getAddress()], [1n], u);
+      expect(await desk.floatBalance(u)).to.equal(floatBefore - ethers.parseUnits("0.2", 18));
+      expect(await desk.burnOwed(u)).to.equal(0);
+      expect(await desk.treasuryOwed(u)).to.equal(0);
     });
   });
 
@@ -359,113 +378,6 @@ describe("Exit desk", function () {
 
     it("does not accept ETH", async function () {
       await expect(other.sendTransaction({ to: await vault.getAddress(), value: 1n })).to.be.reverted;
-    });
-  });
-
-  describe("FeeRewardDistributor", function () {
-    async function sellAndForward(feeAsset, value) {
-      const opts = value ? { value } : {};
-      await desk.connect(seller).sell([await deadA.getAddress()], [1n], feeAsset, opts);
-      await desk.forwardStakerFees(feeAsset);
-    }
-
-    it("splits a period's fees by own stake (not delegated votes), in both assets", async function () {
-      const u = await usdc.getAddress();
-      await sellAndForward(u);
-      await sellAndForward(ETH, ETH_FIRST);
-      const usdcFees = await feeRewards.periodFees(0, u);
-      const ethFees = await feeRewards.periodFees(0, ETH);
-      await expect(feeRewards.finalizePeriod()).to.be.revertedWithCustomError(feeRewards, "FeeRewards_PeriodNotOver");
-      await time.increase(WEEK);
-      await feeRewards.finalizePeriod();
-
-      // staker2 delegated its votes to staker1, but fee shares follow each wallet's own stake: 3:1.
-      expect(await feeRewards.claimable(0, staker1.address, u)).to.equal((usdcFees * 3n) / 4n);
-      expect(await feeRewards.claimable(0, staker2.address, u)).to.equal(usdcFees / 4n);
-
-      const before = await usdc.balanceOf(staker2.address);
-      await expect(feeRewards.connect(staker2).claim([0])).to.changeEtherBalance(staker2, ethFees / 4n);
-      expect(await usdc.balanceOf(staker2.address)).to.equal(before + usdcFees / 4n);
-      await expect(feeRewards.connect(staker2).claim([0]))
-        .to.be.revertedWithCustomError(feeRewards, "FeeRewards_AlreadyClaimed");
-      await feeRewards.connect(staker1).claim([0]);
-      expect(await feeRewards.periodClaimed(0, u)).to.be.lte(usdcFees);
-    });
-
-    it("pays nothing for stake added during the period or removed before its end", async function () {
-      const u = await usdc.getAddress();
-      await pool.connect(staker3).stake(ethers.parseEther("100000"), staker3.address); // joins late
-      await sellAndForward(u);
-      await pool.connect(staker2).unstake(ethers.parseEther("1000")); // leaves early
-      await time.increase(WEEK);
-      await feeRewards.finalizePeriod();
-      expect(await feeRewards.claimable(0, staker3.address, u)).to.equal(0);
-      expect(await feeRewards.claimable(0, staker2.address, u)).to.equal(0);
-      const fees = await feeRewards.periodFees(0, u);
-      expect(await feeRewards.claimable(0, staker1.address, u)).to.equal((fees * 3n) / 4n);
-    });
-
-    it("can't be claimed before the period is finalized", async function () {
-      await expect(feeRewards.connect(staker1).claim([0]))
-        .to.be.revertedWithCustomError(feeRewards, "FeeRewards_PeriodNotFinalized");
-    });
-
-    it("rolls fees forward when nobody was staked at the start", async function () {
-      await pool.connect(staker1).unstake(ethers.parseEther("3000"));
-      await pool.connect(staker2).unstake(ethers.parseEther("1000"));
-      await time.increase(WEEK);
-      await feeRewards.finalizePeriod(); // period 0 had stake at start, now closed
-      const u = await usdc.getAddress();
-      await sellAndForward(u); // lands in period 1, which started with zero stake
-      const fees = await feeRewards.periodFees(1, u);
-      await time.increase(WEEK);
-      await expect(feeRewards.finalizePeriod()).to.emit(feeRewards, "RolledOver").withArgs(1, 2, u, fees);
-      expect(await feeRewards.periodFees(2, u)).to.equal(fees);
-    });
-
-    it("sweeps what nobody claimed after the claim window", async function () {
-      const u = await usdc.getAddress();
-      await sellAndForward(u);
-      await time.increase(WEEK);
-      await feeRewards.finalizePeriod();
-      await feeRewards.connect(staker1).claim([0]);
-      await expect(feeRewards.sweepExpired(0)).to.be.revertedWithCustomError(feeRewards, "FeeRewards_PeriodNotExpired");
-      for (let i = 0; i < 26; i++) {
-        await time.increase(WEEK);
-        await feeRewards.finalizePeriod();
-      }
-      const left = (await feeRewards.periodFees(0, u)) - (await feeRewards.periodClaimed(0, u));
-      const cur = await feeRewards.currentPeriod();
-      await feeRewards.sweepExpired(0);
-      expect(await feeRewards.periodFees(cur, u)).to.equal(left);
-      await expect(feeRewards.connect(staker2).claim([0]))
-        .to.be.revertedWithCustomError(feeRewards, "FeeRewards_PeriodExpired");
-    });
-
-    it("accepts only reward assets, with matching ETH value", async function () {
-      await expect(feeRewards.depositFees(await deadA.getAddress(), 1n))
-        .to.be.revertedWithCustomError(feeRewards, "FeeRewards_AssetNotAccepted");
-      await expect(feeRewards.depositFees(ETH, 2n, { value: 1n }))
-        .to.be.revertedWithCustomError(feeRewards, "FeeRewards_WrongEthValue");
-    });
-  });
-
-  describe("ResurgeStakingPool stake history", function () {
-    it("tracks each wallet's own stake, separate from delegated votes", async function () {
-      const blk = await ethers.provider.getBlockNumber();
-      await time.increase(1);
-      await ethers.provider.send("evm_mine", []);
-      expect(await pool.getPastUserStake(staker2.address, blk)).to.equal(ethers.parseEther("1000"));
-      expect(await pool.getPastStakedVotes(staker2.address, blk)).to.equal(0);
-      expect(await pool.getPastStakedVotes(staker1.address, blk)).to.equal(ethers.parseEther("4000"));
-    });
-
-    it("syncStakeCheckpoint records the current balance", async function () {
-      await pool.syncStakeCheckpoint(staker1.address);
-      const blk = await ethers.provider.getBlockNumber();
-      await ethers.provider.send("evm_mine", []);
-      expect(await pool.getPastUserStake(staker1.address, blk)).to.equal(ethers.parseEther("3000"));
-      expect(await pool.getPastTotalStakedSupply(blk)).to.equal(ethers.parseEther("4000"));
     });
   });
 });

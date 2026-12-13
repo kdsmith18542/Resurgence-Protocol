@@ -1,40 +1,60 @@
 # Exit desk (phase 1)
 
 A one-way desk that buys tokens from failed projects for a tiny fixed price and charges a flat fee.
-Fees are shared with RESURGE stakers in the fee asset (USDC or ETH). Nothing in the desk mints RESURGE.
+Fees go half to the treasury and half to buying RESURGE on the market and burning it. Stakers
+get no share of fees. Nothing in the desk mints RESURGE.
 
-Phase 1 is Arbitrum only, ERC-20 only, no market and no buy-back. Revival windows are phase 2 and not built.
+Phase 1 is Arbitrum only, ERC-20 only, and has no market for dead tokens. Revival windows are phase 2 and not built.
 
 ## Contracts (`contracts/exitdesk/`)
 
 | Contract | Job |
 | --- | --- |
 | `DeadTokenRegistry` | Allow-list. The timelock lists a token with a hash of the published evidence. The guardian can pause or delist a token at once; only the timelock can unpause. RESURGE and the price token are never listable. |
-| `ExitDesk` | `sell(tokens, amounts, feeAsset)`. Pulls each token straight into the vault and checks the vault got exactly the amount sent, pays `pricePerLot` per token from its float, charges `firstTokenFee + extraTokenFee * (n - 1)`, and emits one `Sale` event per token (the on-chain sale record). Splits the fee into stakers / treasury / float. |
+| `ExitDesk` | `sell(tokens, amounts, feeAsset)`. Pulls each token straight into the vault and checks the vault got exactly the amount sent, pays `pricePerLot` per token from its float, charges `firstTokenFee + extraTokenFee * (n - 1)`, and emits one `Sale` event per token (the on-chain sale record). A USDC fee first puts back the price the sale paid out, so the float stays level; the rest is split `burnBps` to buy-and-burn and the remainder to the treasury (launch: 50/50). An ETH fee can't refill the USDC float, so all of it is split. `payTreasury` and `forwardBurnShare` (anyone can call) move the shares out. |
 | `DeskVault` | Holds bought tokens. The only way out is `burn` through the timelock, with an evidence hash. No ETH, no withdraw. |
-| `FeeRewardDistributor` | Weekly periods. A staker's share of a period's fees is `fees * min(stake at start, stake at end) / total stake at start`, so stake added or removed during the period earns nothing for it. Unclaimable shares roll forward after the claim window. |
+| `BuybackBurner` | Receives the burn share. `buyAndBurn(asset)` (anyone can call) spends up to a per-buy cap of USDC or ETH on RESURGE through a timelock-approved swap route, accepts no less than a timelock-approved price source's estimate minus the allowed slippage (hard cap 5%) and never less than an optional floor price, allows one buy per asset per interval, checks its own balances rather than the route's word, and burns every RESURGE it holds. Until the timelock approves both a route and a price source, the fees wait here. The timelock can send waiting USDC or ETH to the treasury; RESURGE can only be burned. |
+| `UniswapV3SwapAdapter` | A swap route for the burner: fixed Uniswap v3 paths (USDC or ETH to RESURGE) through SwapRouter02, checked at deploy to start at the asset and end at RESURGE. No owner and no setters; a new route means a new adapter approved by the timelock. |
 
-`ResurgeStakingPool` gains per-wallet stake checkpoints (`getPastUserStake`, `syncStakeCheckpoint`). The existing
-per-account history tracks delegated votes, which would let a delegate collect other people's fees.
+No price source is in this repo yet. It needs a RESURGE market first (TODO.md: seed DEX liquidity). It
+must be a time-weighted average over at least 30 minutes with a minimum-liquidity check, never the
+pool's current spot price, and it needs its own review and audit before the timelock approves it.
+
+### Why the buyback is built this way
+
+- **Sandwiches and price moves.** Every buy has a minimum out taken from the time-weighted price, not
+  from the pool, so pushing the pool's price before a buy makes the buy fail instead of overpaying.
+  What a sandwich can take is bounded by the allowed slippage on one capped buy.
+- **Thin markets.** Small capped buys, at most one per hour per asset, keep price impact low and stop
+  anyone from draining the burn share in one go. The floor price is a backstop if the price source fails.
+- **Untrusted routes.** The burner approves the adapter for exactly one buy's amount, resets the
+  approval afterwards, and checks that no more than that left and at least the minimum arrived.
+- **Anyone can run it.** Calling `buyAndBurn` needs no role, so buys don't depend on one key holder,
+  but the caller can't choose the amount, the route or the price.
+- **Burning and the supply cap.** Burning lowers `totalSupply`, and `ResurgeToken` checks its cap against
+  `totalSupply`, so a burn makes room for that much future minting up to the cap. Burns cut the
+  supply in circulation, not the maximum that can ever exist.
 
 ## Safety properties
 
 - Reentrancy guard on every function that moves funds; checks and accounting happen before token calls.
 - Exact-amount check on every token pulled (rejects transfer fees and similar quirks) and on fees collected.
 - Fixed price, no price feed. Per-token daily lot cap, per-sale item cap (hard max 50).
-- Hard caps written into the contract: price per lot (set at deploy), each fee asset's fee cap (set once, can only go down), treasury share and float share at most 30% each.
+- Hard caps written into the contract: price per lot (set at deploy), each fee asset's fee cap (set once, can only go down), buyback slippage at most 5%.
 - Contract-wide pause (emergency role); per-token pause (guardian). Unpausing needs the timelock.
 - Optional sanctions screening of the seller.
-- The deployer gets no role. No desk contract holds any role on `ResurgeToken` or `RewardDistributor`; tests check this.
+- The deployer gets no role. No desk contract, the burner included, holds any role on `ResurgeToken` or `RewardDistributor`; tests check this. The burner can only lower RESURGE's supply.
 
 ## Deployment order (not run)
 
-1. Upgrade `ResurgeStakingPool` (adds checkpoints), then call `syncStakeCheckpoint` for existing stakers.
-2. Deploy `DeadTokenRegistry`, `DeskVault`, `FeeRewardDistributor`, `ExitDesk` behind UUPS proxies, all roles to the timelock (and the pause roles also to an emergency multisig).
-3. Through the timelock: configure fee assets, fund the float, list tokens with evidence.
+1. Deploy `DeadTokenRegistry`, `DeskVault`, `BuybackBurner`, `ExitDesk` behind UUPS proxies, all roles to the timelock (and the pause roles also to an emergency multisig).
+2. Through the timelock: configure fee assets and buyback limits, fund the float, list tokens with evidence.
+3. Later, once a RESURGE market exists: deploy `UniswapV3SwapAdapter` with the chosen paths, deploy and audit a price source, and approve both through the timelock.
+
+No staking pool upgrade is needed; the desk no longer reads stake history.
 
 Launch only after Phase A of `TODO.md` is done and the timelock delay is raised.
 
 The launch values, the reason for each, the roles, the sanctions oracle choice and the rules
 for which tokens qualify are in [exit-desk-launch-values.md](exit-desk-launch-values.md).
-A lawyer must answer whether sharing fees with stakers raises securities risk before any deploy.
+A lawyer must answer whether using desk fees to buy back and burn RESURGE raises securities risk before any deploy.

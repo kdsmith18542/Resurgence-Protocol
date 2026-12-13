@@ -7,13 +7,6 @@ interface IDeadTokenRegistry {
     function isEligible(address token) external view returns (bool);
 }
 
-/// @notice Historical stake lookups used to split fees between RESURGE stakers.
-/// @dev Implemented by ResurgeStakingPool. Block numbers follow the pool's own clock (block.number).
-interface IStakeHistory {
-    function getPastUserStake(address account, uint256 blockNumber) external view returns (uint256);
-    function getPastTotalStakedSupply(uint256 blockNumber) external view returns (uint256);
-}
-
 /// @notice Minimal sanctions oracle interface (same shape as the widely used on-chain sanctions list oracles).
 interface ISanctionsList {
     function isSanctioned(address addr) external view returns (bool);

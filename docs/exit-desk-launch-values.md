@@ -5,20 +5,21 @@ These are the values the exit desk is meant to launch with on Arbitrum One. They
 `test/ExitDeskParams.test.js` checks that the contracts accept them. Nothing has been deployed.
 
 The values favour a desk that lasts: small, predictable fees, a price too small to farm,
-hard caps that protect sellers from later fee rises, and stakers paid from fees rather than
-from newly minted RESURGE.
+hard caps that protect sellers from later fee rises, and fees that go to the treasury and to
+buying and burning RESURGE rather than to stakers.
 
 ## Before any deploy
 
-- **Legal review of fee sharing.** Paying stakers a share of desk fees may raise securities
-  risk. A lawyer must answer this before the desk is deployed anywhere with real money.
+- **Legal review of the buyback.** Stakers get no share of fees, but using half of the fees to
+  buy back and burn RESURGE could still be read as returning value to holders. A lawyer must
+  answer whether it raises securities risk, and whether regular buybacks raise any
+  market-conduct questions, before the desk is deployed anywhere with real money.
 - **Phase A of TODO.md.** CI must be green on `main`, and the zk program must send the new
   proof fields added in PR #2.
-- **Upgrade the staking pool.** The desk pays stakers by their own stake history, which only
-  the upgraded `ResurgeStakingPool` records. The upgrade is recommended: it only adds a
-  checkpoint on stake, unstake and compound and uses one storage slot from `__gap`. After the
-  upgrade, call `syncStakeCheckpoint` for existing stakers before the first fee period opens.
-- **Audit.** The four exit desk contracts and the pool change are in scope for the Phase D audit.
+- **Audit.** The exit desk contracts, the BuybackBurner and the swap adapter are in scope for the
+  Phase D audit. The price source gets its own review once it is written.
+- **No staking pool upgrade.** The pool change from PR #3 (per-wallet stake history for fee
+  sharing) was taken out, since nothing reads it any more.
 
 ## Values and reasons
 
@@ -27,30 +28,50 @@ from newly minted RESURGE.
 | Price token | Native USDC (Circle) | Stable, deep liquidity on Arbitrum, and the sale record reads in dollars. The bridged USDC.e is not used. |
 | Price per lot | $0.01 | A real sale for the seller's records, but far below the fee, so nobody can profit from selling to the desk. |
 | Price cap | $1 | Fixed at deploy. Governance can never raise the price past it, which limits how fast the float can drain. |
-| Fee, first token | $3 (0.002 ETH) | Covers costs and funds stakers while staying cheap next to a tax-loss sale's value. |
+| Fee, first token | $3 (0.002 ETH) | Covers costs and funds the treasury and the burn while staying cheap next to a tax-loss sale's value. |
 | Fee, each extra token | $1 (0.0007 ETH) | Clearing a whole wallet stays affordable: 25 tokens cost $27. |
 | Fee caps | $10 (0.007 ETH) per fee | Sellers can trust that no future vote can push either fee above this. Caps can only go down. The ETH cap leaves room if ETH's price halves. |
-| Fee split | 70% stakers, 20% treasury, 10% float | Most of the money goes to stakers, so rewards come from use, not minting. The treasury share pays for audits and running costs, and the float share keeps the desk able to pay sellers without top-ups. |
+| Float refill | The sale price, from each USDC fee | Each USDC fee first puts back exactly what the sale paid the seller, so the float stays level and the desk keeps paying sellers without top-ups. An ETH fee can't refill it; ETH sales draw it down by at most 25 cents each, and the treasury tops it up with `fundFloat` when needed. |
+| Fee split | 50% buy and burn, 50% treasury (of what is left after the refill) | The treasury half pays for audits, running costs and growth. The burn half buys RESURGE on the market and burns it, which gives holders some value without paying stakers. Stakers get no share. |
 | Tokens per sale | 25 | Enough to clear a typical wallet in one transaction while keeping gas per sale bounded. The contract's hard limit is 50. |
-| Lots per token per day | 500 | At most $5 a day leaves the float for any one token. Blocking a token for a day would cost an attacker over $500 in fees, most of it paid to stakers. |
-| Fee period | 7 days | Weekly payouts are easy to follow, and each period has enough sales to be worth claiming. |
-| Claim window | 26 periods (about 6 months) | Long enough for occasional users. Unclaimed fees roll into the current period, so nothing is stuck. |
-| Starting float | $100 from the treasury | Covers 10,000 lots. The 10% float share refills it. |
+| Lots per token per day | 500 | At most $5 a day leaves the float for any one token. Blocking a token for a day would cost an attacker over $500 in fees, half of it to the treasury and half to the burn. |
+| Starting float | $100 from the treasury | Covers 10,000 lots. USDC fees keep it level; only ETH-fee sales draw it down. |
+| Buyback, per buy | $50 of USDC or 0.03 ETH | Small enough that one buy barely moves a young market, and that a sandwich can take little from it. |
+| Buyback, interval | One buy per asset per hour | Spreads buys out, so no one can drain the burn share in one go, while still clearing about $1,200 a day if fees grow. |
+| Buyback, slippage | 2% below the time-weighted price | Covers the pool fees on a two-hop USDC route (about 0.35%) and the price impact of one capped buy. The contract never allows more than 5%. |
+| Buyback, floor price | Off at launch | Set once a market exists, as a backstop below which no buy fills even if the price source fails. |
 | Timelock delay | At least 2 days | Matches TODO.md Phase B, and gives sellers and stakers time to see a change coming. |
 
 The ETH fees match the USDC fees at about $1,460 per ETH (13 December 2026). Governance
 should adjust them if ETH's price moves a lot, within the caps above.
 
+## Buy and burn timeline
+
+1. **At launch there is no RESURGE market.** The burn half of fees is forwarded to the
+   BuybackBurner and waits there. No buy can run: the burner has no approved swap route or
+   price source.
+2. **Once RESURGE has a Uniswap v3 pool on Arbitrum** (TODO.md: seed DEX liquidity), write a
+   price source that reads a time-weighted average of at least 30 minutes and refuses to
+   answer if the pool's liquidity is too low. Have it reviewed and audited.
+3. **The timelock approves** the `UniswapV3SwapAdapter` (deployed with the USDC and ETH paths)
+   and the price source, and sets the floor price. From then on anyone can run the hourly buys,
+   and the waiting balance is bought down at the per-buy cap.
+4. If the lawyer or governance decides against a buyback, the timelock can stop buys by
+   removing the route, send the waiting balance to the treasury, and set `burnBps` to 0.
+
 ## Roles
 
 No person or address is named here. These are deploy-time inputs, read from the environment.
 
-- **Timelock**: holds every admin and upgrade role on all four contracts. Its proposer and
+- **Timelock**: holds every admin and upgrade role on all four contracts, and approves the buyback's swap route and price source. Its proposer and
   executor should be a multisig smart account, which can later move to post-quantum
   signature checks without redeploying the desk.
-- **Guardian and emergency pause**: a separate multisig. It can pause the desk, pause or
-  delist a token, and nothing else. Unpausing and listing go through the timelock.
-- **Treasury**: a multisig that receives the treasury share.
+- **Guardian and emergency pause**: a separate multisig. It can pause the desk or the buyback,
+  pause or delist a token, and nothing else. Unpausing and listing go through the timelock.
+- **Treasury**: a multisig that receives the treasury share, and any waiting burn share the
+  timelock decides to return.
+- **Buyback caller**: anyone. `buyAndBurn` needs no role; a small bot or the treasury multisig
+  can call it each hour, paying only Arbitrum gas.
 - **Deployer**: gets no role.
 
 ## Sanctions screening
