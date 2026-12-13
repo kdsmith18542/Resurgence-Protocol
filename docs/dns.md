@@ -27,15 +27,28 @@ dig +short subgraph.resurge.cc @dns1.registrar-servers.com
 TTL 300 while migrating, 3600 once stable. All point at the same host for now; the reverse proxy
 routes by hostname.
 
-| Name | Type | Value | Serves | Proxy upstream |
-| --- | --- | --- | --- | --- |
-| `resurge.cc` | A | `40.160.34.83` | apex dApp (Next.js static export) | `/var/www/resurge.cc/` |
-| `www.resurge.cc` | A | `40.160.34.83` | redirect to the apex | 301 |
-| `subgraph.resurge.cc` | A | `40.160.34.83` | Graph Node query API | `localhost:8000` |
-| `chrono.resurge.cc` | A | `40.160.34.83` | ChronoNode API (proofs) | ChronoNode listener |
-| `baals.resurge.cc` | A | `40.160.34.83` | BaaLS API (attestations) | `localhost:18080` |
-| `wallet.resurge.cc` | A | `40.160.34.83` | resurge-wallet, if published separately | static directory |
-| `status.resurge.cc` | A | `40.160.34.83` | uptime page (optional) | static directory |
+| Name | Type | Value | Serves | Proxy upstream / root | Live? |
+| --- | --- | --- | --- | --- | --- |
+| `resurge.cc` | A | `40.160.34.83` | apex dApp (Next.js static export) | `/var/www/resurge/` (same root as `resurge.baals.network`) | **Yes** |
+| `www.resurge.cc` | A | `40.160.34.83` | 301 to the apex, so HSTS and cookies stay on one origin | redirect | **Yes** |
+| `chrono.resurge.cc` | A | `40.160.34.83` | ChronoNode API (proofs) | `127.0.0.1:18100` (`chrononode-api.service`) | **Yes** |
+| `baals.resurge.cc` | A | `40.160.34.83` | BaaLS API (attestations) | `127.0.0.1:18080` (`baalsd.service`) | **Yes** |
+| `subgraph.resurge.cc` | A | `40.160.34.83` | Graph Node query API | nothing listens on `:8000` | No — DNS only |
+| `wallet.resurge.cc` | A | `40.160.34.83` | resurge-wallet, if published separately | no directory deployed | No — DNS only |
+| `status.resurge.cc` | A | `40.160.34.83` | uptime page (optional) | no directory deployed | No — DNS only |
+| `app.resurge.cc` | A | `40.160.34.83` | alias for the apex | not declared | No — DNS only |
+| `api.resurge.cc` | A | `40.160.34.83` | alias for `baals` | not declared | No — DNS only |
+
+Only names with a working upstream are declared in Caddy. A name that resolves but has no site
+block makes Caddy answer the TLS handshake with an `internal error` alert (it has no certificate
+for it), which is what every `resurge.cc` host did until the site file below was added — DNS alone
+does not make a name serve.
+
+The server is shared, so Resurgence lives in **one** file, `/etc/caddy/sites/resurge.cc.caddy`,
+picked up by the `import sites/*.caddy` line in `/etc/caddy/Caddyfile`. Never edit another
+project's snippet; add a file and `systemctl reload caddy` (SIGUSR1, so live connections for the
+other sites are preserved). Verified after the reload on 2026-12-13 that `baals.network`,
+`grindsquad.online`, `hashhard.cc`, `luckylode.cc` and `mortalwarcraft.cc` still answer 200.
 
 Convenience aliases, if wanted: `api.resurge.cc` beside `baals.resurge.cc`, and `app.resurge.cc`
 if the apex should stay a landing page.
