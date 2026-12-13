@@ -84,10 +84,10 @@ The commands above were run against `hashhard-dedi` (`40.160.34.83`, the host th
 | Negotiated by default | `sntrup761x25519-sha512@openssh.com` | Deploys are **already** hybrid-PQ, from this workstation, with no config change |
 | Workstation SSH | `OpenSSH_9.6p1` | Does not know `mlkem768x25519-sha256` (needs ≥ 9.9), so it falls back to `sntrup761` |
 | Host OpenSSL | `OpenSSL 3.5.5` | ML-KEM capable |
-| Caddy | `2.6.2` | **Not PQ-capable** — see §3.2 |
-| TLS offered by Caddy | `TLS_AES_128_GCM_SHA256`, temp key `X25519` | Classical only |
-| `X25519MLKEM768` offered to Caddy | `ssl/tls alert handshake failure` (alert 40) | Caddy has no PQ group at all |
-| Public listeners | `baalsd` on `0.0.0.0:18080`, `chrononode-cli` on `0.0.0.0:18100` | **See the warning below — this outranks the rest of §3** |
+| Caddy | `2.11.9` (official package, upgraded 2026-12-13) | **PQ-capable** — see §3.2 |
+| TLS offered by Caddy | `TLS_AES_128_GCM_SHA256`, negotiated group `X25519MLKEM768` | Hybrid PQ by default |
+| `X25519MLKEM768` offered to Caddy | **`Negotiated TLS1.3 group: X25519MLKEM768`** | PQ TLS is live on all Caddy sites |
+| Public listeners | `baalsd` on `0.0.0.0:18080`, `chrononode-cli` on `0.0.0.0:18100`; UFW blocks both from the internet | Bind loopback anyway — see the warning below |
 
 Two conclusions change the plan:
 
@@ -96,18 +96,15 @@ Two conclusions change the plan:
   `sntrup761x25519-sha512@openssh.com` by default. What remains is *client* coverage: anything older
   than OpenSSH 9.9 cannot use ML-KEM and silently settles for `sntrup761`. Both are PQ-hybrid, so
   this is a version-currency task, not a gap to close.
-- **§3.2 cannot be fixed by configuration.** Caddy 2.6.2 is a 2022 build on a Go toolchain that
-  predates `X25519MLKEM768`; offering that group gets a handshake failure, so there is no flag or
-  Caddyfile directive that turns it on. PQ TLS needs a Caddy upgrade to a build on Go ≥ 1.24
-  (Caddy ≥ 2.10), after which Go enables the hybrid group by default. That is a package upgrade on a
-  host serving five other projects, so it wants a maintenance window, not a reload.
+- **§3.2 is now done.** Caddy was upgraded from the Ubuntu 2.6.2 package to 2.11.9 from the official
+  Caddy repository. `openssl s_client` reports `Negotiated TLS1.3 group: X25519MLKEM768` for
+  `resurge.cc`, `subgraph.resurge.cc` and `chrono.resurge.cc`, while an explicit `-groups X25519`
+  fallback still completes — so old clients are not locked out. The Caddyfile was unchanged.
 
-**Still outstanding, and it outranks this section:** both backends answer on public interfaces —
-`baalsd` on `0.0.0.0:18080` and `chrononode-cli` on `0.0.0.0:18100` — so they are reachable directly,
-bypassing Caddy, HSTS and every TLS setting discussed here. The comment at the top of
-`/etc/caddy/Caddyfile` states the intended rule ("backends bind `127.0.0.1` only, Caddy alone faces
-the net"); these two units do not follow it. Rebinding them to loopback is a service-unit change and
-needs a check that no consumer uses the public port directly, so it is recorded rather than done.
+**Still recommended, defense in depth:** `baalsd` and `chrononode-cli` bind `0.0.0.0:18080` and
+`0.0.0.0:18100`. UFW currently blocks both from the internet (verified by TCP connect from outside),
+but they should still be rebound to `127.0.0.1` so a future firewall change does not expose them
+directly. That is a service-unit change and needs a check that no consumer uses the public port.
 
 Record it in the ops runbook. If `ss` shows BaaLS on `18080` (`agents.md:127`) or the subgraph admin
 port reachable on a public interface rather than through Caddy or an SSH tunnel, fix that first — it
@@ -144,8 +141,8 @@ plus reading the config on the host. Do not assume the group exists because a re
 If it is available, no config change is needed and the work is verification:
 
 ```bash
-openssl s_client -connect resurge.baals.network:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -Ei 'negotiated|temp key|error'
-openssl s_client -connect resurge.baals.network:443 -tls1_3 </dev/null 2>&1 | grep -Ei 'negotiated|temp key'
+openssl s_client -connect resurge.cc:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -Ei 'negotiated|temp key|error'
+openssl s_client -connect resurge.cc:443 -tls1_3 </dev/null 2>&1 | grep -Ei 'negotiated|temp key'
 ```
 
 The field reporting the negotiated group differs between OpenSSL builds; if the grep says nothing
@@ -157,11 +154,10 @@ If the installed Caddy cannot, cost order: (1) upgrade the Caddy binary (the Cad
 legitimate — SN-DL on the public site exposes public content, while SSH carries the secrets. Repeat for
 `subgraph.resurge.cc` and `chrono.resurge.cc` (`agents.md:118-120`), separate site blocks.
 
-**Measured on `hashhard-dedi`, 2026-12-13:** `caddy 2.6.2`; the service is configured by
+**Measured on `hashhard-dedi`, 2026-12-13:** `caddy 2.11.9` after the upgrade; the service is configured by
 `/etc/caddy/sites/resurge.cc.caddy` and `subgraph.resurge.cc.caddy`, both behind the shared
-`/etc/caddy/Caddyfile`. Caddy 2.6.2 is a 2022 binary on a Go toolchain that predates
-`X25519MLKEM768`; it cannot be configured into PQ support. The host OpenSSL is 3.5.5, so a local
-probe can verify the upgraded server once the client supports the group.
+`/etc/caddy/Caddyfile`. Caddy 2.6.2 could not be configured into PQ support; 2.11.9 is built with a Go 1.24+ toolchain and
+negotiates the hybrid group by default. The host OpenSSL is 3.5.5, so the probe below is real.
 
 | Option | What it buys | Cost / risk | Verdict |
 | --- | --- | --- | --- |
