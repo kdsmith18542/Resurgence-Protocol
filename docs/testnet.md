@@ -48,6 +48,35 @@ The test wallet must delegate to itself before it has voting power.
 - Strict `checkRoles.js`: no unexpected EOA role holders.
 - BaaLS EVM submitter `0x01DD…B6Bc` holds `DORMANCY_ORACLE_ROLE` on the registry and `RELAY_MINTER_ROLE` on the distributor (both via governance, 2026-12-13). The previous key `0x2016…a447` was exposed in a public test vector; its roles were renounced on the old hub and its balance swept.
 
+## Claim pipeline canary
+
+A synthetic ChronoNode-signed Bitcoin dormancy proof was POSTed to
+`http://127.0.0.1:18080/api/v1/oracle/attest`. BaaLS counter-signed it and its
+EVMSubmitter wrote the claim to `LegacyClaimRegistry`:
+
+- BaaLS EVM tx: `0xa845a8805ee99eec97a30f608452cfa97a08ef05d80ba00c2e8bd1c467a0862e` (status 1)
+- Claim ID: `0x6981156f512e43943ca0c673bfe2120b0817c1cd3464596cdf5fa6226de8a10c`
+- `ClaimMinted`: **400 RESURGE** to `0x9922…EB1E`
+- Test wallet balance: **10,000 → 10,400 RESURGE**
+- `RewardDistributor.totalResurgeMinted()`: **400**
+- Controller epoch 0 global/wallet minted: **400**
+
+The first attempt reverted at a 500,000 gas limit (used 486,532); raising the
+submitter's claim limit to 1,500,000 fixed it (successful claim used 573,850).
+
+## SP1 rebuild
+
+The guest was rebuilt from ChronoNode `fix/sp1-public-values-recipient` (merged PR #4):
+
+```text
+program_id = 0x003d5af2e972bdb7e28d92c17c1d1b45247b780c864de97a7074696605e91532
+elf_sha256 = 6b565669876c189135107eb147702fc9166574cd8dcd29f5803a725f7e21a3b6
+```
+
+Rust `public_values` tests (including the shared keccak `0xac0bd8…68ca00`
+golden vector) and Resurgence's `test/ZkPublicValuesVector.test.js` both pass.
+A governance proposal to set this program ID on the fresh verifier is in flight.
+
 ## Verification commands
 
 ```bash

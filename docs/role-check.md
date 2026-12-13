@@ -77,6 +77,10 @@ BaaLS's `BAALS_EVM_PRIVATE_KEY`, and BaaLS logs `Signing address: 0x01dda203…e
 The exposed key remains in git history; it must never be reused. The current unit test
 uses the dummy key `0x…0001`.
 
+A claim canary then exercised the replacement: BaaLS signed a real DormancyProof and submitted
+claim `0x6981156f…a10c` (tx `0xa845a880…862e`), minting 400 RESURGE to the test wallet. BaaLS's
+hardcoded 500,000 gas limit was below the 573,850 actually consumed; it now uses 1,500,000.
+
 ## Run: Arbitrum Sepolia (421614), 2026-12-12
 
 
