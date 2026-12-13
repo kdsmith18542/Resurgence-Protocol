@@ -215,6 +215,41 @@ describe("Mint authorization hardening", function () {
       await expect(registry.connect(oracle).submitLegacyClaim({ ...big, rewardAmount: ethers.parseEther("1") }, "0x"))
         .to.be.revertedWithCustomError(registry, "LegacyClaimRegistry_ClaimAlreadyConsumed");
     });
+
+    it("a quarantined claim cannot be released once its source transaction was used", async function () {
+      const big = transferClaim({ rewardAmount: ethers.parseEther("20000") }); // quarantined
+      const bigId = await registry.getClaimId(big);
+      await registry.connect(oracle).submitLegacyClaim(big, "0x");
+      expect(await registry.claimStatus(bigId)).to.equal(5n);
+
+      // Another claim names the same source transaction and mints while the first one waits.
+      const other = transferClaim({ sourceAddressHash: ethers.id("other-source"), proofHash: ethers.id("proof-other") });
+      await registry.connect(oracle).submitLegacyClaim(other, "0x");
+
+      await expect(registry.connect(riskManager).releaseClaim(bigId))
+        .to.be.revertedWithCustomError(registry, "LegacyClaimRegistry_SourceTxAlreadyConsumed");
+      expect(await registry.claimStatus(bigId)).to.equal(5n);
+    });
+
+    it("a quarantined claim cannot be released once its proof was used", async function () {
+      const big = transferClaim({ rewardAmount: ethers.parseEther("20000"), sourceTxHash: ethers.ZeroHash });
+      const bigId = await registry.getClaimId(big);
+      await registry.connect(oracle).submitLegacyClaim(big, "0x");
+
+      const other = transferClaim({ sourceAddressHash: ethers.id("other-source"), sourceTxHash: ethers.ZeroHash });
+      await registry.connect(oracle).submitLegacyClaim(other, "0x");
+
+      await expect(registry.connect(riskManager).releaseClaim(bigId))
+        .to.be.revertedWithCustomError(registry, "LegacyClaimRegistry_ProofAlreadyConsumed");
+    });
+
+    it("a quarantined claim with unused proof and source transaction still releases", async function () {
+      const big = transferClaim({ rewardAmount: ethers.parseEther("20000") });
+      const bigId = await registry.getClaimId(big);
+      await registry.connect(oracle).submitLegacyClaim(big, "0x");
+      await expect(registry.connect(riskManager).releaseClaim(bigId)).to.emit(registry, "ClaimReleased");
+      expect(await registry.consumedSourceTxHashes(big.sourceTxHash)).to.equal(true);
+    });
   });
 
   // ── Campaign budget ─────────────────────────────────────────────────────
@@ -347,6 +382,37 @@ describe("Mint authorization hardening", function () {
       expect(await token.balanceOf(user.address)).to.equal(ZK_REWARD);
     });
 
+    it("counts zk claims toward the policy's per-epoch cap", async function () {
+      await registry.connect(timelock).setDefaultPolicy({
+        enabled: true, transferToVaultEnabled: true, burnProofEnabled: true, lockProofEnabled: true,
+        signatureProofEnabled: true, rpcEvidenceEnabled: true, explorerEvidenceEnabled: true, zkProofEnabled: true,
+        minDormancySeconds: 100, minHistoricalBalance: 0,
+        maxRewardPerClaim: ethers.parseEther("10000"),
+        maxRewardPerEpoch: ZK_REWARD - 1n,
+        minConfidenceTier: 0,
+      });
+      const pv = await proveFor(user.address);
+      await expect(registry.connect(user).submitZkDormancyClaim(PROOF, pv, WALLET, DS, CUR, TH, zkClaim()))
+        .to.be.revertedWithCustomError(registry, "LegacyClaimRegistry_RewardCapExceeded");
+      expect(await token.balanceOf(user.address)).to.equal(0n);
+    });
+
+    it("rejects a zk claim naming a source transaction already used", async function () {
+      const txHash = ethers.id("zk-source-tx");
+      await registry.connect(oracle).submitLegacyClaim(transferClaim({ sourceTxHash: txHash }), "0x");
+      const pv = await proveFor(user.address);
+      await expect(registry.connect(user).submitZkDormancyClaim(
+        PROOF, pv, WALLET, DS, CUR, TH, zkClaim({ sourceTxHash: txHash }),
+      )).to.be.revertedWithCustomError(registry, "LegacyClaimRegistry_SourceTxAlreadyConsumed");
+    });
+
+    it("records a zk claim's source transaction as used", async function () {
+      const txHash = ethers.id("zk-source-tx-2");
+      const pv = await proveFor(user.address);
+      await registry.connect(user).submitZkDormancyClaim(PROOF, pv, WALLET, DS, CUR, TH, zkClaim({ sourceTxHash: txHash }));
+      expect(await registry.consumedSourceTxHashes(txHash)).to.equal(true);
+    });
+
     it("rejects a claimant-chosen reward", async function () {
       const pv = await proveFor(user.address);
       await expect(registry.connect(user).submitZkDormancyClaim(
@@ -458,19 +524,38 @@ describe("Mint authorization hardening", function () {
         expect(await token.balanceOf(user.address)).to.equal(PER_TX * 3n);
       });
 
-      it("starts a fresh relay period when the limits change", async function () {
+      it("restarts the relay period clock but keeps spent budget when the limits change", async function () {
         await distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 0n);
         await distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 1n);
         expect(await distributor.relayMintedInPeriod()).to.equal(PER_TX * 2n);
 
-        // Shortening the period must not make the next mint pass the rollover test and zero out
-        // already-spent budget; a limit change starts a clean period instead.
+        // Shortening the period must not make the next mint pass the rollover test, and the
+        // limit change itself must not refund what was already minted in the period.
         await distributor.connect(timelock).setRelayLimits(PER_TX, PER_PERIOD, PERIOD / 2n);
-        expect(await distributor.relayMintedInPeriod()).to.equal(0n);
+        expect(await distributor.relayMintedInPeriod()).to.equal(PER_TX * 2n);
         expect(await distributor.relayPeriodStart()).to.equal(BigInt(await time.latest()));
 
-        // The cap then applies from zero within the new period.
+        await expect(distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 2n))
+          .to.be.revertedWithCustomError(distributor, "RewardDistributor_RelayCapExceeded");
+
+        // Once the new, shorter period has run out, the budget is available again.
+        await time.increase(Number(PERIOD / 2n));
         await distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 2n);
+        expect(await distributor.relayMintedInPeriod()).to.equal(PER_TX);
+      });
+
+      it("does not hand the relayer a fresh budget when the same limits are set again", async function () {
+        const mintsPerPeriod = PER_PERIOD / PER_TX;
+        for (let i = 0n; i < mintsPerPeriod; i++) {
+          await distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 100n + i);
+        }
+        await distributor.connect(timelock).setRelayLimits(PER_TX, PER_PERIOD, PERIOD);
+        await expect(distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 999n))
+          .to.be.revertedWithCustomError(distributor, "RewardDistributor_RelayCapExceeded");
+
+        // The spent amount clears only once the restarted period has run out.
+        await time.increase(Number(PERIOD));
+        await distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 1000n);
         expect(await distributor.relayMintedInPeriod()).to.equal(PER_TX);
       });
 

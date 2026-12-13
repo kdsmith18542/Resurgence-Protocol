@@ -414,6 +414,9 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         if (claim.proofHash != bytes32(0) && consumedProofs[claim.proofHash]) {
             revert LegacyClaimRegistry_ProofAlreadyConsumed(claim.proofHash);
         }
+        if (claim.sourceTxHash != bytes32(0) && consumedSourceTxHashes[claim.sourceTxHash]) {
+            revert LegacyClaimRegistry_SourceTxAlreadyConsumed(claim.sourceTxHash);
+        }
 
         // zk claims must be typed as zk claims (so zkProofEnabled applies) and the reward is
         // fixed by governance per chain, never chosen by the claimant.
@@ -435,9 +438,14 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         if (rewardController == address(0)) revert LegacyClaimRegistry_RewardControllerNotSet();
 
         claims[claimId] = claim;
+        // zk claims count toward the policy's per-epoch cap like every other minted claim.
+        _chargeEpoch(claim.sourceChainId, claim.rewardAmount);
         consumedClaims[claimId] = true;
         if (claim.proofHash != bytes32(0)) {
             consumedProofs[claim.proofHash] = true;
+        }
+        if (claim.sourceTxHash != bytes32(0)) {
+            consumedSourceTxHashes[claim.sourceTxHash] = true;
         }
         claimStatus[claimId] = ClaimStatus.Minted;
         _chargeCampaign(claim.campaignId, claim.rewardAmount);
@@ -478,6 +486,15 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
 
         LegacyClaim memory claim = claims[claimId];
         if (claim.evmWallet == address(0)) revert LegacyClaimRegistry_InvalidAddress();
+
+        // A quarantined claim does not reserve its proof or source transaction, so another claim
+        // may have used either while this one waited. Check again before minting.
+        if (claim.proofHash != bytes32(0) && consumedProofs[claim.proofHash]) {
+            revert LegacyClaimRegistry_ProofAlreadyConsumed(claim.proofHash);
+        }
+        if (claim.sourceTxHash != bytes32(0) && consumedSourceTxHashes[claim.sourceTxHash]) {
+            revert LegacyClaimRegistry_SourceTxAlreadyConsumed(claim.sourceTxHash);
+        }
 
         _chargeEpoch(claim.sourceChainId, claim.rewardAmount);
         consumedClaims[claimId] = true;

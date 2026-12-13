@@ -196,6 +196,33 @@ function buildDeploySteps(params, addresses) {
 }
 
 /**
+ * Timelock-only steps that must follow the deploy. The deployer holds no role, so none of these
+ * can be done by deploy.js itself; it prints them so none is forgotten.
+ *
+ * The sanctions oracle is not an initialize() field: ExitDesk starts with screening off and only
+ * the timelock can turn it on with setSanctionsList. Listing it here keeps the checked
+ * EXIT_DESK_SANCTIONS_LIST input from being validated and then never used.
+ *
+ * @param {object} params
+ * @returns {string[]}
+ */
+function buildTimelockFollowUps(params) {
+  const sanctions = params?.inputs?.sanctionsList;
+  const sanctionsStep =
+    sanctions && sanctions !== "none"
+      ? `ExitDesk.setSanctionsList(${sanctions}) to turn on seller screening (the desk starts with it off)`
+      : "sanctions screening stays off: launching without it needs the written decision in docs/exit-desk-launch-values.md";
+  return [
+    sanctionsStep,
+    "configureFeeAsset for USDC and ETH with the launch fees",
+    "configureAsset on the buyback for USDC and ETH limits",
+    "fundFloat from the treasury",
+    "list dead tokens with evidence hashes",
+    "no swap route or price source is approved, so the burn share waits in the BuybackBurner",
+  ];
+}
+
+/**
  * Build the ExitDesk.initialize() argument from the launch values and the addresses of the
  * contracts deployed before the desk.
  *
@@ -237,5 +264,6 @@ module.exports = {
   buildForbiddenTokens,
   validateLaunchParams,
   buildDeploySteps,
+  buildTimelockFollowUps,
   buildExitDeskInitParams,
 };

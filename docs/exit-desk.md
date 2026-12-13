@@ -67,7 +67,7 @@ then reads every `initialize` field back from the deployed desk and checks that 
 each role and the deployer holds none. It is skipped in the default suite so CI stays offline.
 
 1. Deploy `DeadTokenRegistry`, `DeskVault`, `BuybackBurner`, `ExitDesk` behind UUPS proxies, all roles to the timelock (and the pause roles also to an emergency multisig).
-2. Through the timelock: configure fee assets and buyback limits, fund the float, list tokens with evidence.
+2. Through the timelock: set the sanctions oracle with `setSanctionsList` (the desk starts with screening off), configure fee assets and buyback limits, fund the float, list tokens with evidence.
 3. Later, once a RESURGE market exists: deploy `UniswapV3SwapAdapter` with the chosen paths, deploy and audit a price source, and approve both through the timelock.
 
 No staking pool upgrade is needed; the desk no longer reads stake history.

@@ -30,6 +30,7 @@ const {
   buildForbiddenTokens,
   validateLaunchParams,
   buildDeploySteps,
+  buildTimelockFollowUps,
   buildExitDeskInitParams,
 } = require("../lib/exitDeskDeployPlan");
 
@@ -80,7 +81,8 @@ async function main() {
   if (!SEND) {
     console.log(
       "\nPreview only — nothing was sent. Set SEND=true (and the EXIT_DESK_* inputs) to deploy.\n" +
-      "After deploying, configure fee assets, buyback limits and the float through the timelock.\n"
+      "After deploying, set the sanctions oracle and configure fee assets, buyback limits and the\n" +
+      "float through the timelock.\n"
     );
     return;
   }
@@ -150,14 +152,11 @@ async function main() {
   }
   log("role check verified: timelock holds every admin role, deployer holds none");
 
-  console.log(
-    "\nDeployed. Remaining work is timelock-only (docs/exit-desk.md):\n" +
-    "  - configureFeeAsset for USDC and ETH with the launch fees\n" +
-    "  - configureAsset on the buyback for USDC and ETH limits\n" +
-    "  - fundFloat from the treasury\n" +
-    "  - list dead tokens with evidence hashes\n" +
-    "  - no swap route or price source is approved, so the burn share waits in the BuybackBurner\n"
-  );
+  console.log("\nDeployed. Remaining work is timelock-only (docs/exit-desk.md):");
+  for (const step of buildTimelockFollowUps(params)) {
+    console.log(`  - ${step}`);
+  }
+  console.log("");
 }
 
 main().catch((err) => {
