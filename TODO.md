@@ -171,4 +171,5 @@ The items below wait until Phase A is done.
   - [ ] Protocol-level fork tests (pools, claims, governance) need an Arbitrum mainnet deployment to fork against
 - [ ] Formal verification (Certora) for reward accumulator math
 - [ ] Subgraph deployment and address population in `subgraph.yaml`
+- [ ] **Distinguish "no data" from "index unavailable" in the pools and analytics views.** `fetchPools` returns `[]` both when the subgraph genuinely has no rows and when the query failed (`query()` swallowed the error and returned `null`), so a stalled indexer renders as "no pools" even though pools exist on-chain. The treasury page already models this correctly — it returns `null` and shows an explicit "not indexed yet" state — and `fetchPools` should do the same across its three call sites (`analytics`, `resurgence/pools/[poolAddress]`, `PoolDetailClient`). Not done here because the change ripples into three components' loading/empty states and wants its own pass with the UI verified.
 - [ ] Community channels (Discord, Telegram, Twitter/X)
