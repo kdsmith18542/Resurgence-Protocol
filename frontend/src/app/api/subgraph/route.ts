@@ -133,16 +133,35 @@ export async function POST(req: NextRequest) {
           { status: 503 }
         );
       }
-      const upstream = await fetch(LIVE_SUBGRAPH_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-      });
-      const text = await upstream.text();
-      return new NextResponse(text, {
-        status: upstream.status,
-        headers: { 'Content-Type': upstream.headers.get('content-type') || 'application/json' },
-      });
+      // A hung graph-node must not hang this route: bound the upstream call and
+      // answer with the same `{ errors: [...] }` shape the client already maps to
+      // "not indexed", so a stalled indexer looks like missing data, not a crash.
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10_000);
+        try {
+          const upstream = await fetch(LIVE_SUBGRAPH_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+            signal: controller.signal,
+          });
+          const text = await upstream.text();
+          return new NextResponse(text, {
+            status: upstream.status,
+            headers: { 'Content-Type': upstream.headers.get('content-type') || 'application/json' },
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch (err) {
+        const aborted = err instanceof Error && err.name === 'AbortError';
+        console.error(aborted ? 'Subgraph upstream timed out' : 'Subgraph upstream failed:', aborted ? '' : err);
+        return NextResponse.json(
+          { data: null, errors: [{ message: aborted ? 'Subgraph upstream timed out' : 'Subgraph upstream unreachable' }] },
+          { status: 504 }
+        );
+      }
     }
 
     if (body.includes('protocolMetrics')) {

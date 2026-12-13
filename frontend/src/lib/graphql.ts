@@ -23,15 +23,31 @@ interface SubgraphResponse<T> {
   errors?: Array<{ message: string }>;
 }
 
+/**
+ * A subgraph that is unreachable fails fast, but one that has accepted the
+ * connection and stopped responding would otherwise leave the promise pending
+ * forever, so every caller's loading state spins with no way out. Bound it.
+ */
+const SUBGRAPH_TIMEOUT_MS = 10_000;
+
 async function query<T>(queryString: string, chainId?: number): Promise<T | null> {
   const url = getSubgraphUrl(chainId);
   if (!url) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SUBGRAPH_TIMEOUT_MS);
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: queryString }),
+      signal: controller.signal,
     });
+    if (!res.ok) {
+      // 503 means the proxy has no upstream configured, 502 a dead graph-node.
+      // Do not try to parse an HTML error page as JSON: treat it as "not indexed".
+      console.error(`Subgraph HTTP ${res.status} from ${url}`);
+      return null;
+    }
     const json: SubgraphResponse<T> = await res.json();
     if (json.errors) {
       console.error('Subgraph errors:', json.errors);
@@ -39,8 +55,16 @@ async function query<T>(queryString: string, chainId?: number): Promise<T | null
     }
     return json.data || null;
   } catch (err) {
-    console.error('Subgraph fetch error:', err);
+    const aborted = err instanceof Error && err.name === 'AbortError';
+    console.error(
+      aborted
+        ? `Subgraph timed out after ${SUBGRAPH_TIMEOUT_MS}ms: ${url}`
+        : 'Subgraph fetch error:',
+      aborted ? '' : err
+    );
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
