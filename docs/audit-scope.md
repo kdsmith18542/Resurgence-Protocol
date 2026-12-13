@@ -334,6 +334,17 @@ selectors that only exist in recent source:
 | `MAX_REWARD_RATE()` (added with the reward-rate bound) | **absent** |
 | `ClaimMinted(bytes32,address,uint256)` (long-standing) | present |
 | `stake(uint256,address)` (long-standing) | present |
+| `mintForRelay(address,uint256,address,uint256)` (Phase E relay path) | **absent** on the distributor implementation |
+| `mintForBridge(address,uint256)` (CCIP mint path) | **absent** on the distributor implementation |
+| `verifyAndMint(bytes,bytes)` (direct SP1 path) | **absent** on the distributor implementation |
+| `setRelayLimits(uint256,uint256,uint256)` / `maxRelayMintPerTx()` | **absent** on the distributor implementation |
+| `submitDormancyProof(...)` / `sp1DormancyVerifier()` | present on the distributor implementation |
+
+The last five rows come from probing the deployed `RewardDistributor` implementation
+(`0x1CAcC32F…bFBe`) for the selectors in this build. So the live distributor is not merely an older
+build of the same feature set: the relay, CCIP-mint and direct-SP1 paths that this audit package
+describes were added after the deployment and do not exist on chain at all. A review of those paths
+is still valuable, but it is a review of future code, not of the running testnet.
 
 So the live deployment **predates the hardening in this repository**: the epoch cap, source-replay
 guard, rate bound, boost ceiling and retirement guard are all in this source and not on chain.

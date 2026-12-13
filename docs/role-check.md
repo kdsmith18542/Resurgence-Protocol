@@ -11,6 +11,9 @@ found on Arbitrum Sepolia and what must be true before mainnet.
 # Scan the deployment in deployments/resurgence-deployment-manifest-*.json
 npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
 
+# Assert the *expected* holder for each privileged role (read-only; exits 1 on drift)
+RPC_URL=https://arbitrum-sepolia-rpc.publicnode.com node scripts/auditLiveAuthority.js
+
 # Fail the command if an unexpected EOA holds a role (use in CI against the live deployment)
 ROLE_CHECK_STRICT=1 npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
 
@@ -138,6 +141,42 @@ The call order is fixed and tested (`test/TokenAuthorityPlan.test.js`): the
 break any later call in the same batch. After it executes, verify with `hasRole` and re-run
 `checkRoles.js` in `ROLE_CHECK_STRICT=1` mode.
 
+### Finding 1b — the same orphaned timelock governs the pool manager and the RESURGE pool
+
+The original run recorded the token only. Re-checking every core proxy on 2026-12-13 against the
+current hub manifest shows the orphaned 60-second timelock `0x65dd…D869` also holds the
+administration of the staking system:
+
+| Contract | Roles held by `0x65dd…D869` (60 s timelock) | Consequence |
+| --- | --- | --- |
+| `ResurgeToken` `0xa95D…AfE0` | `DEFAULT_ADMIN_ROLE`, `TIMELOCK_ROLE` | cannot upgrade or re-role |
+| `StakingPoolManager` `0x8852…23dd` | `DEFAULT_ADMIN_ROLE`, `TIMELOCK_ROLE`, `EMERGENCY_PAUSER`, `RATE_SETTER_ROLE` | cannot add/remove pools, change rates, pause, or upgrade |
+| `ResurgeStakingPool` `0xC4e5…afAD` | `DEFAULT_ADMIN_ROLE`, `TIMELOCK_ROLE`, `EMERGENCY_PAUSER`, `RATE_SETTER_ROLE` | cannot change the RESURGE reward rate, pause, or upgrade |
+| `RewardDistributor` `0xCDfd…f2Ed` | `EMERGENCY_PAUSER` (admin/timelock correctly on `0xf412…cE87`) | the current timelock can unpause but the orphaned one can pause |
+
+So the active DAO can govern the distributor's minting parameters and the receiver, but it cannot
+do the ordinary pool operations the UI and docs describe. Every governance proposal about a pool
+rate, a new dead-coin pool, or a pool upgrade can succeed on `0xfb6d…269B` and then have no effect,
+because the call lands on a timelock that does not hold the role.
+
+The same check also shows two EOA cancellation keys:
+
+| Timelock | `PROPOSER_ROLE` / `EXECUTOR_ROLE` | `CANCELLER_ROLE` |
+| --- | --- | --- |
+| current `0xf412…cE87` (3600 s) | `ResurgenceGovernance` `0xfb6d…269B` | deployer EOA `0x4206…81f0` |
+| orphaned `0x65dd…D869` (60 s) | legacy governance `0x2E38…1228` | `0x9922…EB1E` |
+
+A canceller cannot move funds, but it can cancel any queued proposal, so neither timelock is purely
+governance-controlled today.
+
+**Remediation:** the legacy governance must schedule **one batch that covers all four contracts**,
+not just the token. Per contract, grant every role the new timelock must hold, revoke the
+non-admin roles from `0x65dd…D869`, and revoke `DEFAULT_ADMIN_ROLE` last. On the distributor the
+legacy timelock should either grant `EMERGENCY_PAUSER` to a guardian multisig and then renounce its
+own copy, or simply renounce it if the current timelock's pauser is sufficient. `scripts/migrateTokenAuthority.js`
+implements the token-only batch and is the template; its plan must be widened before it is run, or
+the fix will move the token and leave pool governance orphaned.
+
 ### Finding 2 — the active CCIP receiver is still admin-controlled by an EOA
 
 `CrossChainReceiver` v2 holds `DEFAULT_ADMIN_ROLE` and `TIMELOCK_ROLE` on the deployer EOA
@@ -174,6 +213,31 @@ never left with no emergency pauser (`test/RoleRevocationPlan.test.js` executes 
 real contracts and asserts this). Without `EMERGENCY_PAUSER_MULTISIG` the deployer's pause role is
 revoked with no replacement, which the script warns about; set `KEEP_DEPLOYER_PAUSER=true` to leave
 a human pauser in place until a multisig exists.
+
+### Finding 4 — the deployer EOA holds the entire initial RESURGE supply
+
+The token's `totalSupply()` is `1,044,091.999…` and address `0x4206…81f0` holds all of it.
+`totalResurgeMinted()` on the distributor is `44,091.999…`, so about **1,000,000 RESURGE was
+minted outside the reward distributor** (the deployment's `PREMINT_AMOUNT` path, or a direct
+`mint()` before the minter role was handed to the distributor). The deployer also still holds
+`CANCELLER_ROLE` on the current timelock and therefore has proposal-cancellation power.
+
+On a testnet this is a rehearsal convenience. On mainnet it contradicts `README.md`'s "no
+pre-mine by default" and would give one key 0.1% of the capped supply plus influence over
+governance. Before mainnet: document the premint's purpose and destination, or burn/vest it through
+the timelock, and transfer the canceller role off the deployer.
+
+### Reproduce the whole check with one command
+
+`scripts/auditLiveAuthority.js` asserts the expected holder for every role above instead of merely
+listing who holds what. Run on the Arbitrum Sepolia hub on 2026-12-13, it reports **14 failures and
+3 warnings**: the token, manager and RESURGE-pool roles are all on the legacy timelock, the
+receiver's three roles are still on the deployer EOA, the SP1 verifier is owned by the deployer EOA,
+and the premint gap is 1,000,000 RESURGE. The command exits non-zero, so it can gate a redeploy:
+
+```bash
+RPC_URL=https://arbitrum-sepolia-rpc.publicnode.com node scripts/auditLiveAuthority.js
+```
 
 ## Mainnet gate
 

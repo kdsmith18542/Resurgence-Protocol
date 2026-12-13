@@ -15,6 +15,7 @@
     "deploy:optimism": "hardhat run scripts/deployOptimism.js --network optimism",
     "verify": "hardhat verify",
     "size": "hardhat size-contracts",
+    "audit:live": "node scripts/auditLiveAuthority.js",
     "clean": "hardhat clean"
   },
   "repository": {

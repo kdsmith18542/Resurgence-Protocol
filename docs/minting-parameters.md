@@ -190,17 +190,13 @@ check for the role rows.
    registry one is the decision that matters.
 3. **The 5-year example is wrong by 20×.** `DormancyRewardController.sol:230` says "26280 for ~5yr BTC";
    26,280 blocks at 10 minutes is ≈182 days. Five years is ≈262,800. Mainnet params use 262,800.
-4. **`submitLegacyClaim` can mint a `ZkDormancyProof` claim with no proof.** The type check and the
-   `zkRewardPerClaim` match exist only on `submitZkDormancyClaim`
-   (`LegacyClaimRegistry.sol:403-406`); `_submitClaimInternal` (`:292-338`) neither checks the claim type
-   nor calls `verifyZkProof`. With `zkProofEnabled` true, a compromised `DORMANCY_ORACLE_ROLE` can mint
-   "zk" claims up to the policy and epoch caps without any proof. The policy flag is the real gate; this
-   is why §(e) keeps it false and why the oracle key must not be shared.
-5. **`setEpochDuration` accepts 0** (`DormancyRewardController.sol:312-314`). Since epochs advance when
-   `block.timestamp >= epochStart + epochDuration` (`:159-165`), a zero duration makes every `mintReward`
-   start a fresh epoch, silently resetting the per-wallet/per-chain/global counters — i.e. disabling the
-   caps. There is no upper bound either. A timelock vote that sets 0 is not a fail-closed configuration;
-   do not do it (the plan never sets 0 for an enabled path).
+4. **`submitLegacyClaim` no longer mints a `ZkDormancyProof` claim.** Fixed: the oracle path now
+   refuses that claim type with `LegacyClaimRegistry_ZkClaimRequiresProof`
+   (`LegacyClaimRegistry.sol:284`); zk claims must arrive through `submitZkDormancyClaim`, which
+   checks `zkRewardPerClaim` and calls the verifier. The policy flag remains a second gate.
+5. **`setEpochDuration` is bounded.** Fixed: it now requires 1 hour–365 days
+   (`DormancyRewardController.sol:319-322`), so a zero or absurd duration can no longer reset the
+   epoch on every call and silently disable the caps.
 6. **The confidence multiplier is not applied when minting.** `calculateAndVerifyReward` scales by
    `getConfidenceMultiplier` (`DormancyRewardController.sol:172-177`, `:183-217`), but `mintReward` mints
    `claim.rewardAmount` unchanged (`:304`) and `submitZkDormancyClaim` only checks it equals the per-chain

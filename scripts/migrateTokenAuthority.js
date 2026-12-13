@@ -70,6 +70,11 @@ async function main() {
   log(`Legacy timelock: ${OLD_TIMELOCK}`);
   log(`New timelock:  ${NEW_TIMELOCK}`);
   log(`Mode:          ${DRY_RUN ? "DRY RUN (no transactions)" : "EXECUTE"}`);
+  log(
+    "NOTE: this script moves the TOKEN only. StakingPoolManager, ResurgeStakingPool and the " +
+    "distributor pauser are also administered by the legacy timelock; see docs/role-check.md " +
+    "Finding 1b. Do not treat a successful token migration as a completed authority migration."
+  );
 
   const timelockRole = await token.TIMELOCK_ROLE();
   const pauserRole = MOVE_PAUSER ? await token.PAUSER_ROLE() : undefined;
