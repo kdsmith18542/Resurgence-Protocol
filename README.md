@@ -317,6 +317,7 @@ These are enforced in the contracts and covered by regression tests:
 |---|---|
 | [`docs/audit-scope.md`](docs/audit-scope.md) | Audit submission: scope, architecture, invariants, known issues |
 | [`docs/role-check.md`](docs/role-check.md) | Live role-holder evidence, EOA findings and the mainnet role gate |
+| [`docs/testnet.md`](docs/testnet.md) | The current Arbitrum Sepolia testnet: addresses, endpoints, verification commands and known gaps |
 | [`docs/post-quantum.md`](docs/post-quantum.md) | Post-quantum readiness: signature inventory, hybrid TLS/SSH, swappable verifiers, attestation migration |
 | [`docs/dns.md`](docs/dns.md) | Hostnames and A records for the consolidated deployment, and what must stay private |
 | [`docs/minting-parameters.md`](docs/minting-parameters.md) | Chosen minting limits, role decisions and the zk-program hand-off |
