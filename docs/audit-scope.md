@@ -120,7 +120,7 @@ npm install
 npx hardhat compile
 npx hardhat test
 # Check upgrade compatibility
-npx hardhat run scripts/checkUpgrades.js --network localhost
+npx hardhat run scripts/checkUpgrades.js
 ```
 
 ## 9. Contact
