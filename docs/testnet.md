@@ -72,8 +72,9 @@ echo | openssl s_client -connect resurge.cc:443 -servername resurge.cc \
 ## Known gaps
 
 - No CCIP receiver or spoke in this deployment; cross-chain paths are offline.
-- The claim registry's oracle role and claim policy are not configured, and the zk guest still
-  cannot produce the Solidity `abi.encode` public values. Keep claim types off until the
-  ChronoNode guest fix lands.
+- The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk claim
+  path is still off: ChronoNode master merged the recipient/public-values fix (PR #4), but the
+  vendored SP1 ELF/program ID has not been rebuilt and re-verified against the Solidity golden
+  vector yet.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.
