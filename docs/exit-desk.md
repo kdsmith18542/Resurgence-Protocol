@@ -56,6 +56,11 @@ and that the deployer holds no role. It is a preview unless `SEND=true`, and it 
 values that would break the desk (zero price, price at or above the fee, zero day cap, limits above
 the contracts' hard caps, missing inputs). Steps 2 and 3 are timelock-only and are not automated.
 
+`scripts/exitDesk/checkLaunchValues.js` runs first and needs no deployment: it checks the launch
+values against live Arbitrum state — USDC decimals, the canonical USDC/WETH addresses, the swap
+router's Uniswap identity via `factory()`, the sanctions oracle interface, that the role holders are
+contracts, and that every amount still equals the documented dollar and ETH figures in base units.
+
 1. Deploy `DeadTokenRegistry`, `DeskVault`, `BuybackBurner`, `ExitDesk` behind UUPS proxies, all roles to the timelock (and the pause roles also to an emergency multisig).
 2. Through the timelock: configure fee assets and buyback limits, fund the float, list tokens with evidence.
 3. Later, once a RESURGE market exists: deploy `UniswapV3SwapAdapter` with the chosen paths, deploy and audit a price source, and approve both through the timelock.

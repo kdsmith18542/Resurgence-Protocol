@@ -10,6 +10,14 @@ buying and burning RESURGE rather than to stakers.
 
 ## Before any deploy
 
+- **Verify the values against the live chain.** Run
+  `npx hardhat run scripts/exitDesk/checkLaunchValues.js --network arbitrum` with the
+  `EXIT_DESK_*` inputs set. It reads the real addresses and refuses to pass unless the price token
+  is Circle native USDC with 6 decimals, bridged USDC and WETH are the canonical Arbitrum
+  addresses, the swap router really is Uniswap (checked through its `factory()`), every USD and ETH
+  amount matches the table below in real base units, and the timelock, guardian and treasury are
+  contracts. A last run on 13 Dec 2026 confirmed the USDC, WETH and router identities and all
+  amounts; the RESURGE, sanctions and role-holder inputs were unset, so it correctly refused.
 - **Legal review of the buyback.** Stakers get no share of fees, but using half of the fees to
   buy back and burn RESURGE could still be read as returning value to holders. A lawyer must
   answer whether it raises securities risk, and whether regular buybacks raise any
