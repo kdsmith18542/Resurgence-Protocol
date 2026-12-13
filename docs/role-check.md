@@ -83,6 +83,11 @@ operator-key proof, submitting claims `0x6981156f…a10c` (tx `0xa845a880…862e
 wallet to 10,800 and `totalResurgeMinted()` to 800. BaaLS's hardcoded 500,000 gas limit was below
 the first claim's usage; it now uses 1,500,000.
 
+A third, fully live claim came from the Resurgence-specific ChronoNode ingest: a Bitcoin dormancy
+scan of `1Enjoy…` produced a type-5 proof, BaaLS submitted tx `0x7365f28d…ac66`, and the registry
+minted 1,200 RESURGE. The test wallet is now 12,000 and `totalResurgeMinted()` is 2,000. This
+exercised the rotated BaaLS EVM key and the new 2,000/10,000 claim policy.
+
 ## Key rotation — bootstrap deployer, 2026-12-13
 
 The original deployer EOA `0x42060A5Fc138ee019BC3F777B51c6490A1b881f0` still held the 990,000

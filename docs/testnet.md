@@ -81,6 +81,50 @@ Final state after both claims:
 The first attempt reverted at a 500,000 gas limit (used 486,532); raising the
 submitter's claim limit to 1,500,000 fixed it (successful claims used 573,850 and 488,350).
 
+## Live ChronoNode ingest (BTC/DOGE)
+
+The dedicated host now runs Resurgence-specific ingest instead of sharing the luckylode
+service:
+
+| Service | Chain | Source | Data |
+| --- | --- | --- | --- |
+| `chrononode-resurge-bitcoin` | bitcoin | `bitcoin-light` (mempool.space primary, blockstream.info fallback) | `/var/lib/chrononode-resurge/data/bitcoin` |
+| `chrononode-resurge-dogecoin` | dogecoin | local `dogecoind` JSON-RPC (`127.0.0.1:22555`) | `/var/lib/chrononode-resurge/data/dogecoin` |
+
+Both follow from a recent height (BTC `980044`, DOGE `6497200`) and record watched-address
+activity. The dedicated operator key is `6a7b53e2…40d6` and is stored `0600`. The dormancy
+thresholds are **262,800 BTC blocks (~5 years)** and **2,103,840 DOGE blocks (~4 years)**; the
+old 26,280 value was ~6 months, and the old `bitcoin-light` config key never matched the scanner's
+`bitcoin` chain id (fixed in ChronoNode `40fb68d`).
+
+The watch list is bound to the test wallet:
+
+| Chain | Address | Last activity | Status at scan |
+| --- | --- | --- | --- |
+| bitcoin | `1Enjoy1C4bYBr3tN4sMKxvvJDqG8NkdR4Z` | 507,152 (~9 years) | dormant |
+| bitcoin | `1QLbz7JHiBTspS962RLKV8GndWFwi5j6Qr` | 943,293 | active |
+| bitcoin | `1FeexV6bAHb8ybZjqQMjJrcCrHGW9sb6uF` | 975,397 | active |
+| dogecoin | `DDogepartyxxxxxxxxxxxxxxxxxxw1dfzr` | 6,497,087 | active |
+
+A tip-started archive cannot see old activity, so `scripts/seed_watch_activity.py` backfilled each
+address's newest provider transaction into the local `address_activity` index (idempotent; it
+never moves an address backwards). The live Bitcoin scan at height 980,054 reported **1 dormant,
+2 active**, and submitted the dormant proof to BaaLS:
+
+- Proof: claim type 5 (`PublicRpcEvidenceProof`), confidence 2, dormant since 507,152, threshold 262,800
+- Claim ID: `0x14fb270281a67e5b4f85f2d56e875089b912970137f8554b29514d4f8a75fd90`
+- BaaLS EVM tx: `0x7365f28dbf21bfbead81ae810fc6f12f7c88205a37aebc29c896e49dbe15ac66` (status 1, 505,750 gas)
+- `ClaimMinted`: **1,200 RESURGE** to `0x9922…EB1E`
+- Test wallet: **10,800 → 12,000 RESURGE**; distributor minted: **800 → 2,000**; controller epoch: **2,000**
+
+The first live attempt exposed two integration bugs. ChronoNode did not send `claim_type`, so BaaLS
+defaulted to `ERC20Stake` (0) and computed 2,000 RESURGE against the then-400 policy; the registry
+quarantined claim `0xab99…aa77` (tx `0x49da…e986`). Governance then rejected that claim and raised
+the bitcoin/dogecoin cap to 2,000/epoch 10,000 (`0x7e8e…b8a2`). ChronoNode now sends
+`claim_type=5` for RPC evidence and `8` for zk proofs. BaaLS also now resets its in-memory
+submission state when a new proof replaces an address's old attestation (`is_replaced_by`), so a
+re-attestation no longer needs a daemon restart.
+
 ## SP1 rebuild
 
 The guest was rebuilt from ChronoNode `fix/sp1-public-values-recipient` (merged PR #4):
@@ -120,6 +164,8 @@ echo | openssl s_client -connect resurge.cc:443 -servername resurge.cc \
 ## Known gaps
 
 - No CCIP receiver or spoke in this deployment; cross-chain paths are offline.
+- The Resurgence ChronoNode archives only recent blocks (BTC from 980,044, DOGE from 6,497,200);
+  historical last-activity is provider-backfilled, not a full genesis archive.
 - The attested-claim path is configured (BaaLS oracle role + conservative default policy). The zk
   claim path is still off: the rebuilt SP1 guest (`0x003d5af2…1532`) is installed on the verifier
   and the Rust/Solidity golden vectors pass, but `minThresholdBlocks(bitcoin)`,

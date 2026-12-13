@@ -14,8 +14,9 @@ const log = (m) => console.log(`[claim-policy] ${m}`);
 
 const GOVERNANCE = process.env.GOVERNANCE_ADDRESS || "0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3";
 const REGISTRY = process.env.REGISTRY_ADDRESS || "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E";
-const REWARD = process.env.MAX_REWARD || "400";
-const EPOCH_CAP = process.env.MAX_EPOCH || "5000";
+const REWARD = process.env.MAX_REWARD || "2000";
+const EPOCH_CAP = process.env.MAX_EPOCH || "10000";
+const REJECT_CLAIM_ID = process.env.REJECT_CLAIM_ID || "";
 
 function policy() {
   return {
@@ -51,7 +52,12 @@ async function main() {
     registry.interface.encodeFunctionData("setClaimPolicy", [btc, p]),
     registry.interface.encodeFunctionData("setClaimPolicy", [doge, p]),
   ];
-  const description = `Set bitcoin/dogecoin claim policy: ${REWARD} RESURGE per claim, ${EPOCH_CAP} per epoch, zk off`;
+  if (REJECT_CLAIM_ID) {
+    targets.push(REGISTRY);
+    values.push(0n);
+    calldatas.push(registry.interface.encodeFunctionData("rejectClaim", [REJECT_CLAIM_ID]));
+  }
+  const description = `Set bitcoin/dogecoin claim policy: ${REWARD} RESURGE per claim, ${EPOCH_CAP} per epoch, zk off${REJECT_CLAIM_ID ? `; reject mis-typed claim ${REJECT_CLAIM_ID}` : ""}`;
   const descHash = hre.ethers.id(description);
 
   log(`signer ${signer.address}`);
