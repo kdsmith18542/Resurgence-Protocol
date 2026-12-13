@@ -8,7 +8,7 @@
 
 Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed by RESURGE holders through a time-locked DAO.
 
-> **Status:** Pre-audit. 223 tests passing. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete.
+> **Status:** Pre-audit. 511 tests passing (Hardhat) plus 71 Foundry fuzz tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete.
 
 ---
 
@@ -36,7 +36,7 @@ User Wallet
   ├── stake / unstake          →  ResurgeStakingPool   (RESURGE native staking)
   └── propose / vote           →  ResurgenceGovernance
                                         │
-                               ResurgenceTimelockController  (≥1hr delay)
+                               ResurgenceTimelockController  (≥2 days on mainnet)
                                         │
                          ┌──────────────┴──────────────┐
                          │                             │
@@ -50,6 +50,11 @@ User Wallet
 - Upgrades require a governance vote + timelock delay
 - `MINTER_ROLE` on RESURGE token held exclusively by `RewardDistributor`
 
+> This is the intended mainnet model. The current testnet deployment does not fully match it yet:
+> `scripts/checkRoles.js` found that `ResurgeToken` is still administered by an orphaned 60-second
+> timelock and that an EOA retains admin roles on the active CCIP receiver. The evidence and the
+> remediation steps are in [`docs/role-check.md`](docs/role-check.md); the strict check is a mainnet gate.
+
 ---
 
 ## Contracts
@@ -61,8 +66,8 @@ User Wallet
 | `ResurgeStakingPool` | Native RESURGE staking with boost multipliers and early-unstake penalty (5% burned). | UUPS |
 | `StakingPoolManager` | Registry that deploys and configures `DeadCoinStakingPool` instances. | UUPS |
 | `RewardDistributor` | Mints RESURGE to stakers on claim. Chainlink oracle multiplier (1×–2×). | UUPS |
-| `ResurgenceGovernance` | OZ Governor with 7-day voting, 4% quorum, 100k RESURGE threshold. | — |
-| `ResurgenceTimelockController` | 1-hour minimum delay on all governance actions. | — |
+| `ResurgenceGovernance` | OZ Governor with a block-based voting window (deployed from durations: 1-day delay, 7-day vote — `scripts/lib/governanceTiming.js` converts per chain), 4% quorum and a 1,000 RESURGE proposal threshold. | — |
+| `ResurgenceTimelockController` | ≥2-day minimum delay on mainnet (shorter on testnets so the cycle stays usable). | — |
 
 **OpenZeppelin version:** `contracts-upgradeable` 5.x  
 **Solidity:** `^0.8.20`  
@@ -98,7 +103,7 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 ## Testing
 
 ```bash
-# Run full suite (223 tests, ~11s)
+# Run full suite (511 tests, ~1min)
 npx hardhat test
 
 # Run with gas report
@@ -123,7 +128,8 @@ npx hardhat test test/ResurgeToken.test.js
 | Integration | `test/integration/fullLifecycle.test.js` |
 | Randomized | `test/randomized/StakingRandomized.test.js` — 100 random operations, invariant checks |
 
-> `test/fuzz/*.t.sol` are Foundry test stubs. No `foundry.toml` is configured; they do not run under Hardhat.
+> `test/fuzz/*.t.sol` are Foundry tests, driven by `foundry.toml` (`test = "test/fuzz"`, 256 fuzz runs).
+> Run them with `forge test`; they are not part of `npx hardhat test`.
 
 ---
 
@@ -264,9 +270,34 @@ npx hardhat run scripts/queueAndExecuteProposal.js --network polygon
 
 - `ReentrancyGuard` on all `stake` / `unstake` / `claimRewards` functions
 - UUPS upgrades authorized only by `TIMELOCK_ROLE` (requires passing a governance vote)
-- `TimelockController` enforces ≥1 hour delay on all privileged actions
+- `TimelockController` enforces a ≥2-day delay on mainnet for all privileged actions
+  (`scripts/lib/timelockDelay.js` raises a too-short value instead of shipping it)
 - Chainlink oracle staleness validated (max age: 1 hour) before applying emission multiplier
-- No pre-mine, no team allocation — 100% of RESURGE supply enters via staking rewards
+- No pre-mine by default and no team allocation — the deploy script only mints beyond rewards when
+  `PREMINT_AMOUNT` is explicitly set, so a default deployment starts with 100% of supply entering via rewards
+
+### Pool safety rules
+
+These are enforced in the contracts and covered by regression tests:
+
+- **Exact-amount staking.** `DeadCoinStakingPool` measures its balance before and after
+  `transferFrom` and reverts with `FeeOnTransferNotSupported` unless it received exactly the
+  credited amount, so fee-on-transfer and rebasing tokens cannot desync
+  `totalStakedSupply` from the real balance.
+- **Withdrawals are never paused.** `unstake` on both pools ignores the pause flag. An
+  emergency pause blocks new stakes and reward mints only, so it can never be used to freeze
+  user principal.
+- **Removing a pool does not strand rewards.** `StakingPoolManager.removeStakingPool` zeroes
+  the pool's reward rate (accrual stops) but deliberately leaves it authorized in
+  `RewardDistributor`, so rewards earned before removal stay claimable and users can still
+  withdraw. `deauthorizeRetiredPool()` severs the authorization only once the pool's rate is
+  zero and no principal remains.
+- **Compounding does not re-lock the whole position.** `ResurgeStakingPool.claimAndRestake`
+  moves the lock timestamp to the stake-weighted average of the old position and now, so a
+  small reward cannot re-lock a large existing stake for another full `minStakeDuration`.
+- **Role check.** `scripts/checkRoles.js` rebuilds live role holders from
+  `RoleGranted`/`RoleRevoked` logs and flags any EOA holding a privileged role that is not
+  explicitly approved.
 
 **Audit status:** Pre-audit. See [`docs/audit-scope.md`](docs/audit-scope.md) for the full submission package including in-scope contracts, critical invariants, and known issues.
 
@@ -279,6 +310,11 @@ npx hardhat run scripts/queueAndExecuteProposal.js --network polygon
 | File | Contents |
 |---|---|
 | [`docs/audit-scope.md`](docs/audit-scope.md) | Audit submission: scope, architecture, invariants, known issues |
+| [`docs/role-check.md`](docs/role-check.md) | Live role-holder evidence, EOA findings and the mainnet role gate |
+| [`docs/minting-parameters.md`](docs/minting-parameters.md) | Chosen minting limits, role decisions and the zk-program hand-off |
+| [`docs/economics.md`](docs/economics.md) | Emission schedule proposal, pool admission rules, launch bootstrap, fee disclosure |
+| [`docs/exit-desk.md`](docs/exit-desk.md) | Exit desk design, safety properties and deployment order |
+| [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md) | Exit desk launch values, roles, sanctions screening and token rules |
 | [`docs/security-checklist.md`](docs/security-checklist.md) | Pre-audit self-review checklist |
 | [`docs/formaltech.md`](docs/formaltech.md) | Formal technical specification |
 | [`docs/cross-chain.md`](docs/cross-chain.md) | Cross-chain architecture research |

@@ -1,0 +1,198 @@
+# Role check — live deployment evidence
+
+`scripts/checkRoles.js` rebuilds the live role holders of every deployed contract from
+`RoleGranted` / `RoleRevoked` logs, then re-verifies each candidate with `hasRole()`. It flags any
+EOA that holds a privileged role without being explicitly approved. This page records what it
+found on Arbitrum Sepolia and what must be true before mainnet.
+
+## How to run
+
+```bash
+# Scan the deployment in deployments/resurgence-deployment-manifest-*.json
+npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
+
+# Fail the command if an unexpected EOA holds a role (use in CI against the live deployment)
+ROLE_CHECK_STRICT=1 npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
+
+# Approve the two service keys that are meant to be EOAs
+ROLE_CHECK_ALLOW="DORMANCY_ORACLE_ROLE=0x201624cBa366250D08bCdA95e6eF64151687A447,RELAY_MINTER_ROLE=0x201624cBa366250D08bCdA95e6eF64151687A447" \
+  npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
+
+# Probe addresses directly when the grant predates the 5,000,000-block scan window
+ROLE_CHECK_HOLDERS=0x42060A5Fc138ee019BC3F777B51c6490A1b881f0 npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
+```
+
+The event scan is capped at the most recent 5,000,000 blocks because public RPCs limit the block
+span of `eth_getLogs`. Grants older than that window only show up through `ROLE_CHECK_HOLDERS`, so
+always pass the deployer and every known service key.
+
+## Run: Arbitrum Sepolia (421614), 2026-12-12
+
+Head block `337,272,357`. Manifest `deployments/resurgence-deployment-manifest-20260526T053050Z.json`.
+
+Verified with direct `hasRole()` reads against the public RPC, not only from logs.
+
+## Run: Base Sepolia (84532), 2026-12-13
+
+Head block `71,036,439`. Addresses from `agents.md` (spoke senders and pool), because the
+spoke deployments have no manifest file.
+
+| Contract | Role | Holder | Expected? |
+| --- | --- | --- | --- |
+| `CrossChainSender` (relay) `0xF389…12ea` | `DEFAULT_ADMIN_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `CrossChainSender` (relay) | `TIMELOCK_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `CrossChainSender` (CCIP) `0xe88C…0FD4` | `DEFAULT_ADMIN_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `CrossChainSender` (CCIP) | `TIMELOCK_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `DeadCoinStakingPool` (DEADBASE) `0xB4Ba…2982` | `TIMELOCK_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `DeadCoinStakingPool` (DEADBASE) | `EMERGENCY_PAUSER` | deployer EOA `0x4206…81f0` | No — should be a multisig |
+| `StakingPoolManager` `0xA136…613E` | — | no roles found in the scan window | n/a |
+
+Six unexpected EOA assignments. On a spoke this means one key can upgrade the sender and the pool.
+`agents.md` describes these spokes as owner-locked by the hub timelock in places; the on-chain
+state shows the deployer EOA instead. Spokes are testnet-only for now and Phase E defers them until
+their own audits, so this is a Phase E prerequisite rather than a v1 blocker — but it must be
+cleaned up before any spoke is promoted.
+
+## Run: Polygon Amoy (80002), 2026-12-13
+
+Head block `55,307,912`. The default Amoy RPC (`rpc-amoy.polygon.technology`) does not resolve from
+the build environment, so this used `AMOY_RPC_URL=https://polygon-amoy-bor-rpc.publicnode.com`. The
+event scan was skipped (`ROLE_CHECK_SKIP_LOGS=1`) because Amoy's deployment is far outside any
+practical `eth_getLogs` window and the public RPC is slow; the two service keys were probed
+directly instead.
+
+| Contract | Role | Holder | Expected? |
+| --- | --- | --- | --- |
+| `ResurgenceTimelockController` (Amoy) `0xcce4…FA3` | `DEFAULT_ADMIN_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `ResurgenceTimelockController` (Amoy) | `PROPOSER_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `ResurgenceTimelockController` (Amoy) | `EXECUTOR_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `ResurgenceTimelockController` (Amoy) | `CANCELLER_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `CrossChainSender` (relay) `0xD410…a5C6` | `DEFAULT_ADMIN_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `CrossChainSender` (relay) | `TIMELOCK_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `DeadCoinStakingPool` (active) `0xA474…922D` | `EMERGENCY_PAUSER` | deployer EOA `0x4206…81f0` | No — should be a multisig |
+| `CrossChainSender` (CCIP) `0x3F1E…7B5`, `StakingPoolManager` `0xBC6d…a9b` | — | no roles held by the probed keys | n/a |
+
+The Amoy spoke timelock is entirely one EOA's: it can propose, execute and cancel on its own. That
+is acceptable for a rehearsal chain but is the opposite of the governance model the docs describe,
+and it must not be carried into a promoted spoke.
+
+| Contract | Role | Holder | Expected? |
+| --- | --- | --- | --- |
+| `CrossChainReceiver` v2 (active) `0x5B80…1A5F` | `DEFAULT_ADMIN_ROLE` | deployer EOA `0x4206…81f0` | **No** |
+| `CrossChainReceiver` v2 (active) | `TIMELOCK_ROLE` | deployer EOA `0x4206…81f0` (and the hub timelock) | **No** |
+| `CrossChainReceiver` v2 (active) | `EMERGENCY_PAUSER` | deployer EOA `0x4206…81f0` (and the hub timelock) | Tolerable, but should be a multisig |
+| `ResurgenceTimelockController` (hub) | `CANCELLER_ROLE` | deployer EOA `0x4206…81f0` | Tolerable |
+| `RewardDistributor` | `RELAY_MINTER_ROLE` | BaaLS EVMSubmitter EOA `0x2016…a447` | Yes — by design |
+| `RewardDistributor` | `DORMANCY_ORACLE_ROLE` | BaaLS EVMSubmitter EOA `0x2016…a447` | Yes — legacy path is disabled, see below |
+| `RewardDistributor` | `DEFAULT_ADMIN_ROLE`, `TIMELOCK_ROLE` | hub timelock `0xf412…cE87` only | Yes |
+| `CrossChainReceiver` v1 (legacy, broken) | `EMERGENCY_PAUSER` | deployer EOA `0x4206…81f0` | Legacy contract, retire it |
+
+### Finding 1 — the RESURGE token is governed by an orphaned 60-second timelock
+
+This is the most serious result of the run, and it contradicts the trust model in `README.md`
+("all privileged roles held by `TimelockController`") and `docs/audit-scope.md`.
+
+`ResurgeToken` (`0xa95D…AfE0`):
+
+| Role | Holder | Notes |
+| --- | --- | --- |
+| `TIMELOCK_ROLE` (gates UUPS upgrades) | `0x65ddC4419c34cCe678a9A6D44E05666af2B1D869` | a TimelockController with **`getMinDelay() == 60` seconds** |
+| `DEFAULT_ADMIN_ROLE` | same `0x65dd…D869` | |
+
+The current hub timelock `0xf412aD48e83a2537f017b0CbeA5A990CCEA9cE87` (minDelay 3600 s, the one
+`ResurgenceGovernance.timelock()` returns and the only one governance can propose to) does **not**
+hold either role on the token (`hasRole` returns `false`).
+
+Consequences:
+
+- The live DAO cannot upgrade `ResurgeToken`, grant or revoke `MINTER_ROLE`/`PAUSER_ROLE`, or change
+  its admin. A governance vote on these matters can pass and execute while having no effect on the token.
+- Upgrades of the token instead require a 60-second delay on `0x65dd…D869`. That timelock is
+  self-administered (`DEFAULT_ADMIN_ROLE` is held by the timelock itself, so only a timelock
+  operation can grant roles) and its `PROPOSER_ROLE` **and** `EXECUTOR_ROLE` are held by the
+  legacy governance `0x2E3817C70Dc07e1Aa4239dCFfD62af28632b1228` — whose `timelock()` is
+  `0x65dd…D869` and whose `token()` is this same RESURGE token. Its `CANCELLER_ROLE` is held by
+  the old deployer EOA `0x9922…EB1E`.
+
+  So the authority is not lost: it is still reachable, but only through a proposal on the **legacy**
+  governance. The current governance cannot fix it, because the current governance cannot schedule
+  anything on the legacy timelock.
+- On mainnet a 60-second upgrade delay on the token is far below the 2-day floor Phase B requires.
+
+**Remediation before mainnet (and on testnet, to make the rehearsal meaningful):** the holder of
+`0x65dd…D869`'s proposer role (the legacy governance `0x2E3817…1228`) must schedule the batch that
+grants `TIMELOCK_ROLE` and `DEFAULT_ADMIN_ROLE` to the hub timelock and then revokes both from
+`0x65dd…D869`. That exact batch is built and dry-run by
+[`scripts/migrateTokenAuthority.js`](../scripts/migrateTokenAuthority.js):
+
+```bash
+# Read-only: prints the batch, the current roles and the proposal description.
+npx hardhat run scripts/migrateTokenAuthority.js --network arbitrumSepolia
+
+# Actually propose → vote → queue → execute on the LEGACY governance.
+DRY_RUN=false npx hardhat run scripts/migrateTokenAuthority.js --network arbitrumSepolia
+```
+
+The call order is fixed and tested (`test/TokenAuthorityPlan.test.js`): the
+`DEFAULT_ADMIN_ROLE` revoke is last, because it removes the executor's own admin power and would
+break any later call in the same batch. After it executes, verify with `hasRole` and re-run
+`checkRoles.js` in `ROLE_CHECK_STRICT=1` mode.
+
+### Finding 2 — the active CCIP receiver is still admin-controlled by an EOA
+
+`CrossChainReceiver` v2 holds `DEFAULT_ADMIN_ROLE` and `TIMELOCK_ROLE` on the deployer EOA
+`0x4206…81f0` as well as on the hub timelock. The receiver is upgradeable, so that EOA can upgrade
+the contract that triggers bridge mints (`mintForBridge` on `RewardDistributor`). It should be
+revoked from the EOA and left with the timelock only; the emergency pause role should move to a
+multisig rather than an EOA.
+
+### Finding 3 — `DORMANCY_ORACLE_ROLE` on the distributor is dead
+
+`RewardDistributor.submitDormancyProof` always reverts `RewardDistributor_LegacyPathDeactivated`, so
+the `DORMANCY_ORACLE_ROLE` grant on the distributor confers nothing. It should be revoked to keep
+the role surface honest. `scripts/grantDormancyOracle.js` and `scripts/liveNonEvmProof.js` still act
+on it and should be marked superseded. (The live dormancy path is `LegacyClaimRegistry`, which
+grants the same role to the same EVMSubmitter and does work.)
+
+### Remediation for findings 2 and 3
+
+Both contracts keep `TIMELOCK_ROLE`/`DEFAULT_ADMIN_ROLE` on the hub timelock, so the current
+governance can execute this cleanup directly — no legacy detour is needed (unlike finding 1).
+[`scripts/revokeDeployerRoles.js`](../scripts/revokeDeployerRoles.js) builds that batch:
+
+```bash
+# Read-only: prints the current role state and the batch.
+npx hardhat run scripts/revokeDeployerRoles.js --network arbitrumSepolia
+
+# Move the pause role to a multisig and revoke the EOA's roles for real.
+EMERGENCY_PAUSER_MULTISIG=0xYourMultisig DRY_RUN=false \
+  npx hardhat run scripts/revokeDeployerRoles.js --network arbitrumSepolia
+```
+
+The batch grants the replacement pause role **before** revoking the deployer's, so the receiver is
+never left with no emergency pauser (`test/RoleRevocationPlan.test.js` executes the batch against
+real contracts and asserts this). Without `EMERGENCY_PAUSER_MULTISIG` the deployer's pause role is
+revoked with no replacement, which the script warns about; set `KEEP_DEPLOYER_PAUSER=true` to leave
+a human pauser in place until a multisig exists.
+
+## Mainnet gate
+
+Before any mainnet deployment, all of the following must hold, with the output pasted into this file:
+
+1. `ROLE_CHECK_STRICT=1` passes on the target deployment, with only the approved service EOAs listed.
+2. No EOA holds `DEFAULT_ADMIN_ROLE` or `TIMELOCK_ROLE` on any contract.
+3. `ResurgeToken.TIMELOCK_ROLE` and `DEFAULT_ADMIN_ROLE` are held by the mainnet timelock, whose
+   `getMinDelay()` is at least 2 days (`scripts/lib/timelockDelay.js`).
+4. Each paused/emergency role is held by a multisig, not a single key.
+5. `scripts/minting/printMintingPlan.js` shows every non-staking claim path disabled at launch.
+
+Every deploy now runs this check for you: `scripts/deployResurgenceProtocol.js` finishes with
+`assertTrustModel` (`scripts/lib/trustModel.js`), which fails the deployment unless the governance
+timelock holds each privileged role, that timelock is a contract, and the deployer EOA kept none.
+That assertion exists because this class of drift went unnoticed on testnet.
+
+## Known limitation
+
+`AccessControl` is not enumerable, so holders are reconstructed from logs plus the
+`ROLE_CHECK_HOLDERS` probe. A grant and a revoke that both happened before the scan window will not
+be seen unless the address is passed in `ROLE_CHECK_HOLDERS`. Treat a clean run as evidence, not proof.

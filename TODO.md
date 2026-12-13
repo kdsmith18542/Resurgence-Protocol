@@ -22,7 +22,7 @@
 - [x] ResurgeStakingPool: boost mechanism, early-unstake penalty (5% burned), compounding
 - [x] RewardDistributor: Chainlink oracle integration (1×–2× emission multiplier, staleness check)
 - [x] Dynamic reward rate adjustment based on TVL in StakingPoolManager
-- [x] ResurgenceGovernance: OZ Governor + TimelockControl, 7-day voting, 4% quorum, 100k threshold
+- [x] ResurgenceGovernance: OZ Governor + TimelockControl, block-based voting window, 4% quorum, 1,000 RESURGE threshold (deploy-script defaults)
 - [x] Cross-chain contracts: LayerZeroBridge, ResurgeBridgeToken, GovernanceHub, GovernanceSpokeChain (NOTE: LayerZero approach superseded — Phase 10 uses Chainlink CCIP instead; these contracts are reference only)
 
 ### Tests (351 passing in CI as of December 2026)
@@ -92,11 +92,26 @@
 A full review in December 2026 found security and economics issues that must be fixed before an audit or mainnet.
 The detailed findings are kept in the private plan, not in this public repo. Order of work:
 - [x] **Phase A — harden reward minting:** fix the reward-claim, proof-verification and relay minting paths (done in PR #2)
+- [x] **Phase A — close two minting holes found while choosing the limits:** (1) the dormancy-oracle path could mint a `ZkDormancyProof` claim with no proof and a caller-chosen amount — `LegacyClaimRegistry.submitLegacyClaim` now refuses that claim type, which is proof-path only; (2) `DormancyRewardController.setEpochDuration(0)` made the epoch reset on every call and silently disabled every epoch cap — the setter now requires 1 hour–365 days
 - [ ] **Phase A — finish the minting fixes outside the contracts:** update the zk program to send the new proof fields, choose the per-chain reward and dormancy limits, epoch cap and relayer limits, and decide who holds the direct mint role; keep those claim types switched off on testnets until then
-- [ ] **Phase A — fix CI on `main`:** upgrade-safety step (`scripts/checkUpgrades.js` is missing), Foundry job dependencies, subgraph schema
-- [ ] **Phase B — core pool correctness:** tokens with transfer fees or rebases, withdrawing while paused, rewards after a pool is removed, lock timing in `ResurgeStakingPool`, timelock of at least 2 days, a role check across every deployed contract
-- [ ] **Phase C — economics:** published emission schedule and per-pool budgets, pool admission rules, launch bootstrap plan, no USD APR in the frontend, treasury fee disclosure, legal review (including whether the exit desk's buy-and-burn of RESURGE with fees raises securities risk)
-- [ ] **Phase D — audit:** expand `docs/audit-scope.md` to every contract that can mint, then audit a single-chain v1
+  - [x] Limits chosen and documented in [`docs/minting-parameters.md`](docs/minting-parameters.md), with testnet/mainnet params in `scripts/minting/` and `test/MintingParams.test.js` checking them against the contract bounds; `scripts/minting/printMintingPlan.js` prints the read-only governance plan
+  - [ ] Update the external zk program to emit the public inputs `contracts/SP1Verifier.sol` expects (hand-off list in `docs/minting-parameters.md`), then turn the claim types back on
+- [x] **Phase A — fix CI on `main`:** upgrade-safety step (`scripts/checkUpgrades.js` exists and passes), Foundry job dependencies, subgraph schema — every job verified locally (contracts, foundry, frontend, subgraph); a GitHub Actions run should confirm
+- [ ] **Phase B — core pool correctness** — contracts fixed and covered by regression tests; live verification pending:
+  - [x] Tokens with transfer fees or rebases are rejected at stake time (`FeeOnTransferNotSupported`)
+  - [x] Withdrawals stay open while a pool is paused (`unstake` is no longer pause-gated on either pool)
+  - [x] Removing a pool stops accrual but keeps earned rewards claimable; `deauthorizeRetiredPool()` closes it out
+  - [x] `ResurgeStakingPool` lock timing: compounding blends the lock timestamp instead of re-locking the whole position
+  - [x] Timelock floored at 2 days on mainnet (`scripts/lib/timelockDelay.js`)
+  - [x] `scripts/checkRoles.js` — rebuilds live role holders from `RoleGranted`/`RoleRevoked` and flags unexpected EOA holders
+  - [x] `scripts/checkRoles.js` run against the live Arbitrum Sepolia hub; findings and remediation recorded in [`docs/role-check.md`](docs/role-check.md)
+  - [x] Same check run against the Base Sepolia and Polygon Amoy spokes (`ROLE_CHECK_ADDRESSES` from `agents.md`); 6 and 7 EOA-held roles respectively, including the Amoy timelock being fully EOA-controlled. Recorded in [`docs/role-check.md`](docs/role-check.md)
+  - [ ] **⛔ Blocker — the RESURGE token is governed by an orphaned 60-second timelock.** `ResurgeToken.TIMELOCK_ROLE` and `DEFAULT_ADMIN_ROLE` are held by `0x65ddC441…D869` (minDelay 60 s), so the live DAO cannot upgrade or re-role the token. The legacy timelock's `PROPOSER_ROLE`/`EXECUTOR_ROLE` are held by the **legacy** governance `0x2E3817C7…1228`, so the fix must be proposed there: [`scripts/migrateTokenAuthority.js`](scripts/migrateTokenAuthority.js) builds the batch (dry-run by default) and [`docs/role-check.md`](docs/role-check.md) records the evidence and the command
+  - [ ] Revoke `DEFAULT_ADMIN_ROLE`/`TIMELOCK_ROLE`/`EMERGENCY_PAUSER` from the deployer EOA on the active `CrossChainReceiver` v2 and revoke the dead `DORMANCY_ORACLE_ROLE` on `RewardDistributor` — batch prepared and dry-run by [`scripts/revokeDeployerRoles.js`](scripts/revokeDeployerRoles.js) (grants a replacement pauser before revoking; see [`docs/role-check.md`](docs/role-check.md))
+  - [x] **Governance windows are counted in blocks, but the defaults were written for 12-second blocks.** On Arbitrum One (~0.25 s blocks) `VOTING_PERIOD=50400` is about 3.5 hours, not the week the docs claim. `ResurgenceGovernance` is not upgradeable, so `scripts/lib/governanceTiming.js` now converts the intended durations (default 1 day delay, 7 day vote) into per-chain block counts, refuses a mainnet window under 2 days, and every deploy script logs the resolved values. `test/GovernanceTiming.test.js` covers it.
+- [ ] **Phase C — economics:** (in-repo work done) published emission schedule and per-pool budgets, pool admission rules and launch bootstrap plan in [`docs/economics.md`](docs/economics.md); frontend now labels every rate as a RESURGE-denominated token APR and no longer prices dead-coin TVL in dollars; 10%/30% treasury fee disclosure added to the docs, pool flows and claim modal; treasury fees are now indexed by the subgraph and shown on the treasury page
+  - [ ] **Legal review** — including whether using exit desk fees to buy back and burn RESURGE raises securities risk (blocking before any real-money deploy; see [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md))
+- [ ] **Phase D — audit:** (scope done) [`docs/audit-scope.md`](docs/audit-scope.md) now covers all 31 in-scope contracts and every mint/burn path with its guard; remaining is the external engagement of a single-chain v1 audit (listed under external gates)
 - [ ] **Phase E — expansion:** spoke chains, non-EVM claims and the relay only after their own audits
 - [ ] **Ongoing — post-quantum readiness:** hybrid post-quantum TLS and SSH on the frontend and servers, swappable signature verifiers, a migration path for BaaLS attestations
 
