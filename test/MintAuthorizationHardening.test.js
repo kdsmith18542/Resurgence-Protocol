@@ -458,6 +458,22 @@ describe("Mint authorization hardening", function () {
         expect(await token.balanceOf(user.address)).to.equal(PER_TX * 3n);
       });
 
+      it("starts a fresh relay period when the limits change", async function () {
+        await distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 0n);
+        await distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 1n);
+        expect(await distributor.relayMintedInPeriod()).to.equal(PER_TX * 2n);
+
+        // Shortening the period must not make the next mint pass the rollover test and zero out
+        // already-spent budget; a limit change starts a clean period instead.
+        await distributor.connect(timelock).setRelayLimits(PER_TX, PER_PERIOD, PERIOD / 2n);
+        expect(await distributor.relayMintedInPeriod()).to.equal(0n);
+        expect(await distributor.relayPeriodStart()).to.equal(BigInt(await time.latest()));
+
+        // The cap then applies from zero within the new period.
+        await distributor.connect(relayer).mintForRelay(user.address, PER_TX, SRC, sender, 2n);
+        expect(await distributor.relayMintedInPeriod()).to.equal(PER_TX);
+      });
+
       it("rejects invalid limit settings and non-timelock callers", async function () {
         await expect(distributor.connect(timelock).setRelayLimits(PER_PERIOD + 1n, PER_PERIOD, PERIOD))
           .to.be.revertedWithCustomError(distributor, "RewardDistributor_InvalidRelayLimits");

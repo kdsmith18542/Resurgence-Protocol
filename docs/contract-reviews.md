@@ -1,0 +1,55 @@
+# Core contract reviews — pre-audit findings
+
+Three independent adversarial reviews of the core contracts, run before the audit package was
+finalised (the exit desk has its own record in [exit-desk-review.md](exit-desk-review.md)).
+
+**Outcome: nothing critical or high.** Two medium findings, both in `ResurgeStakingPool`'s lock
+mechanism, and a set of low/informational findings mostly about governance levers the code does not
+implement. Everything below was verified against the source by a reviewer that could construct the
+failing sequence; items it could not substantiate were dropped.
+
+## Medium
+
+| # | Where | Finding | Status |
+| --- | --- | --- | --- |
+| 1 | `ResurgeStakingPool.sol:203,208` | The lock is per *position*, not per token: `userStakedAt` is only set when the position is fresh, so a top-up inherits an already-expired lock. Stake 1 wei, wait out `minStakeDuration`, stake a large amount, then unstake in the next block — zero penalty. The lock and penalty only ever bind the first deposit. | **Open** — needs a decision: reset the lock on every top-up (simple, but re-locks existing principal) or track per-deposit lots. Recorded in TODO. |
+| 2 | `ResurgeStakingPool.sol:433` | `setMinStakeDuration` has no upper bound, so `userStakedAt + minStakeDuration` can overflow. A max-ish duration makes every `unstake` panic with 0x11 — principal locked forever with no alternate exit. | **Open** — recorded in TODO. Trivial bound to add, but it changes a governance parameter's domain, so it belongs with #1. |
+
+## Low
+
+| # | Where | Finding | Status |
+| --- | --- | --- | --- |
+| 3 | `RewardDistributor.sol:294-297` | Fixed-window relay cap: minting at `periodStart + duration - 1s` and again at the rollover allows 2× the per-period cap in two blocks. | **Accepted** — inherent to fixed windows; bounded and timelock-set. Worth an auditor's opinion. |
+| 4 | `RewardDistributor.sol:318-324` | `setRelayLimits` changed `relayPeriodDuration` without resetting `relayPeriodStart`/`relayMintedInPeriod`, so shortening the period made the next mint pass the rollover test and silently refund spent budget. | **Fixed** — a limit change now starts a fresh period; regression test added. |
+| 5 | `SP1Verifier.sol:171-202` | One-claim-per-source-wallet lives only in the replaceable verifier's `claimedWallets`, not in a minting contract. Swapping the verifier (which `docs/minting-parameters.md` contemplates) empties that set, so previously paid wallets can re-claim with a new block range. | **Open** — recorded; the migration must carry the claimed-wallet set. |
+| 6 | `LegacyClaimRegistry.sol:328-336,466-483` | A quarantined claim did not consume its `proofHash`, and `releaseClaim` never checked it, so one proof could back two paid claims (quarantine A, mint B with the same proof, then release A). | **Fixed** — the proof is consumed before the quarantine branch; regression test added. |
+| 7 | `LegacyClaimRegistry.sol` | No `consumedSourceTxHashes`: two claims naming the same source transaction both mint. `vaultAddresses`/`burnAddresses` are never read, so nothing ties a TransferToVault/BurnProof claim to the configured address. | **Open** — recorded for the audit. |
+| 8 | `LegacyClaimRegistry.sol:459` | `markClaimQuarantined` is unreachable: no path sets `ClaimStatus.Pending`, so it always reverts. The "risk manager quarantines a fresh claim" control in the tech spec does not exist. | **Open** — needs a design decision (add a Pending state or drop the function). |
+| 9 | `LegacyClaimRegistry.sol:594-622` | `maxRewardPerEpoch` and `minHistoricalBalance` are never read; `RewardCapExceeded` is never raised; `maxRewardPerClaim` only diverts to quarantine and `releaseClaim` re-checks nothing. The per-epoch policy cap is advisory. | **Open** — recorded. |
+| 10 | `LegacyClaimRegistry.sol:585-591` | `setClaimPolicy(X, {enabled:false})` does not disable chain X: `_getPolicy` falls back to the enabled default policy. | **Open** — recorded; the working levers are pause or disabling the global default. |
+| 11 | `LegacyClaimRegistry.sol:390-423` + zk path | On the permissionless zk path the claimant supplies `dormancySeconds`/`confidenceTier`, which are only compared to policy minimums — they are self-attested. Only the verifier's `minThresholdBlocks` is real. | **Open** — same root cause as the zk public-values gap: the proof does not commit these fields. |
+| 12 | `StakingPoolManager.sol:291-296` | `deauthorizeRetiredPool` checks rate 0 and zero stake but not outstanding `userRewards`, so a user who unstaked everything and never claimed loses that claim permanently. | **Open** — recorded; needs a settlement check or a sweep path. |
+| 13 | `StakingPoolManager.sol:285-298` | No check that `_poolAddress` belongs to this registry, so it can sever authorization of any pool with rate 0 and zero stake (including the RESURGE pool, whose `stakeFor` then reverts for every compound). | **Open** — recorded; needs a registry membership check. |
+| 14 | `ResurgeStakingPool.sol:408` | `setRewardRate` is pause-gated (unlike the dead-coin pool), so a paused RESURGE pool can never zero its rate, and `deauthorizeRetiredPool` requires rate 0. | **Open** — recorded; the dead-coin pool was already made pause-agnostic for exactly this reason. |
+| 15 | Both pools | The reward rate is unbounded, so `dt * rate * 1e18` can overflow — and because `unstake` runs `updateReward`, the overflow blocks **withdrawals**. | **Open** — recorded; needs a sanity bound on `setRewardRate`. |
+| 16 | `ResurgeStakingPool.sol:183,292,308,416,425` | Boost is applied at claim to rewards accrued before the boost existed, and `setMaxBoost` has no upper bound (the NatSpec calls it a "hard cap"). A timelock boost change retroactively multiplies already-accrued rewards. | **Open** — recorded. |
+| 17 | `NonEvmStakingPool.sol:74-93` | Registration is first-come with no ownership proof, so anyone can register a dormant address before its owner. Harmless today (nothing production reads `getStaker`), but it would hijack rewards if an oracle were wired to it. | **Open** — recorded; matters only if that wiring happens. |
+
+## Verified as correct (selected)
+
+Reward accumulator checkpoint order and the absence of double-credit; absolute-value vote checkpoint
+pushes keeping governance weight conserved; `fee + userAmount == rewards` on all four payout paths;
+penalty burned to `0x0` and capped at 25%; every mint path incrementing `totalResurgeMinted` exactly
+once with no other `ResurgeToken.mint` caller; relay key `abi.encodePacked(uint256,address,uint256)`
+being fixed-width with no ambiguity; `mintForBridge` allowlist and per-message CCIP caps; the
+EIP-712 claim path binding chain id, verifying contract, the full struct and a deadline, with
+`tryRecover` rejecting high-s; the zk path's governance-fixed reward and recipient-in-public-values;
+`ResurgeToken`'s `totalSupply + totalBurned <= initialCap` and burns never freeing mint room; CEI
+ordering in the registry, receiver and pools; and storage layouts versus every deployed manifest.
+
+## What the auditors should look at first
+
+Findings 1, 2 and 15 (the lock and rate domains) are the only ones with a direct funds or
+availability impact. Findings 5, 7, 8, 9 and 11 are "the documented governance control is weaker
+than the docs claim" — an audit-report category in itself. Findings 3 and 17 are judgement calls
+rather than bugs.

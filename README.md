@@ -322,6 +322,7 @@ These are enforced in the contracts and covered by regression tests:
 | [`docs/economics.md`](docs/economics.md) | Emission schedule proposal, pool admission rules, launch bootstrap, fee disclosure |
 | [`docs/exit-desk.md`](docs/exit-desk.md) | Exit desk design, safety properties and deployment order |
 | [`docs/exit-desk-review.md`](docs/exit-desk-review.md) | Independent exit desk review: findings, dispositions, what was verified |
+| [`docs/contract-reviews.md`](docs/contract-reviews.md) | Pre-audit reviews of the pools, minting and claims contracts: findings and dispositions |
 | [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md) | Exit desk launch values, roles, sanctions screening and token rules |
 | [`docs/security-checklist.md`](docs/security-checklist.md) | Pre-audit self-review checklist |
 | [`docs/formaltech.md`](docs/formaltech.md) | Formal technical specification |
