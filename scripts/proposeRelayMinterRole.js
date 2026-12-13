@@ -11,9 +11,9 @@
  */
 const hre = require("hardhat");
 
-const GOVERNANCE_ADDRESS  = "0xfb6dD507a5a8e49b49C15CB851A488DB957c269B"; // v4
-const REWARD_DISTRIBUTOR  = "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed";
-const BAALS_EVM_SUBMITTER = "0x201624cBa366250D08bCdA95e6eF64151687A447";
+const GOVERNANCE_ADDRESS  = process.env.GOVERNANCE_ADDRESS || "0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3";
+const REWARD_DISTRIBUTOR  = process.env.REWARD_DISTRIBUTOR_ADDRESS || "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8";
+const BAALS_EVM_SUBMITTER = process.env.BAALS_EVM_SUBMITTER || "0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc";
 
 const STATE_NAMES = ["Pending","Active","Canceled","Defeated","Succeeded","Queued","Expired","Executed"];
 
@@ -29,7 +29,7 @@ async function main() {
   const governance = await hre.ethers.getContractAt("ResurgenceGovernance", GOVERNANCE_ADDRESS, signer);
   const rd = await hre.ethers.getContractAt("RewardDistributor", REWARD_DISTRIBUTOR, signer);
 
-  const RELAY_MINTER_ROLE = hre.ethers.id("RELAY_MINTER_ROLE"); // keccak256("RELAY_MINTER_ROLE")
+  const RELAY_MINTER_ROLE = await rd.RELAY_MINTER_ROLE();
   log(`RELAY_MINTER_ROLE: ${RELAY_MINTER_ROLE}`);
 
   const calldata    = rd.interface.encodeFunctionData("grantRole", [RELAY_MINTER_ROLE, BAALS_EVM_SUBMITTER]);
@@ -93,7 +93,7 @@ async function main() {
       const tx = await governance.execute(targets, values, calldatas, descHash);
       const receipt = await tx.wait();
       log(`Executed! tx: ${receipt.hash}`);
-      const hasRole = await rd.hasRole(hre.ethers.id("RELAY_MINTER_ROLE"), BAALS_EVM_SUBMITTER);
+      const hasRole = await rd.hasRole(RELAY_MINTER_ROLE, BAALS_EVM_SUBMITTER);
       log(`RELAY_MINTER_ROLE granted to BaaLS: ${hasRole}`);
       if (hasRole) log("✅ Phase 13.4 complete — BaaLS can now call mintForRelay");
       return;

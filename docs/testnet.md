@@ -31,6 +31,7 @@ deployments are historical. Everything below was verified from the host and the 
 | SP1DormancyVerifier (real) | `0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F` |
 | DEADTEST demo token | `0x4567E150eb6dE906Fd3e33850f9f6CcB8e5b0666` |
 | DEADTEST staking pool | `0xc3FD7768A43cE0d28E018534Dc0B705D7F172314` |
+| BaaLS EVM submitter (rotated) | `0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc` |
 
 The deployer EOA `0x42060A5Fc138ee019BC3F777B51c6490A1b881f0` holds no privileged role. It
 holds a **1,000,000 RESURGE testnet premint** for governance bootstrap; 10,000 RESURGE and
@@ -45,6 +46,7 @@ The test wallet must delegate to itself before it has voting power.
 - `npm run audit:live`: **0 failures, 4 warnings** (manager has no `RATE_SETTER_ROLE` getter;
   no CCIP receiver; historical legacy timelock canceller; testnet premint).
 - Strict `checkRoles.js`: no unexpected EOA role holders.
+- BaaLS EVM submitter `0x01DD…B6Bc` holds `DORMANCY_ORACLE_ROLE` on the registry and `RELAY_MINTER_ROLE` on the distributor (both via governance, 2026-12-13). The previous key `0x2016…a447` was exposed in a public test vector; its roles were renounced on the old hub and its balance swept.
 
 ## Verification commands
 

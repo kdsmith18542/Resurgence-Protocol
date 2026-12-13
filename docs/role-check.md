@@ -52,7 +52,33 @@ A DEADTEST demo pool was then created through governance at `0xc3FD7768A43cE0d28
 The older runs below are kept as history; their orphaned-timelock and EOA findings describe the
 **previous** v4 deployment, not the fresh hub.
 
+## Key rotation — BaaLS EVM submitter, 2026-12-13
+
+The BaaLS EVM submitter key was committed in a public unit test
+(`src/evm_submitter.rs`, `test_evm_address_derivation`) and derived
+`0x201624cBa366250D08bCdA95e6eF64151687A447`. That address held
+`DORMANCY_ORACLE_ROLE` and `RELAY_MINTER_ROLE` on the old hub and
+`DORMANCY_ORACLE_ROLE` on the old claim registry, so it was treated as stolen.
+
+Remediation, all executed:
+
+| Action | Tx / evidence |
+| --- | --- |
+| Renounce `DORMANCY_ORACLE_ROLE` on old distributor | `0x7163813b34f7b24b32727ae9a15bd121d86ee97083d3523b412ea9bcdaf7a8a8` |
+| Renounce `RELAY_MINTER_ROLE` on old distributor | `0xe2e545fd7ab15c0e98ead4729439bbdf2d557ec249f830b03e3ba7d1ebe424af` |
+| Renounce `DORMANCY_ORACLE_ROLE` on old registry | `0x51feb31870b97171431283a31490fd8ba9049f41b345ee564a1b8901300c2621` |
+| Sweep old testnet balance to the replacement | `0xb7fb6ff3327bbfc3bd7e6a590f43f0ebaf63735eb082618c704db0aeca757f4a` |
+| Grant `DORMANCY_ORACLE_ROLE` to new key on fresh registry | proposal executed `0xe1a92589…3b16` |
+| Grant `RELAY_MINTER_ROLE` to new key on fresh distributor | proposal executed `0x07395970…eabc` |
+
+The replacement key is `0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc`, generated
+offline and stored only in `/etc/baals/evm.env` (0600, root). It is configured as
+BaaLS's `BAALS_EVM_PRIVATE_KEY`, and BaaLS logs `Signing address: 0x01dda203…eb6bc`.
+The exposed key remains in git history; it must never be reused. The current unit test
+uses the dummy key `0x…0001`.
+
 ## Run: Arbitrum Sepolia (421614), 2026-12-12
+
 
 Head block `337,272,357`. Manifest `deployments/resurgence-deployment-manifest-20260526T053050Z.json`.
 
