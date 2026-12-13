@@ -1,12 +1,13 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
-import { useAccount } from 'wagmi';
+import { useAccount, useReadContract } from 'wagmi';
 import { useState, useEffect } from 'react';
 import { ProposalState } from '@/types';
 import { formatTokenAmount, proposalStateLabel } from '@/lib/utils';
 import { fetchProposal, type SubgraphProposal } from '@/lib/graphql';
 import { useCastVote } from '@/hooks/useStakingActions';
 import { getContractAddress } from '@/lib/contracts';
+import { ABIS } from '@/lib/abis';
 import { useChainId } from 'wagmi';
 
 export default function ProposalDetailClient() {
@@ -21,6 +22,13 @@ export default function ProposalDetailClient() {
 
   const govAddress = getContractAddress(chainId, 'ResurgenceGovernance');
   const { castVote } = useCastVote(govAddress as `0x${string}`);
+  const { data: onChainState } = useReadContract({
+    abi: ABIS.ResurgenceGovernance,
+    address: govAddress as `0x${string}`,
+    functionName: 'state',
+    args: id ? [BigInt(id)] : undefined,
+    query: { enabled: !!govAddress && !!id, refetchInterval: 12_000 },
+  });
 
   useEffect(() => {
     (async () => {
@@ -76,12 +84,16 @@ export default function ProposalDetailClient() {
   const forPct = totalVotes > 0n ? Number(BigInt(proposal.forVotes) * 100n / totalVotes) : 0;
 
   let state: ProposalState;
-  if (proposal.executed) state = ProposalState.Executed;
+  if (onChainState !== undefined) {
+    // The Governor is authoritative and accounts for quorum. The old heuristic compared
+    // timestamps with a Polygon block time, so it mislabelled every Arbitrum proposal.
+    state = Number(onChainState) as ProposalState;
+  } else if (proposal.executed) state = ProposalState.Executed;
   else if (proposal.canceled) state = ProposalState.Canceled;
   else if (proposal.queued) state = ProposalState.Queued;
   else {
     const now = Math.floor(Date.now() / 1000);
-    const avgBlockTime = 2.3; // Polygon ~2.3s per block
+    const avgBlockTime = 2.3; // fallback only; on-chain state is preferred
     const startEst = Number(proposal.startBlock) * avgBlockTime;
     const endEst   = Number(proposal.endBlock)   * avgBlockTime;
     if (now < startEst) state = ProposalState.Pending;
