@@ -33,7 +33,7 @@ always pass the deployer and every known service key.
 
 A clean hub was deployed from `main` (`deployments/resurgence-deployment-manifest-20261213T190000Z.json`).
 The deployer EOA kept no role after the handover; `scripts/auditLiveAuthority.js` reports
-**0 failures / 5 warnings**:
+**0 failures / 4 warnings** (after the SP1 wiring proposal executed):
 
 ```text
 ok    ResurgeToken.DEFAULT_ADMIN_ROLE / TIMELOCK_ROLE -> timelock
@@ -43,8 +43,10 @@ ok    RewardDistributor.DEFAULT_ADMIN_ROLE / TIMELOCK_ROLE -> timelock
 warn  StakingPoolManager has no RATE_SETTER_ROLE getter (by design)
 warn  no CrossChainReceiver in this hub-only deployment
 warn  the historical legacy timelock still names an EOA canceller
-warn  SP1 verifier wiring proposal was queued; owner/verifier still pending at audit time
+ok    SP1DormancyVerifier.owner -> timelock; distributor verifier -> 0x481c3b5b...
 warn  1,000,000 RESURGE testnet premint (990,000 held after sending 10,000 to the test wallet)
+
+A DEADTEST demo pool was then created through governance at `0xc3FD7768A43cE0d28E018534Dc0B705D7F172314` (60s timelock after the wiring proposal shortened it from 1 hour).
 ```
 
 The older runs below are kept as history; their orphaned-timelock and EOA findings describe the
