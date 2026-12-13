@@ -186,6 +186,8 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     error LegacyClaimRegistry_RewardAmountMismatch();
     /// @notice No zk reward amount is configured for this source chain.
     error LegacyClaimRegistry_ZkRewardNotSet();
+    /// @notice zk dormancy claims must arrive with a proof through submitZkDormancyClaim.
+    error LegacyClaimRegistry_ZkClaimRequiresProof();
 
     // ── Events ────────────────────────────────────────────────────────────────
 
@@ -268,10 +270,15 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     }
 
     /// @notice Submits a legacy claim verified by the dormancy oracle
+    /// @dev The zk claim type is refused here on purpose: its reward is fixed per chain by
+    ///      governance and it must arrive with an on-chain proof (submitZkDormancyClaim).
+    ///      Otherwise the oracle path could mint a zk claim with a caller-chosen amount while
+    ///      skipping the verifier entirely.
     function submitLegacyClaim(
         LegacyClaim calldata claim,
         bytes calldata /* baalsAttestation */
     ) external onlyRole(DORMANCY_ORACLE_ROLE) whenNotPaused {
+        if (claim.claimType == LegacyClaimType.ZkDormancyProof) revert LegacyClaimRegistry_ZkClaimRequiresProof();
         _submitClaimInternal(claim, false);
     }
 

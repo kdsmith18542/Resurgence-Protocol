@@ -63,6 +63,8 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
 
     /// @notice Minting this amount would exceed the per-wallet epoch cap.
     error DormancyRewardController_UserCapExceeded();
+    /// @notice Epoch duration is outside the supported range.
+    error DormancyRewardController_InvalidEpochDuration();
 
     /// @notice Minting this amount would exceed the per-chain epoch cap.
     error DormancyRewardController_ChainCapExceeded();
@@ -227,7 +229,9 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
     /// @param walletAddress     Non-EVM wallet address that the proof covers.
     /// @param dormantSinceBlock Block height when the wallet's dormancy window started.
     /// @param currentBlock      Block height at proof generation time.
-    /// @param thresholdBlocks   Minimum dormancy window required (e.g. 26280 for ~5yr BTC).
+    /// @param thresholdBlocks   Minimum dormancy window required. BTC produces about 52,560
+    ///                          blocks a year, so ~5 years is about 262,800 blocks
+    ///                          (governance sets this via setMinThresholdBlocks).
     /// @param claim             The LegacyClaim being submitted; proofHash must match computed hash.
     function verifyZkProof(
         bytes calldata proof,
@@ -308,8 +312,12 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
     // ── Governance ────────────────────────────────────────────────────────────
 
     /// @notice Updates the epoch duration. Takes effect at the start of the next epoch reset.
+    /// @dev A zero duration would make _checkAndResetEpoch() advance on every call, silently
+    ///      disabling every epoch cap, so durations below one hour are refused. The upper bound
+    ///      keeps a typo from freezing the caps for years.
     /// @param duration New epoch duration in seconds.
     function setEpochDuration(uint256 duration) external onlyRole(TIMELOCK_ROLE) {
+        if (duration < 1 hours || duration > 365 days) revert DormancyRewardController_InvalidEpochDuration();
         epochDuration = duration;
     }
 

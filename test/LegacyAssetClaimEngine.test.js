@@ -137,6 +137,33 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
       await expect(legacyClaimRegistry.connect(oracle).submitLegacyClaim(claim, "0x"))
         .to.be.revertedWithCustomError(legacyClaimRegistry, "LegacyClaimRegistry_ClaimAlreadyConsumed");
     });
+
+    // The zk claim type carries a governance-fixed reward and must arrive with a proof.
+    // Letting the oracle path mint it would skip the verifier and let the caller pick the amount.
+    it("Should refuse a zk dormancy claim on the oracle path", async function () {
+      const claim = {
+        sourceChainId: BITCOIN_CHAIN,
+        sourceAddressHash: ADDR1_HASH,
+        evmWallet: user.address,
+        proofHash: ethers.ZeroHash,
+        sourceTxHash: ethers.ZeroHash,
+        claimType: 8, // ZkDormancyProof
+        confidenceTier: 2,
+        lastSeenTimestamp: Math.floor(Date.now() / 1000) - 1000,
+        dormancySeconds: 1000,
+        rewardAmount: ethers.parseEther("9000"), // caller-chosen, never authoritative
+        campaignId: 0
+      };
+
+      const balanceBefore = await resurgeToken.balanceOf(user.address);
+
+      await expect(legacyClaimRegistry.connect(oracle).submitLegacyClaim(claim, "0x"))
+        .to.be.revertedWithCustomError(legacyClaimRegistry, "LegacyClaimRegistry_ZkClaimRequiresProof");
+
+      expect(await resurgeToken.balanceOf(user.address)).to.equal(balanceBefore);
+      const claimId = await legacyClaimRegistry.getClaimId(claim);
+      expect(await legacyClaimRegistry.claimStatus(claimId)).to.equal(0); // None
+    });
   });
 
   describe("Policy Enforcement", function () {
@@ -293,6 +320,24 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
   });
 
   describe("Epoch Rate Limits", function () {
+    // A zero duration makes the controller reset its epoch on every call, which silently
+    // disables every per-epoch cap. The setter must refuse it.
+    it("Should reject a zero or out-of-range epoch duration", async function () {
+      await expect(dormancyRewardController.connect(timelock).setEpochDuration(0))
+        .to.be.revertedWithCustomError(dormancyRewardController, "DormancyRewardController_InvalidEpochDuration");
+
+      await expect(dormancyRewardController.connect(timelock).setEpochDuration(59))
+        .to.be.revertedWithCustomError(dormancyRewardController, "DormancyRewardController_InvalidEpochDuration");
+
+      await expect(dormancyRewardController.connect(timelock).setEpochDuration(366 * 86400))
+        .to.be.revertedWithCustomError(dormancyRewardController, "DormancyRewardController_InvalidEpochDuration");
+
+      // The default is untouched, and a sane value is still accepted.
+      expect(await dormancyRewardController.epochDuration()).to.equal(7 * 86400);
+      await dormancyRewardController.connect(timelock).setEpochDuration(86400);
+      expect(await dormancyRewardController.epochDuration()).to.equal(86400);
+    });
+
     it("Should enforce per-wallet maximum limits per epoch and reset properly", async function () {
       // Set low max per wallet per epoch limit (1000 tokens)
       await dormancyRewardController.connect(timelock).setMaxRewardPerWalletPerEpoch(ethers.parseEther("1000"));
