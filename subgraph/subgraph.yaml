@@ -259,6 +259,11 @@ templates:
         - RewardClaimEvent
         - ProtocolMetrics
         - ResurgeToken
+        - ProtocolFeePaidEvent
+        - ProtocolFeeUpdateEvent
+        - ProtocolFeeTreasury
+        - ProtocolFeePool
+        - ProtocolFeeConfig
       abis:
         - name: DeadCoinStakingPool
           file: ./abi/DeadCoinStakingPool.json
@@ -273,4 +278,8 @@ templates:
           handler: handleRewardRateUpdated
         - event: BridgeClaimed(indexed address,uint256,bytes32)
           handler: handleBridgeClaimed
+        - event: ProtocolFeePaid(indexed address,indexed address,uint256)
+          handler: handleProtocolFeePaid
+        - event: ProtocolFeeUpdated(uint256,uint256)
+          handler: handleProtocolFeeUpdated
       file: ./src/mappings/staking.ts

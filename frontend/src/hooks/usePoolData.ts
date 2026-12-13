@@ -4,7 +4,6 @@ import { ABIS } from '@/lib/abis';
 import { getContractAddress } from '@/lib/contracts';
 import { useAccount, useChainId } from 'wagmi';
 import { PoolInfo } from '@/types';
-import { formatAPR } from '@/lib/utils';
 
 const STAKING_POOL_MANAGER_ABI = ABIS.StakingPoolManager;
 const DEAD_COIN_POOL_ABI = ABIS.DeadCoinStakingPool;

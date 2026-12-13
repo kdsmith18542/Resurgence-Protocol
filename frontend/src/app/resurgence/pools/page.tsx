@@ -8,7 +8,7 @@ import ClaimModal from '@/components/ClaimModal';
 import { LoadingSpinner } from '@/components/StateComponents';
 import { useErc20Balance } from '@/hooks/useTokenData';
 import { ABIS } from '@/lib/abis';
-import { formatUSD, formatTokenAmount, formatAPR } from '@/lib/utils';
+import { formatTokenAmount, formatAPR, TOKEN_APR_LABEL, TOKEN_APR_NOTE } from '@/lib/utils';
 import { fetchPoolsWithUserPosition, getSubgraphUrl } from '@/lib/graphql';
 import { isSpokeChain, CHAIN_NAMES, getContractAddress } from '@/lib/contracts';
 import { stringToHex, pad } from 'viem';
@@ -27,7 +27,8 @@ function ResurgPoolCard({ pool, isSpoke, onStake, onUnstake, onClaim }: { pool: 
         </div>
         <div className="text-right">
           <p className="text-2xl font-bold text-green-400">{apr.toFixed(2)}%</p>
-          <p className="text-xs text-gray-400">APR</p>
+          <p className="text-xs text-gray-400">{TOKEN_APR_LABEL}</p>
+          <p className="text-[10px] text-gray-500">{TOKEN_APR_NOTE}</p>
         </div>
       </div>
 
@@ -45,8 +46,8 @@ function ResurgPoolCard({ pool, isSpoke, onStake, onUnstake, onClaim }: { pool: 
           <p className="text-sm text-yellow-400 font-medium">{formatTokenAmount(pool.userRewards)} RESURGE</p>
         </div>
         <div>
-          <p className="text-xs text-gray-400">TVL / Stakers</p>
-          <p className="text-sm text-white font-medium">${pool.tvl.toLocaleString()} <span className="text-gray-500">|</span> {pool.stakerCount}</p>
+          <p className="text-xs text-gray-400">Total Staked / Stakers</p>
+          <p className="text-sm text-white font-medium">{formatTokenAmount(pool.totalStaked)} <span className="text-gray-500">|</span> {pool.stakerCount}</p>
         </div>
       </div>
 
@@ -98,7 +99,7 @@ export default function PoolsPage() {
           rewardRate: BigInt(p.rewardRatePerSecond),
           userRewards: BigInt(p.position?.unclaimedRewards || '0'),
           tvl: Number(BigInt(p.totalStaked) / BigInt(1e18)),
-          apr: Number(BigInt(p.rewardRatePerSecond) * 365n * 86400n) / Number(BigInt(p.totalStaked || 1n)) * 100,
+          apr: formatAPR(BigInt(p.rewardRatePerSecond), BigInt(p.totalStaked)),
           stakerCount: Number(p.stakerCount || '0'),
           createdAt: p.createdAt || '',
         })));
@@ -214,8 +215,9 @@ export default function PoolsPage() {
         </div>
         {displayPools.length > 0 && (
           <div className="text-right">
-            <p className="text-2xl font-bold text-blue-400">{formatUSD(totalTVL)}</p>
-            <p className="text-sm text-gray-400">Total TVL</p>
+            <p className="text-2xl font-bold text-blue-400">{totalTVL.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>
+            <p className="text-sm text-gray-400">Total Staked (token units)</p>
+            <p className="text-[10px] text-gray-600">not USD — dead coins have no reliable price</p>
           </div>
         )}
       </div>

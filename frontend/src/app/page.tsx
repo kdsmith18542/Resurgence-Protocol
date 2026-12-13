@@ -29,7 +29,7 @@ export default function Home() {
         </div>
         <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
           <h3 className="text-lg font-semibold text-white mb-2">Earn RESURGE</h3>
-          <p className="text-sm text-gray-400">Rewards accrue per-second. Claim anytime. The longer you stake, the more you earn.</p>
+          <p className="text-sm text-gray-400">Rewards accrue per-second and are paid in RESURGE. Claim anytime — but these are token rewards, not a USD yield.</p>
         </div>
         <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
           <h3 className="text-lg font-semibold text-white mb-2">Govern the Protocol</h3>

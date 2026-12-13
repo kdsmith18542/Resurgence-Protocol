@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import ProtocolFeeNotice from '@/components/ProtocolFeeNotice';
 
 export default function DocsPage() {
   return (
@@ -10,7 +11,7 @@ export default function DocsPage() {
       <div className="bg-gray-800 rounded-xl p-5 border border-gray-700 mb-10">
         <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">On This Page</h2>
         <ul className="space-y-1 text-sm">
-          {['What Is Resurgence?', 'How Staking Works', 'RESURGE Token', 'Governance', 'Tokenomics', 'Security', 'Deployment'].map(s => (
+          {['What Is Resurgence?', 'How Staking Works', 'Staking Fees', 'RESURGE Token', 'Governance', 'Tokenomics', 'Security', 'Deployment'].map(s => (
             <li key={s}>
               <a href={`#${s.toLowerCase().replace(/\s+/g, '-').replace(/[?]/g, '')}`} className="text-blue-400 hover:text-blue-300 transition-colors">
                 {s}
@@ -41,7 +42,7 @@ export default function DocsPage() {
       <section id="how-staking-works" className="mb-12">
         <h2 className="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">How Staking Works</h2>
         <ol className="list-decimal list-inside space-y-3 text-gray-300">
-          <li><strong>Browse pools</strong> — Each pool represents one supported dead coin. APR varies by reward rate and total staked.</li>
+          <li><strong>Browse pools</strong> — Each pool represents one supported dead coin. The APR shown is token-denominated (RESURGE per year as a % of the RESURGE-equivalent stake) — it is not a USD yield. It varies by reward rate and total staked.</li>
           <li><strong>Approve</strong> — Before staking, approve the pool contract to transfer your dead coin tokens.</li>
           <li><strong>Stake</strong> — Deposit dead coin tokens. Rewards begin accruing per-second immediately.</li>
           <li><strong>Earn</strong> — RESURGE rewards accumulate every second, proportional to your share of the pool.</li>
@@ -59,8 +60,21 @@ export default function DocsPage() {
 
         <h3 className="text-lg font-semibold mt-6 mb-2">RESURGE Staking Pool</h3>
         <p className="text-gray-300">
-          RESURGE itself can also be staked in the native RESURGE staking pool for boosted yield. Early unstake (before
+          RESURGE itself can also be staked in the native RESURGE staking pool for boosted RESURGE rewards. Early unstake (before
           7 days) incurs a 5% penalty, which is burned. Voting power is retained while staked.
+        </p>
+      </section>
+
+      <section id="staking-fees" className="mb-12">
+        <h2 className="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">Staking Fees</h2>
+        <p className="text-gray-300 mb-3">
+          Claims from dead-coin pools carry a treasury fee. It is taken from the RESURGE rewards you claim, at claim
+          time, so the amount you receive is net of the fee.
+        </p>
+        <ProtocolFeeNotice />
+        <p className="text-gray-400 text-sm mt-3">
+          The fee rate is a governance parameter (default 10%, hard-capped at 30% by the pool contract). Pool APRs on
+          this site are gross, token-denominated rates — they do not account for the fee and are not USD returns.
         </p>
       </section>
 

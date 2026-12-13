@@ -6,7 +6,7 @@ import StatCard from '@/components/StatCard';
 import StakeModal from '@/components/StakeModal';
 import UnstakeModal from '@/components/UnstakeModal';
 import ClaimModal from '@/components/ClaimModal';
-import { formatTokenAmount } from '@/lib/utils';
+import { formatTokenAmount, formatAPR, TOKEN_APR_LABEL, TOKEN_APR_NOTE } from '@/lib/utils';
 import { useErc20Balance, useErc20Symbol } from '@/hooks/useTokenData';
 import { fetchPools, fetchUserPosition } from '@/lib/graphql';
 
@@ -66,6 +66,7 @@ export function ClientPage() {
   const userRewards = position ? BigInt(position.unclaimedRewards) : 0n;
   const displaySymbol = (symbol as string) || '???';
   const name = poolData?.deadCoinToken?.slice(0, 10) || 'Pool';
+  const apr = formatAPR(rewardRate, totalStaked);
 
   return (
     <div>
@@ -75,10 +76,9 @@ export function ClientPage() {
           <p className="text-gray-400 font-mono text-sm">{displaySymbol} &middot; {poolAddress?.slice(0, 10)}...</p>
         </div>
         <div className="text-right">
-          <p className="text-3xl font-bold text-green-400">
-            {totalStaked > 0n ? (Number(rewardRate * 365n * 86400n) / Number(totalStaked) * 100).toFixed(1) : '0'}%
-          </p>
-          <p className="text-sm text-gray-400">APR</p>
+          <p className="text-3xl font-bold text-green-400">{apr.toFixed(2)}%</p>
+          <p className="text-sm text-gray-400">{TOKEN_APR_LABEL}</p>
+          <p className="text-xs text-gray-500">{TOKEN_APR_NOTE}</p>
         </div>
       </div>
 
@@ -86,7 +86,7 @@ export function ClientPage() {
         <StatCard label="Total Staked" value={formatTokenAmount(totalStaked)} sub={displaySymbol} />
         <StatCard label="Your Stake" value={formatTokenAmount(userStaked)} sub={displaySymbol} />
         <StatCard label="Pending Rewards" value={formatTokenAmount(userRewards)} sub="RESURGE" />
-        <StatCard label="TVL" value={`$${(Number(totalStaked / BigInt(1e18))).toLocaleString()}`} />
+        <StatCard label="Reward Rate" value={formatTokenAmount(rewardRate * 86400n)} sub="RESURGE / day" />
       </div>
 
       <div className="flex gap-3 mb-8">

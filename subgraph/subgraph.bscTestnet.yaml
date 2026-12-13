@@ -9,7 +9,9 @@ dataSources:
     network: chapel
     source:
       abi: StakingPoolManager
-      address: "REPLACE_BSC_TESTNET_STAKING_POOL_MANAGER"
+      # Placeholder until the BSC testnet deployment is configured; graph-cli
+      # requires a valid 40-hex address to build this manifest.
+      address: "0x0000000000000000000000000000000000000000"
       startBlock: 0
     mapping:
       kind: ethereum/events
@@ -54,6 +56,11 @@ templates:
         - RewardClaimEvent
         - BridgeClaimEvent
         - ProtocolMetrics
+        - ProtocolFeePaidEvent
+        - ProtocolFeeUpdateEvent
+        - ProtocolFeeTreasury
+        - ProtocolFeePool
+        - ProtocolFeeConfig
       abis:
         - name: DeadCoinStakingPool
           file: ./abi/DeadCoinStakingPool.json
@@ -68,4 +75,8 @@ templates:
           handler: handleRewardRateUpdated
         - event: BridgeClaimed(indexed address,uint256,bytes32)
           handler: handleBridgeClaimed
+        - event: ProtocolFeePaid(indexed address,indexed address,uint256)
+          handler: handleProtocolFeePaid
+        - event: ProtocolFeeUpdated(uint256,uint256)
+          handler: handleProtocolFeeUpdated
       file: ./src/mappings/staking.ts

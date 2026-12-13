@@ -8,6 +8,9 @@ export function generateStaticParams() {
   ];
 }
 
+// Static export: only the paths above are emitted, no on-demand fallback.
+export const dynamicParams = false;
+
 export default function Page() {
   return <ClientPage />;
 }

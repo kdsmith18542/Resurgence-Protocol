@@ -145,6 +145,58 @@ type ProtocolMetrics @entity {
   updatedAt: BigInt!
 }
 
+type ProtocolFeeTreasury @entity {
+  id: Bytes! # treasury address
+  treasury: Bytes!
+  totalAmount: BigInt!
+  feeCount: BigInt!
+  firstPaidAt: BigInt!
+  lastPaidAt: BigInt!
+  updatedAtBlock: BigInt!
+  updatedAtTx: Bytes!
+}
+
+type ProtocolFeePool @entity {
+  id: Bytes! # pool address
+  pool: StakingPool!
+  totalAmount: BigInt!
+  feeCount: BigInt!
+  firstPaidAt: BigInt!
+  lastPaidAt: BigInt!
+  updatedAtBlock: BigInt!
+  updatedAtTx: Bytes!
+}
+
+type ProtocolFeePaidEvent @entity(immutable: true) {
+  id: Bytes! # tx hash + log index
+  pool: StakingPool!
+  treasury: Bytes!
+  amount: BigInt!
+  timestamp: BigInt!
+  blockNumber: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+}
+
+type ProtocolFeeUpdateEvent @entity(immutable: true) {
+  id: Bytes! # tx hash + log index
+  oldBps: BigInt!
+  newBps: BigInt!
+  timestamp: BigInt!
+  blockNumber: BigInt!
+  transactionHash: Bytes!
+  logIndex: BigInt!
+}
+
+type ProtocolFeeConfig @entity {
+  id: ID! # "protocol-fee-config"
+  currentBps: BigInt!
+  defaultBps: BigInt!
+  updatedAt: BigInt!
+  updatedAtBlock: BigInt!
+  updatedAtTx: Bytes!
+}
+
 type LegacyClaim @entity {
   id: Bytes! # the claimId
   sourceChainId: Bytes!

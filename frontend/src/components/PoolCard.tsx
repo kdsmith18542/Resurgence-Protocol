@@ -1,6 +1,6 @@
 'use client';
 import { PoolInfo } from '@/types';
-import { formatTokenAmount, formatAPR } from '@/lib/utils';
+import { formatTokenAmount, formatAPR, TOKEN_APR_LABEL, TOKEN_APR_NOTE } from '@/lib/utils';
 import Link from 'next/link';
 
 interface PoolCardProps {
@@ -25,7 +25,8 @@ export default function PoolCard({ pool, isSpoke, onStake, onUnstake, onClaim }:
         </div>
         <div className="text-right">
           <p className="text-2xl font-bold text-green-400">{apr.toFixed(2)}%</p>
-          <p className="text-xs text-gray-400">APR</p>
+          <p className="text-xs text-gray-400">{TOKEN_APR_LABEL}</p>
+          <p className="text-[10px] text-gray-500">{TOKEN_APR_NOTE}</p>
         </div>
       </div>
 
@@ -43,8 +44,8 @@ export default function PoolCard({ pool, isSpoke, onStake, onUnstake, onClaim }:
           <p className="text-sm text-yellow-400 font-medium">{formatTokenAmount(pool.userRewards)} RESURGE</p>
         </div>
         <div>
-          <p className="text-xs text-gray-400">TVL / Stakers</p>
-          <p className="text-sm text-white font-medium">${pool.tvl.toLocaleString()} <span className="text-gray-500">|</span> {pool.stakerCount}</p>
+          <p className="text-xs text-gray-400">Total Staked / Stakers</p>
+          <p className="text-sm text-white font-medium">{formatTokenAmount(pool.totalStaked)} <span className="text-gray-500">|</span> {pool.stakerCount}</p>
         </div>
       </div>
 

@@ -9,7 +9,7 @@ import ClaimModal from '@/components/ClaimModal';
 import { LoadingSpinner } from '@/components/StateComponents';
 import { useErc20Balance } from '@/hooks/useTokenData';
 import { ABIS } from '@/lib/abis';
-import { formatUSD } from '@/lib/utils';
+import { formatAPR } from '@/lib/utils';
 import { fetchPoolsWithUserPosition, getSubgraphUrl } from '@/lib/graphql';
 import { isSpokeChain, CHAIN_NAMES, getContractAddress } from '@/lib/contracts';
 import { stringToHex, pad } from 'viem';
@@ -47,7 +47,7 @@ export default function PoolsPage() {
           rewardRate: BigInt(p.rewardRatePerSecond),
           userRewards: BigInt(p.position?.unclaimedRewards || '0'),
           tvl: Number(BigInt(p.totalStaked) / BigInt(1e18)),
-          apr: Number(BigInt(p.rewardRatePerSecond) * 365n * 86400n) / Number(BigInt(p.totalStaked || 1n)) * 100,
+          apr: formatAPR(BigInt(p.rewardRatePerSecond), BigInt(p.totalStaked)),
           stakerCount: Number(p.stakerCount || '0'),
           createdAt: p.createdAt || '',
         })));
@@ -165,8 +165,9 @@ export default function PoolsPage() {
         </div>
         {displayPools.length > 0 && (
           <div className="text-right">
-            <p className="text-2xl font-bold text-blue-400">{formatUSD(totalTVL)}</p>
-            <p className="text-sm text-gray-400">Total TVL</p>
+            <p className="text-2xl font-bold text-blue-400">{totalTVL.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>
+            <p className="text-sm text-gray-400">Total Staked (token units)</p>
+            <p className="text-[10px] text-gray-600">not USD — dead coins have no reliable price</p>
           </div>
         )}
       </div>

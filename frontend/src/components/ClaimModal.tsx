@@ -3,6 +3,7 @@ import { useSimulateContract, useGasPrice } from 'wagmi';
 import { useClaimRewards, useBridgeClaim } from '@/hooks/useStakingActions';
 import { formatTokenAmount } from '@/lib/utils';
 import { ABIS } from '@/lib/abis';
+import ProtocolFeeNotice from '@/components/ProtocolFeeNotice';
 
 interface ClaimModalProps {
   isOpen: boolean;
@@ -63,6 +64,8 @@ export default function ClaimModal({ isOpen, onClose, poolAddress, pendingReward
             <span>{estimatedCost} native</span>
           </div>
         )}
+
+        <ProtocolFeeNotice className="mb-3" />
 
         <button
           onClick={handleClaim}

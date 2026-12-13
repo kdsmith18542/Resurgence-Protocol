@@ -20,7 +20,7 @@ export default function ResurgenceDashboard() {
         <Link href="/resurgence/pools" className="bg-gray-800 rounded-xl p-6 border border-gray-700 hover:border-blue-500 transition-all flex flex-col justify-between">
           <div>
             <h3 className="text-lg font-semibold text-white mb-2">Staking Pools</h3>
-            <p className="text-sm text-gray-400">Inspect TVL, APR, staker counts, and active pool parameters.</p>
+            <p className="text-sm text-gray-400">Inspect staked amounts, token-denominated APR, staker counts, and active pool parameters.</p>
           </div>
           <span className="text-blue-400 text-xs mt-4 font-semibold uppercase tracking-wider">Explore Pools →</span>
         </Link>
@@ -67,8 +67,8 @@ export default function ResurgenceDashboard() {
 
         <Link href="/resurgence/treasury" className="bg-gray-800 rounded-xl p-6 border border-gray-700 hover:border-red-500 transition-all flex flex-col justify-between">
           <div>
-            <h3 className="text-lg font-semibold text-white mb-2">Treasury & Burn</h3>
-            <p className="text-sm text-gray-400">Collected operator fees, treasury holdings, and RESURGE supply offset burns.</p>
+            <h3 className="text-lg font-semibold text-white mb-2">Treasury & Fees</h3>
+            <p className="text-sm text-gray-400">How the protocol fee on dead-coin claims works — fee totals are not indexed yet.</p>
           </div>
           <span className="text-red-400 text-xs mt-4 font-semibold uppercase tracking-wider">View Treasury →</span>
         </Link>

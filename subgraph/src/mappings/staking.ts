@@ -4,6 +4,8 @@ import {
   RewardsClaimed,
   RewardRateUpdated,
   BridgeClaimed,
+  ProtocolFeePaid,
+  ProtocolFeeUpdated,
 } from '../../generated/templates/DeadCoinStakingPool/DeadCoinStakingPool'
 import {
   User,
@@ -14,12 +16,20 @@ import {
   BridgeClaimEvent,
   ProtocolMetrics,
   ResurgeToken as ResurgeTokenEntity,
+  ProtocolFeeTreasury,
+  ProtocolFeePool,
+  ProtocolFeePaidEvent,
+  ProtocolFeeUpdateEvent,
+  ProtocolFeeConfig,
 } from '../../generated/schema'
 import { Address, BigInt, Bytes, log } from '@graphprotocol/graph-ts'
 import { ZERO_BI, ONE_BI, getEventId, getPositionId } from '../utils'
 
 const RESURGE_TOKEN_ID = 'resurge-token'
 const PROTOCOL_METRICS_ID = 'protocol-metrics'
+const PROTOCOL_FEE_CONFIG_ID = 'protocol-fee-config'
+// Mirrors DeadCoinStakingPool.initialize(): protocolFeeBps = 1000 (10%).
+const DEFAULT_PROTOCOL_FEE_BPS = BigInt.fromI32(1000)
 
 function getOrCreateUser(address: Address): User {
   let id = Bytes.fromHexString(address.toHexString())
@@ -251,4 +261,73 @@ export function handleBridgeClaimed(event: BridgeClaimed): void {
   claimEvent.blockNumber = event.block.number
   claimEvent.transactionHash = event.transaction.hash
   claimEvent.save()
+}
+
+export function handleProtocolFeePaid(event: ProtocolFeePaid): void {
+  let poolAddress = event.params.pool
+  let amount = event.params.amount
+  let treasuryId = Bytes.fromHexString(event.params.treasury.toHexString())
+  let pool = getOrCreatePool(poolAddress, event.block.timestamp)
+
+  let treasury = ProtocolFeeTreasury.load(treasuryId)
+  if (treasury == null) {
+    treasury = new ProtocolFeeTreasury(treasuryId)
+    treasury.treasury = treasuryId
+    treasury.totalAmount = ZERO_BI
+    treasury.feeCount = ZERO_BI
+    treasury.firstPaidAt = event.block.timestamp
+  }
+  treasury.totalAmount = treasury.totalAmount.plus(amount)
+  treasury.feeCount = treasury.feeCount.plus(ONE_BI)
+  treasury.lastPaidAt = event.block.timestamp
+  treasury.updatedAtBlock = event.block.number
+  treasury.updatedAtTx = event.transaction.hash
+  treasury.save()
+
+  let poolFee = ProtocolFeePool.load(pool.id)
+  if (poolFee == null) {
+    poolFee = new ProtocolFeePool(pool.id)
+    poolFee.pool = pool.id
+    poolFee.totalAmount = ZERO_BI
+    poolFee.feeCount = ZERO_BI
+    poolFee.firstPaidAt = event.block.timestamp
+  }
+  poolFee.totalAmount = poolFee.totalAmount.plus(amount)
+  poolFee.feeCount = poolFee.feeCount.plus(ONE_BI)
+  poolFee.lastPaidAt = event.block.timestamp
+  poolFee.updatedAtBlock = event.block.number
+  poolFee.updatedAtTx = event.transaction.hash
+  poolFee.save()
+
+  let feeEvent = new ProtocolFeePaidEvent(getEventId(event))
+  feeEvent.pool = pool.id
+  feeEvent.treasury = treasuryId
+  feeEvent.amount = amount
+  feeEvent.timestamp = event.block.timestamp
+  feeEvent.blockNumber = event.block.number
+  feeEvent.transactionHash = event.transaction.hash
+  feeEvent.logIndex = event.logIndex
+  feeEvent.save()
+}
+
+export function handleProtocolFeeUpdated(event: ProtocolFeeUpdated): void {
+  let config = ProtocolFeeConfig.load(PROTOCOL_FEE_CONFIG_ID)
+  if (config == null) {
+    config = new ProtocolFeeConfig(PROTOCOL_FEE_CONFIG_ID)
+    config.defaultBps = DEFAULT_PROTOCOL_FEE_BPS
+  }
+  config.currentBps = event.params.newBps
+  config.updatedAt = event.block.timestamp
+  config.updatedAtBlock = event.block.number
+  config.updatedAtTx = event.transaction.hash
+  config.save()
+
+  let updateEvent = new ProtocolFeeUpdateEvent(getEventId(event))
+  updateEvent.oldBps = event.params.oldBps
+  updateEvent.newBps = event.params.newBps
+  updateEvent.timestamp = event.block.timestamp
+  updateEvent.blockNumber = event.block.number
+  updateEvent.transactionHash = event.transaction.hash
+  updateEvent.logIndex = event.logIndex
+  updateEvent.save()
 }

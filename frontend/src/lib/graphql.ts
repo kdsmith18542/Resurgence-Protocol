@@ -413,3 +413,110 @@ export async function fetchUser(userAddress: string): Promise<{
     }
   `).then((d: any) => d?.user || null);
 }
+
+export interface ProtocolFeeTreasuryTotal {
+  id: string;
+  treasury: string;
+  totalAmount: string;
+  feeCount: string;
+  firstPaidAt: string;
+  lastPaidAt: string;
+}
+
+export interface ProtocolFeePoolTotal {
+  id: string;
+  totalAmount: string;
+  feeCount: string;
+  lastPaidAt: string;
+  pool: { id: string; poolAddress: string; deadCoinToken: string };
+}
+
+export interface ProtocolFeeEventRow {
+  id: string;
+  amount: string;
+  timestamp: string;
+  blockNumber: string;
+  transactionHash: string;
+  treasury: string;
+  pool: { id: string; poolAddress: string; deadCoinToken: string };
+}
+
+export interface ProtocolFeeConfigData {
+  id: string;
+  currentBps: string;
+  defaultBps: string;
+  updatedAt: string;
+}
+
+export interface TreasuryData {
+  treasuries: ProtocolFeeTreasuryTotal[];
+  pools: ProtocolFeePoolTotal[];
+  events: ProtocolFeeEventRow[];
+  config: ProtocolFeeConfigData | null;
+}
+
+/**
+ * Treasury totals and recent protocol fee rows, aggregated by the subgraph from
+ * `ProtocolFeePaid` / `ProtocolFeeUpdated`. Returns null when the subgraph URL
+ * is unavailable or the query fails, so callers can fall back to an honest
+ * "not indexed yet" state instead of rendering unverified numbers.
+ */
+export async function fetchTreasuryData(
+  recentFeeCount: number = 25,
+  chainId?: number
+): Promise<TreasuryData | null> {
+  return query(`
+    {
+      protocolFeeTreasuries(first: 1000, orderBy: totalAmount, orderDirection: desc) {
+        id
+        treasury
+        totalAmount
+        feeCount
+        firstPaidAt
+        lastPaidAt
+      }
+      protocolFeePools(first: 10, orderBy: totalAmount, orderDirection: desc) {
+        id
+        totalAmount
+        feeCount
+        lastPaidAt
+        pool {
+          id
+          poolAddress
+          deadCoinToken
+        }
+      }
+      protocolFeePaidEvents(
+        first: ${recentFeeCount},
+        orderBy: timestamp,
+        orderDirection: desc
+      ) {
+        id
+        amount
+        timestamp
+        blockNumber
+        transactionHash
+        treasury
+        pool {
+          id
+          poolAddress
+          deadCoinToken
+        }
+      }
+      protocolFeeConfig(id: "protocol-fee-config") {
+        id
+        currentBps
+        defaultBps
+        updatedAt
+      }
+    }
+  `, chainId).then((d: any) => {
+    if (!d) return null;
+    return {
+      treasuries: d.protocolFeeTreasuries || [],
+      pools: d.protocolFeePools || [],
+      events: d.protocolFeePaidEvents || [],
+      config: d.protocolFeeConfig || null,
+    } as TreasuryData;
+  });
+}
