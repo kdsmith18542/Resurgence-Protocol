@@ -56,6 +56,18 @@ function getOrCreatePosition(
   return position
 }
 
+function updateMetricsStakers(delta: BigInt, timestamp: BigInt): void {
+  let metrics = ProtocolMetrics.load(PROTOCOL_METRICS_ID)
+  if (metrics == null) return
+  if (delta.gt(ZERO_BI)) {
+    metrics.totalStakers = metrics.totalStakers.plus(delta)
+  } else if (metrics.totalStakers.ge(delta.neg())) {
+    metrics.totalStakers = metrics.totalStakers.minus(delta.neg())
+  }
+  metrics.updatedAt = timestamp
+  metrics.save()
+}
+
 function updateMetricsTVL(delta: BigInt, timestamp: BigInt): void {
   let metrics = ProtocolMetrics.load(PROTOCOL_METRICS_ID)
   if (metrics == null) return
@@ -112,6 +124,7 @@ export function handleResurgeStaked(event: StakedEvent): void {
   pool.save()
 
   updateMetricsTVL(amount, event.block.timestamp)
+  if (wasNewPosition) updateMetricsStakers(ONE_BI, event.block.timestamp)
 
   let stakingEvent = new StakingEvent(getEventId(event))
   stakingEvent.user = userId
@@ -151,7 +164,8 @@ export function handleResurgeUnstaked(event: UnstakedEvent): void {
   if (pool.totalStaked.ge(amount)) {
     pool.totalStaked = pool.totalStaked.minus(amount)
   }
-  if (position.stakedAmount.isZero()) {
+  let becameEmpty = position.stakedAmount.isZero()
+  if (becameEmpty) {
     if (pool.stakerCount.gt(ZERO_BI)) {
       pool.stakerCount = pool.stakerCount.minus(ONE_BI)
     }
@@ -160,6 +174,7 @@ export function handleResurgeUnstaked(event: UnstakedEvent): void {
 
   let negAmount = ZERO_BI.minus(amount)
   updateMetricsTVL(negAmount, event.block.timestamp)
+  if (becameEmpty) updateMetricsStakers(ZERO_BI.minus(ONE_BI), event.block.timestamp)
 
   let stakingEvent = new StakingEvent(getEventId(event))
   stakingEvent.user = userId
