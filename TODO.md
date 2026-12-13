@@ -25,7 +25,7 @@
 - [x] ResurgenceGovernance: OZ Governor + TimelockControl, block-based voting window, 4% quorum, 1,000 RESURGE threshold (deploy-script defaults)
 - [x] Cross-chain contracts: LayerZeroBridge, ResurgeBridgeToken, GovernanceHub, GovernanceSpokeChain (NOTE: LayerZero approach superseded — Phase 10 uses Chainlink CCIP instead; these contracts are reference only)
 
-### Tests (561 passing as of December 2026)
+### Tests (570 passing as of December 2026)
 - [x] ResurgeToken.test.js: ERC20Votes, ERC20Permit, ERC20Capped, burn, pausable, UUPS
 - [x] DeadCoinStakingPool.test.js: stake/unstake/claim, rewards, access control, pause, upgrade
 - [x] ResurgeStakingPool.test.js: boost, penalty, compound, delegation, access control, upgrade
@@ -114,8 +114,8 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
   - [ ] **Legal review** — including whether using exit desk fees to buy back and burn RESURGE raises securities risk (blocking before any real-money deploy; see [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md))
 - [ ] **Pre-audit contract findings to resolve** — three independent reviews found nothing critical or high. Every finding with its disposition is in [`docs/contract-reviews.md`](docs/contract-reviews.md).
   - [x] **`setMinStakeDuration` is bounded (medium):** capped at `MAX_MIN_STAKE_DURATION` (365 days), so a long duration can no longer overflow `userStakedAt + minStakeDuration` and panic every `unstake`
-  - [x] **Per-epoch reward cap is real now:** `maxRewardPerEpoch` is charged per chain per one-day epoch on both the mint and `releaseClaim` paths and raises the previously-dead `RewardCapExceeded`; a cap of 0 means uncapped (`_chargeEpoch`)
-  - [x] **Source-transaction replay:** `consumedSourceTxHashes` rejects a second claim naming an already-minted source transaction
+  - [x] **Per-epoch reward cap is real now:** `maxRewardPerEpoch` is charged per chain per one-day epoch on the legacy, zk and `releaseClaim` paths and raises the previously-dead `RewardCapExceeded`; a cap of 0 means uncapped (`_chargeEpoch`)
+  - [x] **Source-transaction replay:** `consumedSourceTxHashes` rejects a second claim naming an already-minted source transaction, on the legacy, permissionless and zk paths, and `releaseClaim` re-checks it because a quarantined claim reserves neither its proof nor its transaction while it waits
   - [x] **Chain policy disable actually disables:** a `claimPolicyConfigured` flag stops `setClaimPolicy(X, {enabled:false})` from falling back to the enabled default policy
   - [x] **A paused RESURGE pool can be retired:** `setRewardRate` is no longer pause-gated
   - [x] **Boost multiplier is bounded:** `setMaxBoost` is capped by `MAX_BOOST_BPS_CEILING` (10x), so governance cannot raise the multiplier far enough to overflow reward maths and freeze exits. Boost is still applied retroactively at claim time, which remains open
