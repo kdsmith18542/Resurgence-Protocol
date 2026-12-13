@@ -571,6 +571,9 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     /**
      * @dev Gap for future storage variables.
      */
-    /// @dev Reduced from 40 to 34: six relay rate-limit slots were added above.
-    uint256[34] private __gap;
+    /// @dev Sized so the whole layout keeps the 53 slots first deployed on testnet
+    ///      (9 variables + a 44-slot gap): 22 slots of variables above + 31 = 53.
+    ///      Earlier versions shrank the gap by fewer slots than they added, which
+    ///      pushed the end of the layout 3 slots past what deployed proxies reserved.
+    uint256[31] private __gap;
 }
