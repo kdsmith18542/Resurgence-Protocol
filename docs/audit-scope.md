@@ -308,10 +308,44 @@ npx hardhat run scripts/checkUpgrades.js            # upgrade-safety gate (stora
 forge test                                          # Foundry suites under test/fuzz
 ```
 
-`scripts/checkUpgrades.js` exists in the repository and checks implementation rules plus storage
-compatibility against `.openzeppelin/*.json`. `TODO.md` still lists it as missing under Phase A;
-that item is stale as of this package. Nothing here asserts that any of these commands pass — they
-have not been run for this document.
+`scripts/checkUpgrades.js` checks implementation rules plus storage compatibility against
+`.openzeppelin/*.json`, and `scripts/checkAuditRefs.js` verifies that every `Contract.sol:LINE`
+reference in this document still points at real code (wired into CI, so the package cannot rot as
+the code moves).
+
+Last run on `main`, 2026-12-13: `hardhat test` **570 passing, 1 pending** (the pending case is the
+Arbitrum fork rehearsal, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test`
+**71 passing**, `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 17/17.
+
+### 9.1 Deployment does not match this build
+
+`scripts/verifyDeployedBytecode.js` reads each core proxy's EIP-1967 implementation slot from chain
+and compares the deployed code with this repository's artifacts. Against the Arbitrum Sepolia hub
+(`subgraph/subgraph.yaml` addresses) on 2026-12-13: **1 of 8 match exactly** — only
+`ResurgenceTimelockController`, which is also the only one with neither immutables nor an upgrade
+path, so the method is sound and the other seven genuinely differ.
+
+A length or metadata difference cannot by itself say *why*, so the deployed code was probed for
+selectors that only exist in recent source:
+
+| Probe | Deployed |
+| --- | --- |
+| `LegacyClaimRegistry_SourceTxAlreadyConsumed(bytes32)` (added with the source-tx replay guard) | **absent** |
+| `MAX_REWARD_RATE()` (added with the reward-rate bound) | **absent** |
+| `ClaimMinted(bytes32,address,uint256)` (long-standing) | present |
+| `stake(uint256,address)` (long-standing) | present |
+
+So the live deployment **predates the hardening in this repository**: the epoch cap, source-replay
+guard, rate bound, boost ceiling and retirement guard are all in this source and not on chain.
+Two consequences, both of which matter for the engagement:
+
+1. The audit covers code that is **not yet deployed**. That is the normal direction of travel
+   (audit, then deploy) — but a reviewer must not treat the testnet hub as a rehearsal of this
+   revision, and Phase B's "live verification" items in `TODO.md` cannot be confirmed against it.
+2. A redeploy of this revision is required before the testnet hub can be cited as evidence that the
+   fixes behave as tested.
+
+Re-run after any deploy: `RPC_URL=<arbitrum-sepolia-rpc> node scripts/verifyDeployedBytecode.js`.
 
 ## 10. Contact
 
