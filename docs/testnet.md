@@ -125,6 +125,10 @@ the bitcoin/dogecoin cap to 2,000/epoch 10,000 (`0x7e8e…b8a2`). ChronoNode now
 submission state when a new proof replaces an address's old attestation (`is_replaced_by`), so a
 re-attestation no longer needs a daemon restart.
 
+The subgraph at block 337,491,972 reports the live claim as `Minted` (type 5, 1,200) and the old
+type-0 claim as `Rejected` with `Quarantined` → `Rejected` events; the two earlier canaries are also
+`Minted` at 400 each.
+
 ## SP1 rebuild
 
 The guest was rebuilt from ChronoNode `fix/sp1-public-values-recipient` (merged PR #4):
