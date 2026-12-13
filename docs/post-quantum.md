@@ -64,10 +64,10 @@ No Caddyfile, `sshd_config` or Ansible is in this repository. Everything starts 
 inventory, and every version-dependent statement is left to that check.
 
 ```bash
-ssh grindsquad 'cat /etc/caddy/Caddyfile; caddy version; openssl version; uname -a'
-ssh grindsquad 'sudo ss -ltnp'                  # what listens, and on which interface
+ssh hashhard-dedi 'cat /etc/caddy/Caddyfile; caddy version; openssl version; uname -a'
+ssh hashhard-dedi 'sudo ss -ltnp'                  # what listens, and on which interface
 ssh -Q kex                                      # client KEX list
-ssh grindsquad 'ssh -Q kex; ssh -Q key'         # server KEX and host-key lists
+ssh hashhard-dedi 'ssh -Q kex; ssh -Q key'         # server KEX and host-key lists
 sudo sshd -T | grep -i kexalgorithms            # effective config, not the file on disk
 openssl s_client -groups ? </dev/null 2>&1 | head -30   # local client: groups this OpenSSL knows
 ```
@@ -79,7 +79,7 @@ outranks everything here.
 ### 3.1 SSH
 
 Target: add hybrid KEX, never replace the defaults. In `/etc/ssh/sshd_config`, and (for the deploy
-host only) under `Host grindsquad` in `~/.ssh/config`:
+host only) under `Host hashhard-dedi` in `~/.ssh/config`:
 
 ```
 KexAlgorithms +mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
@@ -92,7 +92,7 @@ KexAlgorithms +mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
   `sudo sshd -t && sudo systemctl reload sshd`, and drop any rejected name. The usable set depends
   entirely on the version on the box, so none is asserted here.
 - Verify negotiation, not configuration:
-  `ssh -o KexAlgorithms=mlkem768x25519-sha256 -v grindsquad true 2>&1 | grep -i 'kex:'`.
+  `ssh -o KexAlgorithms=mlkem768x25519-sha256 -v hashhard-dedi true 2>&1 | grep -i 'kex:'`.
 - Residual risk, stated plainly: hybrid KEX protects the session key, not the server's identity. Host
   authentication stays Ed25519/ECDSA/RSA, so a future CRQC could still impersonate the host. PQ host
   keys are a `[WATCH]` item, not part of this plan.
@@ -218,10 +218,23 @@ supporting both doubles the audit surface for no benefit.
 Current state: on-chain the blob is discarded (`contracts/LegacyClaimRegistry.sol:279`) and authority is
 the caller's role (`:280`); the ed25519 fields exist only in the dead distributor path
 (`contracts/RewardDistributor.sol:484-485`) and are audit-only by design (`:468-469`). The envelope to
-migrate is therefore **off-chain**, in BaaLS/ChronoNode, whose source is not in this repository —
-`agents.md:127-131` is the only description (ChronoNode signs a `DormancyProof` and POSTs to BaaLS
-`/api/v1/oracle/attest`; EVMSubmitter relays). Plan against that description and confirm the real
-schema on the host.
+migrate is therefore **off-chain**, in the BaaLS and ChronoNode repositories that sit beside this one on
+the build host:
+
+- `baals/contracts/oracle-wasm/src/lib.rs:66-87` defines the real envelope, `DormancyProof`, with
+  `version`, `chain_id`, `address`, `dormant_since_block`, `current_block`, `threshold_blocks`,
+  `signer_pubkey`, `signature`, `evm_wallet`, `claim_type`, `confidence_tier`, `source_tx_hash`,
+  `zk_proof` and `public_inputs`. `OracleAttestation` (`:89-105`) wraps it with BaaLS's own key and
+  signature.
+- `DormancyProof::canonical_message()` (`:107+`) already builds the signed byte string and *starts with
+  the `version` field*, so the migration below extends an existing versioned format rather than
+  inventing one.
+- ChronoNode builds the on-chain public inputs in `chrononode/crates/chrononode-core/src/zkvm.rs:106`
+  (it passes `proof.public_values` through unchanged) and the guest program lives at
+  `chrononode/crates/chrononode-zkvm-program/src/main.rs`.
+
+Confirm the deployed schema matches those files before relying on it: the host copy is authoritative
+for what is actually running.
 
 ### 5.1 Envelope v2
 
