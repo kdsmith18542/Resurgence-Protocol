@@ -397,4 +397,44 @@ describe("ResurgeStakingPool (Upgradeable)", function () {
       expect(await resurgePool.totalStakedSupply()).to.equal(STAKE_AMOUNT);
     });
   });
+
+  describe("Staked vote checkpoints", function () {
+    it("counts a stake as self-delegated weight", async function () {
+      await resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address);
+      expect(await resurgePool.getStakedVotes(user1.address)).to.equal(STAKE_AMOUNT);
+    });
+
+    it("moves the weight when staked votes are delegated", async function () {
+      await resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address);
+      await resurgePool.connect(user1).delegateStakedVotes(user2.address);
+
+      expect(await resurgePool.getStakedVotes(user1.address)).to.equal(0n);
+      expect(await resurgePool.getStakedVotes(user2.address)).to.equal(STAKE_AMOUNT);
+    });
+
+    it("aggregates weight from several delegators", async function () {
+      await resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address);
+      await resurgePool.connect(user2).stake(STAKE_AMOUNT, user2.address);
+      await resurgePool.connect(user2).delegateStakedVotes(user1.address);
+
+      expect(await resurgePool.getStakedVotes(user1.address)).to.equal(STAKE_AMOUNT * 2n);
+      expect(await resurgePool.getStakedVotes(user2.address)).to.equal(0n);
+    });
+
+    it("removes weight on unstake and answers for a past block", async function () {
+      await resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address);
+      const stakeBlock = await ethers.provider.getBlockNumber();
+      await mine(5);
+
+      await resurgePool.connect(user1).unstake(STAKE_AMOUNT);
+
+      // Current state reflects the withdrawal...
+      expect(await resurgePool.getStakedVotes(user1.address)).to.equal(0n);
+      expect(await resurgePool.totalStakedSupply()).to.equal(0n);
+
+      // ...while the historical lookup still reports the weight as it stood then.
+      expect(await resurgePool.getPastStakedVotes(user1.address, stakeBlock)).to.equal(STAKE_AMOUNT);
+      expect(await resurgePool.getPastTotalStakedSupply(stakeBlock)).to.equal(STAKE_AMOUNT);
+    });
+  });
 });
