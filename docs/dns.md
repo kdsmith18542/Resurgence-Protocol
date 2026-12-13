@@ -95,11 +95,11 @@ database; 0.35 migrated cleanly and is the version to keep until an upgrade is r
 
 ## Migration from `baals.network`
 
-The frontend currently lives at `resurge.baals.network`, the subgraph at
-`subgraph.baals.network`, and ChronoNode at `chrono.baals.network`. Keep those names resolving to
-the same host and redirect them to the new ones rather than deleting them: the running frontend
-build and the SP1 verifier configuration reference them, and a dead hostname breaks a published
-site that users already have open.
+The canonical frontend is now `resurge.cc` and the canonical subgraph is
+`subgraph.resurge.cc`; `resurge.baals.network`, `subgraph.baals.network` and `chrono.baals.network`
+remain as aliases. Keep them resolving to the same host and redirect them rather than deleting them:
+an older published build may still reference them, and a dead hostname breaks a site that users
+already have open.
 
 ## Verification
 

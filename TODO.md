@@ -162,7 +162,7 @@ The items below wait until Phase A is done.
 - [ ] **Seed DEX liquidity** — Uniswap v3 or Camelot RESURGE/ETH pool on Arbitrum
 - [ ] **Exit desk buyback** — after the RESURGE pool exists: write a time-weighted price source (at least 30 minutes, minimum-liquidity check), have it audited, deploy `UniswapV3SwapAdapter` with the USDC and ETH paths, and approve both through the timelock (a Camelot pool would need its own adapter). Until then the burn half of exit desk fees waits in `BuybackBurner`. See `docs/exit-desk-launch-values.md`
 - [ ] **Wire monitoring** — import `monitoring/tenderly-alerts.json`, `monitoring/defender-sentinel.json`, deploy Forta bot
-- [ ] **Frontend already live** at resurge.baals.network (VPS static export via rsync; Fleek/IPFS is optional)
+- [x] **Frontend live** at https://resurge.cc (VPS static export via rsync on `hashhard-dedi`; Fleek/IPFS is optional). The old `resurge.baals.network` name remains an alias
 
 ### Optional improvements
 - [x] Foundry fuzz tests — `test/fuzz/LegacyClaimFuzz.t.sol` (10 fuzz tests, 256 runs each): claim lifecycle state machine, ID determinism, RBAC, re-submission semantics
