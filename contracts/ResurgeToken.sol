@@ -31,6 +31,11 @@ contract ResurgeToken is
     bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
     bytes32 public constant TIMELOCK_ROLE = keccak256("TIMELOCK_ROLE");
 
+    /// @notice RESURGE burned since this version went live. Every burn lowers `cap()` by the same
+    ///         amount, so burned tokens can never be minted again.
+    /// @dev Burns made before the upgrade that added this are not counted (they already freed cap room).
+    uint256 public totalBurned;
+
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
         _disableInitializers();
@@ -74,6 +79,18 @@ contract ResurgeToken is
         _mint(to, amount);
     }
 
+    /// @notice The supply cap set at deployment, before burns are taken off.
+    function initialCap() public view returns (uint256) {
+        return super.cap();
+    }
+
+    /// @notice Maximum supply that can exist now: the initial cap minus everything burned.
+    /// @dev `ERC20CappedUpgradeable._update` checks new mints against this. Invariant after the
+    ///      upgrade: totalSupply() + totalBurned <= initialCap(), so this never underflows.
+    function cap() public view override returns (uint256) {
+        return super.cap() - totalBurned;
+    }
+
     /// @dev Internal function to authorize an upgrade
     /// @param newImplementation Address of the new implementation
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
@@ -84,6 +101,8 @@ contract ResurgeToken is
         internal
         override(ERC20Upgradeable, ERC20PausableUpgradeable, ERC20VotesUpgradeable, ERC20CappedUpgradeable)
     {
+        // Count every burn (burn, burnFrom, or any internal _burn) before the cap check runs.
+        if (to == address(0)) totalBurned += amount;
         super._update(from, to, amount);
     }
 
@@ -97,7 +116,8 @@ contract ResurgeToken is
     }
 
     /**
-     * @dev Gap for future storage variables.
+     * @dev Gap for future storage variables. Was 50; one slot now holds `totalBurned`, which sits
+     *      before the gap, so the layout of existing proxies is unchanged.
      */
-    uint256[50] private __gap;
+    uint256[49] private __gap;
 }
