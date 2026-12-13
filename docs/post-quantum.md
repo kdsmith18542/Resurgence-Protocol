@@ -24,7 +24,7 @@ Signer identities are from `docs/role-check.md` (live testnet reads), not assume
 | 6 | Admin roles, timelock, multisig | `docs/role-check.md:42-47`, `:66-73`, `:81-87`; upgrades gated by `TIMELOCK_ROLE` (`contracts/ResurgeToken.sol:96`, `contracts/RewardDistributor.sol:569`, `contracts/LegacyClaimRegistry.sol:625`) | Code changes, role grants, verifier swaps | A CRQC recovers an EOA key from its public key and takes the role. There is **no multisig in the live role table yet** — holders are EOAs (`docs/role-check.md:42-47`, `:66-72`) | **Forgery-now, and it dominates**: it bypasses every cap |
 | 7 | Other role-gated mint paths | `mintForRelay` needs `RELAY_MINTER_ROLE` + relay key (`contracts/RewardDistributor.sol:267`, `:272-274`); `mintForBridge` needs `authorizedBridges[msg.sender]` (`:346`); votes are `msg.sender` only (no `castVoteBySig` in `contracts/ResurgenceGovernance.sol`) | Bounded minting; governance | No signature surface — key compromise only | Key-compromise class, not PQ-specific |
 | 8 | Frontend wallet connectors | `frontend/src/config/wagmi.ts:25-29` (injected, Coinbase Wallet, WalletConnect) | User-signed transactions | User keys, not protocol keys; the protocol cannot migrate them | Out of our control |
-| 9 | TLS to the hosts and SSH to the VPS | Caddy on `198.71.49.148` serving `/var/www/resurge.baals.network/` (`agents.md:90-93`); deploy by `rsync` over SSH (`:66`); subgraph admin and IPFS over SSH tunnels (`:82-84`, `:94-95`) | Confidentiality of deploy traffic, env values, BaaLS/ChronoNode payloads (`:127-131`), subgraph admin | **Store-now-decrypt-later**: recorded sessions decrypt later. Includes operator keys and the legacy-address ↔ EVM-wallet link before it is published | SN-DL is happening now; mitigation is fixing it, not detecting it |
+| 9 | TLS to the hosts and SSH to the VPS | Caddy on `40.160.34.83` (`hashhard-dedi`) serving `/var/www/resurge/` for both `resurge.cc` and `resurge.baals.network` (`agents.md:90-93`); deploy by `rsync` over SSH (`:66`); subgraph admin and IPFS over SSH tunnels (`:82-84`, `:94-95`) | Confidentiality of deploy traffic, env values, BaaLS/ChronoNode payloads (`:127-131`), subgraph admin | **Store-now-decrypt-later**: recorded sessions decrypt later. Includes operator keys and the legacy-address ↔ EVM-wallet link before it is published | SN-DL is happening now; mitigation is fixing it, not detecting it |
 
 Two structural facts shape the rest: the EVM has no post-quantum verification precompile, so
 "swappable verifier" always means a contract call; and the frontend is a static export
@@ -71,6 +71,43 @@ ssh hashhard-dedi 'ssh -Q kex; ssh -Q key'         # server KEX and host-key lis
 sudo sshd -T | grep -i kexalgorithms            # effective config, not the file on disk
 openssl s_client -groups ? </dev/null 2>&1 | head -30   # local client: groups this OpenSSL knows
 ```
+
+### 3.0 Measured on the host (2026-12-13)
+
+The commands above were run against `hashhard-dedi` (`40.160.34.83`, the host that replaced
+`198.71.49.148`). Results, so the two subsections below stop being conditional:
+
+| Item | Measured | Consequence |
+| --- | --- | --- |
+| Server SSH | `OpenSSH_10.2p1 Ubuntu-2ubuntu3.8` | Knows both hybrid KEX families |
+| Effective `sshd -T` KexAlgorithms | `mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,…` | **Hybrid KEX is already first in the list — nothing to add** |
+| Negotiated by default | `sntrup761x25519-sha512@openssh.com` | Deploys are **already** hybrid-PQ, from this workstation, with no config change |
+| Workstation SSH | `OpenSSH_9.6p1` | Does not know `mlkem768x25519-sha256` (needs ≥ 9.9), so it falls back to `sntrup761` |
+| Host OpenSSL | `OpenSSL 3.5.5` | ML-KEM capable |
+| Caddy | `2.6.2` | **Not PQ-capable** — see §3.2 |
+| TLS offered by Caddy | `TLS_AES_128_GCM_SHA256`, temp key `X25519` | Classical only |
+| `X25519MLKEM768` offered to Caddy | `ssl/tls alert handshake failure` (alert 40) | Caddy has no PQ group at all |
+| Public listeners | `baalsd` on `0.0.0.0:18080`, `chrononode-cli` on `0.0.0.0:18100` | **See the warning below — this outranks the rest of §3** |
+
+Two conclusions change the plan:
+
+- **§3.1 is already done on the server.** The `+mlkem768x25519-sha256,…` edit is unnecessary; the
+  Debian/Ubuntu OpenSSH 10.x default ordering already prefers hybrid and the box negotiates
+  `sntrup761x25519-sha512@openssh.com` by default. What remains is *client* coverage: anything older
+  than OpenSSH 9.9 cannot use ML-KEM and silently settles for `sntrup761`. Both are PQ-hybrid, so
+  this is a version-currency task, not a gap to close.
+- **§3.2 cannot be fixed by configuration.** Caddy 2.6.2 is a 2022 build on a Go toolchain that
+  predates `X25519MLKEM768`; offering that group gets a handshake failure, so there is no flag or
+  Caddyfile directive that turns it on. PQ TLS needs a Caddy upgrade to a build on Go ≥ 1.24
+  (Caddy ≥ 2.10), after which Go enables the hybrid group by default. That is a package upgrade on a
+  host serving five other projects, so it wants a maintenance window, not a reload.
+
+**Still outstanding, and it outranks this section:** both backends answer on public interfaces —
+`baalsd` on `0.0.0.0:18080` and `chrononode-cli` on `0.0.0.0:18100` — so they are reachable directly,
+bypassing Caddy, HSTS and every TLS setting discussed here. The comment at the top of
+`/etc/caddy/Caddyfile` states the intended rule ("backends bind `127.0.0.1` only, Caddy alone faces
+the net"); these two units do not follow it. Rebinding them to loopback is a service-unit change and
+needs a check that no consumer uses the public port directly, so it is recorded rather than done.
 
 Record it in the ops runbook. If `ss` shows BaaLS on `18080` (`agents.md:127`) or the subgraph admin
 port reachable on a public interface rather than through Caddy or an SSH tunnel, fix that first — it
@@ -324,5 +361,7 @@ document); #11 after #9 (an envelope the registry cannot verify is just more dat
    side is enforceable.
 6. Which multisig, and does it support PQ validation? Neither vendor nor address is recorded here
    (`docs/role-check.md:180-191` states the requirement, not the implementation).
-7. Actual OpenSSH, Caddy/Go and OpenSSL versions on `198.71.49.148`? §3 answers it; until then §3.1 and
-   §3.2 are conditional. And is the BaaLS `18080` listener behind Caddy or directly on the internet?
+7. ~~Actual OpenSSH, Caddy/Go and OpenSSL versions? Is the BaaLS `18080` listener behind Caddy?~~
+   **Answered 2026-12-13, see §3.0.** OpenSSH 10.2p1 (hybrid KEX already default), Caddy 2.6.2
+   (no PQ TLS group — needs ≥ 2.10), OpenSSL 3.5.5. And no: `18080` and `18100` are bound to
+   `0.0.0.0`, so they are directly on the internet, which is the open item that matters most.

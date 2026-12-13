@@ -144,7 +144,8 @@ made. Options and a recommendation for each:
   - [x] Inventory and threat ranking, including the finding that the live `LegacyClaimRegistry.submitLegacyClaim` path discards the BaaLS attestation blob (`:279`) and authorises purely on the caller's role, so no on-chain attestation envelope exists today
   - [x] Ordered roadmap marked `[NOW]` / `[BEFORE MAINNET]` / `[POST-AUDIT]` / `[WATCH]`
   - [ ] `[NOW]` — fix the admin/authority gaps first (they dominate a quantum threat and are fixable today): see the two role blockers above
-  - [ ] `[BEFORE MAINNET]` — hybrid PQ TLS/SSH on the VPS and frontend, with the verification commands in the plan run on the host
+  - [x] `[BEFORE MAINNET]` — **hybrid PQ SSH is already live**: the host runs OpenSSH 10.2p1 whose default `KexAlgorithms` leads with `mlkem768x25519-sha256`, and a default connection from an OpenSSH 9.6 client negotiates `sntrup761x25519-sha512@openssh.com`, so every deploy is hybrid today with no config change. Remaining is client currency: below 9.9 a client cannot use ML-KEM and falls back to `sntrup761` (still hybrid). Measured in [`docs/post-quantum.md`](docs/post-quantum.md) §3.0
+  - [ ] `[BEFORE MAINNET]` — **PQ TLS is blocked on a Caddy upgrade, not configuration.** The host runs Caddy 2.6.2, built on a Go toolchain that predates `X25519MLKEM768`: offering that group gets a TLS handshake failure, and the negotiated temp key is plain `X25519`. Caddy ≥ 2.10 (Go ≥ 1.24) enables the hybrid group by default. This is a package upgrade on a host serving five other projects, so it needs a maintenance window
   - [ ] `[BEFORE MAINNET]` — put the signature scheme inside the EIP-712 digest so old and new attestations cannot be replayed against each other
   - [ ] `[POST-AUDIT]` — add a second verifier behind the existing timelock-set address and run a dual-verify window
 
