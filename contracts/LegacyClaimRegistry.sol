@@ -154,6 +154,9 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     error LegacyClaimRegistry_ClaimAlreadyConsumed(bytes32 claimId);
     /// @notice Proof hash has already been used in a previously processed claim.
     error LegacyClaimRegistry_ProofAlreadyConsumed(bytes32 proofHash);
+
+    /// @notice Raised when a claim names a source transaction already used by another claim.
+    error LegacyClaimRegistry_SourceTxAlreadyConsumed(bytes32 sourceTxHash);
     /// @notice Claim is quarantined and cannot be released without RISK_MANAGER_ROLE.
     error LegacyClaimRegistry_ClaimQuarantined(bytes32 claimId);
     /// @notice Claim is not in Pending state; operation requires Pending status.
@@ -306,6 +309,9 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         if (claim.proofHash != bytes32(0) && consumedProofs[claim.proofHash]) {
             revert LegacyClaimRegistry_ProofAlreadyConsumed(claim.proofHash);
         }
+        if (claim.sourceTxHash != bytes32(0) && consumedSourceTxHashes[claim.sourceTxHash]) {
+            revert LegacyClaimRegistry_SourceTxAlreadyConsumed(claim.sourceTxHash);
+        }
 
         if (claim.campaignId != 0) {
             Campaign memory campaign = campaigns[claim.campaignId];
@@ -330,9 +336,13 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
             emit LegacyClaimSubmitted(claimId, claim.sourceChainId, claim.evmWallet, claim.claimType, claim.rewardAmount);
             emit ClaimQuarantined(claimId, "Auto-quarantine triggered");
         } else {
+            _chargeEpoch(claim.sourceChainId, claim.rewardAmount);
             consumedClaims[claimId] = true;
             if (claim.proofHash != bytes32(0)) {
                 consumedProofs[claim.proofHash] = true;
+            }
+            if (claim.sourceTxHash != bytes32(0)) {
+                consumedSourceTxHashes[claim.sourceTxHash] = true;
             }
 
             claimStatus[claimId] = ClaimStatus.Minted;
@@ -469,9 +479,13 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         LegacyClaim memory claim = claims[claimId];
         if (claim.evmWallet == address(0)) revert LegacyClaimRegistry_InvalidAddress();
 
+        _chargeEpoch(claim.sourceChainId, claim.rewardAmount);
         consumedClaims[claimId] = true;
         if (claim.proofHash != bytes32(0)) {
             consumedProofs[claim.proofHash] = true;
+        }
+        if (claim.sourceTxHash != bytes32(0)) {
+            consumedSourceTxHashes[claim.sourceTxHash] = true;
         }
 
         claimStatus[claimId] = ClaimStatus.Minted;
@@ -524,6 +538,7 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         ClaimPolicy calldata policy
     ) external onlyRole(TIMELOCK_ROLE) {
         claimPolicies[sourceChainId] = policy;
+        claimPolicyConfigured[sourceChainId] = true;
         emit PolicyUpdated(sourceChainId, policy.enabled);
     }
 
@@ -581,11 +596,29 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
 
     // ── Internal Helpers ──────────────────────────────────────────────────────
 
-    /// @dev Returns the effective policy for a chain: chain-specific if set and enabled, else default.
+    /// @dev Charges one claim's reward against its per-epoch cap. A cap of 0 means uncapped.
+    function _chargeEpoch(bytes32 sourceChainId, uint256 amount) internal {
+        ClaimPolicy memory policy = _getPolicy(sourceChainId);
+        if (policy.maxRewardPerEpoch == 0) {
+            return;
+        }
+        // A chain-specific policy is capped per chain; claims that fall back to the default
+        // policy share one global cap, matching "across all claims of this policy".
+        bytes32 scope = claimPolicyConfigured[sourceChainId] ? sourceChainId : bytes32(0);
+        uint256 epoch = block.timestamp / REWARD_EPOCH_DURATION;
+        uint256 minted = epochRewardsMinted[scope][epoch];
+        if (minted + amount > policy.maxRewardPerEpoch) {
+            revert LegacyClaimRegistry_RewardCapExceeded();
+        }
+        epochRewardsMinted[scope][epoch] = minted + amount;
+    }
+
+    /// @dev Returns the effective policy for a chain: chain-specific once configured, else default.
+    ///      A configured-but-disabled chain policy is returned as-is, so setting enabled=false
+    ///      really disables the chain instead of silently falling back to the default policy.
     function _getPolicy(bytes32 sourceChainId) internal view returns (ClaimPolicy memory) {
-        ClaimPolicy memory policy = claimPolicies[sourceChainId];
-        if (policy.enabled) {
-            return policy;
+        if (claimPolicyConfigured[sourceChainId]) {
+            return claimPolicies[sourceChainId];
         }
         return defaultPolicy;
     }
@@ -629,6 +662,19 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
 
     /// @notice Fixed RESURGE reward (wei) per zk dormancy claim, by source chain. 0 = disabled.
     mapping(bytes32 => uint256) public zkRewardPerClaim;
+
+    /// @notice Prevents two claims from naming the same source-chain transaction.
+    mapping(bytes32 => bool) public consumedSourceTxHashes;
+
+    /// @notice True once setClaimPolicy has been called for a chain, even if it disabled the chain.
+    /// @dev Distinguishes "never configured" (fall back to default) from "configured as disabled".
+    mapping(bytes32 => bool) public claimPolicyConfigured;
+
+    /// @notice RESURGE minted per source chain per epoch, for maxRewardPerEpoch enforcement.
+    mapping(bytes32 => mapping(uint256 => uint256)) public epochRewardsMinted;
+
+    /// @notice Length of a reward-cap epoch. A policy with maxRewardPerEpoch == 0 is uncapped.
+    uint256 public constant REWARD_EPOCH_DURATION = 1 days;
 }
 
 interface IDormancyRewardController {

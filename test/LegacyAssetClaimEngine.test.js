@@ -495,4 +495,160 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
         .to.be.revertedWithCustomError(legacyClaimRegistry, "AccessControlUnauthorizedAccount");
     });
   });
+
+  // ── Governance levers that the policy struct documents but previously ignored ──
+
+  function makeClaim(over = {}) {
+    return {
+      sourceChainId: BITCOIN_CHAIN,
+      sourceAddressHash: ADDR1_HASH,
+      evmWallet: user.address,
+      proofHash: ethers.ZeroHash,
+      sourceTxHash: ethers.ZeroHash,
+      claimType: 4, // SignatureDormancyProof
+      confidenceTier: 2,
+      lastSeenTimestamp: Math.floor(Date.now() / 1000) - 1000,
+      dormancySeconds: 1000,
+      rewardAmount: ethers.parseEther("100"),
+      campaignId: 0,
+      ...over
+    };
+  }
+
+  function makePolicy(over = {}) {
+    return {
+      enabled: true,
+      transferToVaultEnabled: true,
+      burnProofEnabled: true,
+      lockProofEnabled: true,
+      signatureProofEnabled: true,
+      rpcEvidenceEnabled: true,
+      explorerEvidenceEnabled: true,
+      zkProofEnabled: true,
+      minDormancySeconds: 100,
+      minHistoricalBalance: 0,
+      maxRewardPerClaim: ethers.parseEther("10000"),
+      maxRewardPerEpoch: ethers.parseEther("100000"),
+      minConfidenceTier: 0,
+      ...over
+    };
+  }
+
+  describe("Source transaction replay protection", function () {
+    it("Rejects a second claim that names an already-minted source transaction", async function () {
+      const sourceTxHash = ethers.keccak256(ethers.toUtf8Bytes("bitcoin-tx-1"));
+
+      await legacyClaimRegistry.connect(oracle).submitLegacyClaim(
+        makeClaim({ sourceTxHash, rewardAmount: ethers.parseEther("100") }),
+        "0x"
+      );
+
+      await expect(
+        legacyClaimRegistry.connect(oracle).submitLegacyClaim(
+          makeClaim({
+            sourceTxHash,
+            sourceAddressHash: ethers.keccak256(ethers.toUtf8Bytes("other-address")),
+            rewardAmount: ethers.parseEther("50")
+          }),
+          "0x"
+        )
+      ).to.be.revertedWithCustomError(legacyClaimRegistry, "LegacyClaimRegistry_SourceTxAlreadyConsumed");
+    });
+
+    it("Still allows claims that carry no source transaction hash", async function () {
+      await legacyClaimRegistry.connect(oracle).submitLegacyClaim(
+        makeClaim({ rewardAmount: ethers.parseEther("100") }),
+        "0x"
+      );
+
+      await expect(
+        legacyClaimRegistry.connect(oracle).submitLegacyClaim(
+          makeClaim({
+            sourceAddressHash: ethers.keccak256(ethers.toUtf8Bytes("address-2")),
+            rewardAmount: ethers.parseEther("100")
+          }),
+          "0x"
+        )
+      ).to.emit(legacyClaimRegistry, "LegacyClaimSubmitted");
+    });
+  });
+
+  describe("Chain policy disable", function () {
+    it("Disables a chain when a configured policy sets enabled=false", async function () {
+      await legacyClaimRegistry.connect(timelock).setClaimPolicy(BITCOIN_CHAIN, makePolicy({ enabled: false }));
+
+      await expect(legacyClaimRegistry.connect(oracle).submitLegacyClaim(makeClaim(), "0x"))
+        .to.be.revertedWithCustomError(legacyClaimRegistry, "LegacyClaimRegistry_PolicyValidationFailed");
+    });
+
+    it("Re-enables the chain when the policy is set back to enabled=true", async function () {
+      await legacyClaimRegistry.connect(timelock).setClaimPolicy(BITCOIN_CHAIN, makePolicy({ enabled: false }));
+      await legacyClaimRegistry.connect(timelock).setClaimPolicy(BITCOIN_CHAIN, makePolicy({ enabled: true }));
+
+      await expect(legacyClaimRegistry.connect(oracle).submitLegacyClaim(makeClaim(), "0x"))
+        .to.emit(legacyClaimRegistry, "ClaimMinted");
+    });
+  });
+
+  describe("Per-epoch reward cap", function () {
+    it("Reverts once the configured per-epoch cap is exceeded", async function () {
+      await legacyClaimRegistry.connect(timelock).setDefaultPolicy(
+        makePolicy({ maxRewardPerEpoch: ethers.parseEther("150") })
+      );
+
+      await legacyClaimRegistry.connect(oracle).submitLegacyClaim(
+        makeClaim({ rewardAmount: ethers.parseEther("100") }),
+        "0x"
+      );
+
+      await expect(
+        legacyClaimRegistry.connect(oracle).submitLegacyClaim(
+          makeClaim({
+            sourceAddressHash: ethers.keccak256(ethers.toUtf8Bytes("cap-address-2")),
+            rewardAmount: ethers.parseEther("100")
+          }),
+          "0x"
+        )
+      ).to.be.revertedWithCustomError(legacyClaimRegistry, "LegacyClaimRegistry_RewardCapExceeded");
+    });
+
+    it("Treats maxRewardPerEpoch == 0 as uncapped", async function () {
+      await legacyClaimRegistry.connect(timelock).setDefaultPolicy(makePolicy({ maxRewardPerEpoch: 0 }));
+
+      for (let i = 0; i < 3; i++) {
+        await legacyClaimRegistry.connect(oracle).submitLegacyClaim(
+          makeClaim({
+            sourceAddressHash: ethers.keccak256(ethers.toUtf8Bytes(`uncapped-${i}`)),
+            rewardAmount: ethers.parseEther("100")
+          }),
+          "0x"
+        );
+      }
+
+      // 300 ether minted in one epoch with no cap configured.
+      expect(await resurgeToken.balanceOf(user.address)).to.equal(ethers.parseEther("300"));
+    });
+
+    it("Shares one cap across every chain that falls back to the default policy", async function () {
+      await legacyClaimRegistry.connect(timelock).setDefaultPolicy(
+        makePolicy({ maxRewardPerEpoch: ethers.parseEther("150") })
+      );
+
+      await legacyClaimRegistry.connect(oracle).submitLegacyClaim(
+        makeClaim({ rewardAmount: ethers.parseEther("100") }),
+        "0x"
+      );
+
+      // A claim on a different chain also uses the default policy, so it shares the same cap.
+      await expect(
+        legacyClaimRegistry.connect(oracle).submitLegacyClaim(
+          makeClaim({
+            sourceChainId: ethers.encodeBytes32String("ethereum"),
+            rewardAmount: ethers.parseEther("100")
+          }),
+          "0x"
+        )
+      ).to.be.revertedWithCustomError(legacyClaimRegistry, "LegacyClaimRegistry_RewardCapExceeded");
+    });
+  });
 });

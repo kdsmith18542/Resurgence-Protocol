@@ -25,7 +25,7 @@
 - [x] ResurgenceGovernance: OZ Governor + TimelockControl, block-based voting window, 4% quorum, 1,000 RESURGE threshold (deploy-script defaults)
 - [x] Cross-chain contracts: LayerZeroBridge, ResurgeBridgeToken, GovernanceHub, GovernanceSpokeChain (NOTE: LayerZero approach superseded — Phase 10 uses Chainlink CCIP instead; these contracts are reference only)
 
-### Tests (351 passing in CI as of December 2026)
+### Tests (550 passing as of December 2026)
 - [x] ResurgeToken.test.js: ERC20Votes, ERC20Permit, ERC20Capped, burn, pausable, UUPS
 - [x] DeadCoinStakingPool.test.js: stake/unstake/claim, rewards, access control, pause, upgrade
 - [x] ResurgeStakingPool.test.js: boost, penalty, compound, delegation, access control, upgrade
@@ -111,7 +111,14 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
   - [x] **Governance windows are counted in blocks, but the defaults were written for 12-second blocks.** On Arbitrum One (~0.25 s blocks) `VOTING_PERIOD=50400` is about 3.5 hours, not the week the docs claim. `ResurgenceGovernance` is not upgradeable, so `scripts/lib/governanceTiming.js` now converts the intended durations (default 1 day delay, 7 day vote) into per-chain block counts, refuses a mainnet window under 2 days, and every deploy script logs the resolved values. `test/GovernanceTiming.test.js` covers it.
 - [ ] **Phase C — economics:** (in-repo work done) published emission schedule and per-pool budgets, pool admission rules and launch bootstrap plan in [`docs/economics.md`](docs/economics.md); frontend now labels every rate as a RESURGE-denominated token APR and no longer prices dead-coin TVL in dollars; 10%/30% treasury fee disclosure added to the docs, pool flows and claim modal; treasury fees are now indexed by the subgraph and shown on the treasury page
   - [ ] **Legal review** — including whether using exit desk fees to buy back and burn RESURGE raises securities risk (blocking before any real-money deploy; see [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md))
-- [ ] **Pre-audit contract findings to resolve** — three independent reviews of the core contracts found nothing critical or high, but recorded two medium lock/rate-domain issues in `ResurgeStakingPool` and a set of "the documented governance lever is not implemented" gaps in `LegacyClaimRegistry` (per-epoch cap, source-tx replay, reachable quarantine, chain policy disable). Full list with dispositions in [`docs/contract-reviews.md`](docs/contract-reviews.md)
+- [ ] **Pre-audit contract findings to resolve** — three independent reviews found nothing critical or high. Every finding with its disposition is in [`docs/contract-reviews.md`](docs/contract-reviews.md).
+  - [x] **Per-epoch reward cap is real now:** `maxRewardPerEpoch` is charged per chain per one-day epoch on both the mint and `releaseClaim` paths and raises the previously-dead `RewardCapExceeded`; a cap of 0 means uncapped (`_chargeEpoch`)
+  - [x] **Source-transaction replay:** `consumedSourceTxHashes` rejects a second claim naming an already-minted source transaction
+  - [x] **Chain policy disable actually disables:** a `claimPolicyConfigured` flag stops `setClaimPolicy(X, {enabled:false})` from falling back to the enabled default policy
+  - [x] **A paused RESURGE pool can be retired:** `setRewardRate` is no longer pause-gated
+  - [ ] **Quarantine is still unreachable** — nothing sets `ClaimStatus.Pending`, so `markClaimQuarantined` always reverts. Needs a decision: add a Pending submission state, or drop the function
+  - [ ] **`minHistoricalBalance` cannot be enforced** — the claim struct carries no historical-balance field, so enforcing it needs a struct/ABI change
+  - [ ] **⛔ Medium — the lock is per position, not per token:** stake 1 wei, wait `minStakeDuration`, add a large amount, then unstake in the next block and pay no penalty. Fixing it means re-locking on top-up or tracking per-deposit lots, which changes staking economics, so it stays deliberately unchanged pending a decision
 - [ ] **Phase D — audit:** (scope done) [`docs/audit-scope.md`](docs/audit-scope.md) now covers all 31 in-scope contracts and every mint/burn path with its guard, and the exit desk has its own pre-audit review with dispositions in [`docs/exit-desk-review.md`](docs/exit-desk-review.md) (no critical/high/medium findings); remaining is the external engagement of a single-chain v1 audit (listed under external gates)
 - [ ] **Phase E — expansion:** spoke chains, non-EVM claims and the relay only after their own audits
 - [ ] **Ongoing — post-quantum readiness** — plan written in [`docs/post-quantum.md`](docs/post-quantum.md), with every signature/key surface inventoried and cited:
