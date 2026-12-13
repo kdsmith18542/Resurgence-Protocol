@@ -91,7 +91,8 @@
 ### ⛔ Launch blockers from the December 2026 review
 A full review in December 2026 found security and economics issues that must be fixed before an audit or mainnet.
 The detailed findings are kept in the private plan, not in this public repo. Order of work:
-- [ ] **Phase A — harden reward minting:** fix the reward-claim, proof-verification and relay minting paths before any further testnet work; keep those claim types switched off on testnets until then
+- [x] **Phase A — harden reward minting:** fix the reward-claim, proof-verification and relay minting paths (done in PR #2)
+- [ ] **Phase A — finish the minting fixes outside the contracts:** update the zk program to send the new proof fields, choose the per-chain reward and dormancy limits, epoch cap and relayer limits, and decide who holds the direct mint role; keep those claim types switched off on testnets until then
 - [ ] **Phase A — fix CI on `main`:** upgrade-safety step (`scripts/checkUpgrades.js` is missing), Foundry job dependencies, subgraph schema
 - [ ] **Phase B — core pool correctness:** tokens with transfer fees or rebases, withdrawing while paused, rewards after a pool is removed, lock timing in `ResurgeStakingPool`, timelock of at least 2 days, a role check across every deployed contract
 - [ ] **Phase C — economics:** published emission schedule and per-pool budgets, pool admission rules, launch bootstrap plan, no USD APR in the frontend, treasury fee disclosure, legal review

@@ -34,3 +34,7 @@ per-account history tracks delegated votes, which would let a delegate collect o
 3. Through the timelock: configure fee assets, fund the float, list tokens with evidence.
 
 Launch only after Phase A of `TODO.md` is done and the timelock delay is raised.
+
+The launch values, the reason for each, the roles, the sanctions oracle choice and the rules
+for which tokens qualify are in [exit-desk-launch-values.md](exit-desk-launch-values.md).
+A lawyer must answer whether sharing fees with stakers raises securities risk before any deploy.
