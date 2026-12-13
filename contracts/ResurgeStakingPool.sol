@@ -248,7 +248,9 @@ contract ResurgeStakingPool is
     }
 
     /// @notice Withdraws staked RESURGE. Subject to early-unstake penalty before minStakeDuration.
-    function unstake(uint256 _amount) external whenNotPaused updateReward(msg.sender) nonReentrant {
+    /// @dev Deliberately NOT gated by `whenNotPaused`: a pause must not trap user principal.
+    ///      New stakes and reward mints stay blocked while paused; withdrawals remain open.
+    function unstake(uint256 _amount) external updateReward(msg.sender) nonReentrant {
         if (_amount == 0) revert ResurgeStaking_InvalidAmount();
         if (userStakedAmount[msg.sender] < _amount) revert ResurgeStaking_InsufficientBalance();
 
@@ -259,6 +261,11 @@ contract ResurgeStakingPool is
 
         userStakedAmount[msg.sender] -= _amount;
         totalStakedSupply -= _amount;
+
+        // Closing the position releases the lock so a later fresh stake starts cleanly.
+        if (userStakedAmount[msg.sender] == 0) {
+            userStakedAt[msg.sender] = 0;
+        }
 
         // Remove vote weight from current delegatee.
         address delegatee = userDelegation[msg.sender];
@@ -292,17 +299,31 @@ contract ResurgeStakingPool is
         }
     }
 
-    /// @notice Claims accrued rewards and immediately re-stakes them, resetting the lock timer.
+    /// @notice Claims accrued rewards and immediately re-stakes them.
     /// @dev Rewards are minted directly to this contract then credited to the user's staked balance.
+    ///      Only the compounded amount starts a fresh lock: the stored lock timestamp is moved to
+    ///      the stake-weighted average of the old position and `block.timestamp`, so compounding a
+    ///      small reward can no longer re-lock a large existing position for a full minStakeDuration.
     function claimAndRestake() external whenNotPaused updateReward(msg.sender) nonReentrant {
         uint256 boost = userBoostBps[msg.sender] > 0 ? userBoostBps[msg.sender] : baseBoostBps;
         uint256 rewards = (userRewards[msg.sender] * boost) / 10000;
         if (rewards > 0) {
             userRewards[msg.sender] = 0;
+
+            uint256 previousStake = userStakedAmount[msg.sender];
+            uint256 previousLock = userStakedAt[msg.sender];
             userStakedAmount[msg.sender] += rewards;
             totalStakedSupply += rewards;
-            // Reset lock timer: compounded tokens must serve the full lock period.
-            userStakedAt[msg.sender] = block.timestamp;
+
+            // A position with no recorded lock start (should not happen for positions opened
+            // by this implementation) takes the conservative branch and locks from now.
+            if (previousStake == 0 || previousLock == 0) {
+                userStakedAt[msg.sender] = block.timestamp;
+            } else {
+                userStakedAt[msg.sender] =
+                    (previousLock * previousStake + block.timestamp * rewards) /
+                    (previousStake + rewards);
+            }
 
             address delegatee = userDelegation[msg.sender];
             if (delegatee == address(0)) delegatee = msg.sender;

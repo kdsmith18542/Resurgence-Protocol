@@ -270,6 +270,63 @@ describe("ResurgeStakingPool (Upgradeable)", function () {
       await resurgePool.connect(timelock).unpause();
       expect(await resurgePool.paused()).to.be.false;
     });
+
+    it("should still block staking while paused", async function () {
+      await resurgePool.connect(timelock).pause();
+      await expect(resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address))
+        .to.be.revertedWithCustomError(resurgePool, "EnforcedPause");
+    });
+
+    it("should allow unstaking while paused so principal is never frozen", async function () {
+      await resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address);
+      await time.increase(8 * 86400); // past the default 7-day lock: no penalty
+      await resurgePool.connect(timelock).pause();
+
+      await expect(resurgePool.connect(user1).unstake(STAKE_AMOUNT))
+        .to.emit(resurgePool, "Unstaked")
+        .withArgs(user1.address, STAKE_AMOUNT, 0n);
+
+      expect(await resurgePool.userStakedAmount(user1.address)).to.equal(0n);
+      expect(await resurgePool.totalStakedSupply()).to.equal(0n);
+    });
+  });
+
+  describe("Lock Timing", function () {
+    it("should not re-lock an existing position when compounding a small reward", async function () {
+      // Small rate so the compounded reward is tiny next to the principal.
+      await resurgePool.connect(timelock).setRewardRate(1000n); // 1000 wei/s
+      await resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address);
+
+      const stakedAt = await resurgePool.userStakedAt(user1.address);
+      await time.increase(6 * 86400); // six days into the seven-day lock
+      const nowTs = BigInt(await time.latest());
+      const earnedBefore = await resurgePool.earned(user1.address);
+      expect(earnedBefore).to.be.gt(0n);
+
+      await resurgePool.connect(user1).claimAndRestake();
+
+      const after = await resurgePool.userStakedAt(user1.address);
+      // The old principal keeps its original lock; only the compounded amount could
+      // shift it. With a reward this small the stake-weighted average barely moves.
+      expect(after).to.be.gte(stakedAt);
+      expect(after - stakedAt).to.be.lt(60n);
+      // And it is nowhere near a full re-lock to "now".
+      expect(nowTs - after).to.be.gt(6 * 86400 - 3600);
+    });
+
+    it("should reset the lock when a position is opened after a full withdrawal", async function () {
+      await resurgePool.connect(timelock).setRewardRate(0n);
+      await resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address);
+      await time.increase(8 * 86400);
+      await resurgePool.connect(user1).unstake(STAKE_AMOUNT);
+
+      expect(await resurgePool.userStakedAt(user1.address)).to.equal(0n);
+
+      await resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address);
+      const reopened = await resurgePool.userStakedAt(user1.address);
+      expect(reopened).to.be.gt(0n);
+      expect(reopened).to.equal(BigInt(await time.latest()));
+    });
   });
 
   describe("Boost Mechanism", function () {

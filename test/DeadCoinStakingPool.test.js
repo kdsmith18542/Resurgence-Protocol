@@ -286,11 +286,18 @@ describe("DeadCoinStakingPool (Upgradeable)", function () {
         .to.be.revertedWithCustomError(pool, "EnforcedPause");
     });
 
-    it("Should prevent unstaking when paused", async function () {
+    // A pause must never freeze user principal: withdrawals stay open while paused.
+    it("Should allow unstaking when paused", async function () {
       await setupStakedUser();
       await pool.connect(timelock).pause();
+
       await expect(pool.connect(user).unstake(STAKE_AMOUNT))
-        .to.be.revertedWithCustomError(pool, "EnforcedPause");
+        .to.emit(pool, "Unstaked")
+        .withArgs(user.address, STAKE_AMOUNT);
+
+      expect(await pool.userStakedAmount(user.address)).to.equal(0n);
+      expect(await pool.totalStakedSupply()).to.equal(0n);
+      expect(await deadCoin.balanceOf(user.address)).to.equal(STAKE_AMOUNT);
     });
 
     it("Should prevent claiming rewards when paused", async function () {
@@ -308,6 +315,46 @@ describe("DeadCoinStakingPool (Upgradeable)", function () {
       await deadCoin.connect(user).approve(poolAddress, STAKE_AMOUNT);
       await expect(pool.connect(user).stake(STAKE_AMOUNT))
         .to.emit(pool, "Staked");
+    });
+  });
+
+  describe("Non-standard tokens", function () {
+    async function deployFeeTokenPool() {
+      // 1% transfer fee (MockExitDeskTokens.sol:MockFeeOnTransferToken)
+      const FeeToken = await ethers.getContractFactory("MockFeeOnTransferToken");
+      const feeToken = await FeeToken.deploy();
+      await feeToken.waitForDeployment();
+
+      await stakingPoolManager.connect(timelock).addStakingPool(
+        await feeToken.getAddress(),
+        REWARD_RATE,
+        timelock.address,
+        timelock.address
+      );
+      const feePoolAddress = await stakingPoolManager.deadCoinToPoolAddress(await feeToken.getAddress());
+      const feePool = await ethers.getContractAt("DeadCoinStakingPool", feePoolAddress);
+      return { feeToken, feePool, feePoolAddress };
+    }
+
+    it("Should reject a token that skims a transfer fee instead of mis-crediting the stake", async function () {
+      const { feeToken, feePool, feePoolAddress } = await deployFeeTokenPool();
+
+      await feeToken.mint(user.address, STAKE_AMOUNT);
+      await feeToken.connect(user).approve(feePoolAddress, STAKE_AMOUNT);
+
+      await expect(feePool.connect(user).stake(STAKE_AMOUNT))
+        .to.be.revertedWithCustomError(feePool, "FeeOnTransferNotSupported");
+
+      // Nothing was credited and no dead coin was left stranded in the pool.
+      expect(await feePool.userStakedAmount(user.address)).to.equal(0n);
+      expect(await feePool.totalStakedSupply()).to.equal(0n);
+      expect(await feeToken.balanceOf(feePoolAddress)).to.equal(0n);
+    });
+
+    it("Should still accept a standard token", async function () {
+      await setupStakedUser();
+      expect(await pool.userStakedAmount(user.address)).to.equal(STAKE_AMOUNT);
+      expect(await deadCoin.balanceOf(poolAddress)).to.equal(STAKE_AMOUNT);
     });
   });
 

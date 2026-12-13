@@ -27,6 +27,7 @@ error InsufficientBalance();
 error TransferFailed();
 error RewardMintingFailed();
 error BridgeNotConfigured();
+error FeeOnTransferNotSupported();
 
 /// @title DeadCoinStakingPool - Proof-of-Dormancy staking pool for individual dead coins
 /// @notice Manages staking and reward distribution for a single "dead coin"
@@ -187,12 +188,21 @@ contract DeadCoinStakingPool is
     /// @dev Internal stake logic
     function _stakeInternal(address _staker, uint256 _amount) internal {
         if (_amount == 0) revert InvalidAmount();
-        
+
+        // Credit exactly what the pool received. Tokens that charge a call-side fee or
+        // rebase during the transfer would otherwise inflate userStakedAmount and
+        // totalStakedSupply past the pool's real balance, so they are refused here
+        // (fail closed) instead of being silently debited from later withdrawers.
+        uint256 balanceBefore = deadCoin.balanceOf(address(this));
         deadCoin.safeTransferFrom(msg.sender, address(this), _amount);
-        
+        uint256 balanceAfter = deadCoin.balanceOf(address(this));
+        if (balanceAfter < balanceBefore || balanceAfter - balanceBefore != _amount) {
+            revert FeeOnTransferNotSupported();
+        }
+
         userStakedAmount[_staker] += _amount;
         totalStakedSupply += _amount;
-        
+
         emit Staked(_staker, _amount);
     }
 
@@ -208,8 +218,11 @@ contract DeadCoinStakingPool is
     }
     
     /// @notice Unstakes dead coins from the pool
+    /// @dev Deliberately NOT gated by `whenNotPaused`: an emergency pause must never
+    ///      trap user principal. Pausing blocks new stakes and reward mints, while
+    ///      withdrawals stay available so the pause cannot be used to freeze funds.
     /// @param _amount Amount of dead coins to unstake
-    function unstake(uint256 _amount) external whenNotPaused updateReward(msg.sender) nonReentrant {
+    function unstake(uint256 _amount) external updateReward(msg.sender) nonReentrant {
         if (_amount == 0) revert InvalidAmount();
         if (userStakedAmount[msg.sender] < _amount) revert InsufficientBalance();
         
@@ -392,13 +405,17 @@ contract DeadCoinStakingPool is
     }
 
     /// @notice Sets the reward rate per second
+    /// @dev Not gated by `whenNotPaused`: rate changes are bookkeeping, and a paused pool must
+    ///      still be able to have its rate zeroed when governance retires it.
     /// @param _newRatePerSecond New reward rate in wei
-    function setRewardRate(uint256 _newRatePerSecond) external onlyRole(TIMELOCK_ROLE) whenNotPaused updateReward(address(0)) {
+    function setRewardRate(uint256 _newRatePerSecond) external onlyRole(TIMELOCK_ROLE) updateReward(address(0)) {
         rewardRatePerSecond = _newRatePerSecond;
         emit RewardRateUpdated(_newRatePerSecond);
     }
 
-    /// @notice Pauses staking and reward accrual
+    /// @notice Pauses new stakes and reward mints for this pool
+    /// @dev Withdrawals (`unstake`) remain available while paused. Reward accrual keeps
+    ///      running so already-earned rewards are not lost; only minting is halted.
     function pause() external onlyRole(EMERGENCY_PAUSER) {
         _pause();
     }

@@ -52,6 +52,8 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
     error StakingPoolManager_InvalidAddress();
     /// @notice No pool found for the given dead coin address.
     error StakingPoolManager_PoolNotFound();
+    /// @notice The pool still has a live reward rate or staked principal, so it may not be deauthorized.
+    error StakingPoolManager_PoolNotRetired();
 
     /// @notice When true, applyDynamicRateAll() adjusts reward rates based on pool TVL.
     bool public dynamicRateEnabled;
@@ -83,6 +85,7 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
     event StakingPoolPaused(address indexed deadCoinAddress, address indexed poolAddress);
     event StakingPoolUnpaused(address indexed deadCoinAddress, address indexed poolAddress);
     event StakingPoolRemoved(address indexed deadCoinAddress, address indexed poolAddress);
+    event StakingPoolDeauthorized(address indexed poolAddress);
     event RoleGrantRequested(address indexed poolAddress, address indexed account, bytes32 role);
     event ImplementationUpdated(address indexed newImplementation);
 
@@ -231,8 +234,16 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
         IDeadCoinStakingPool(poolAddress).unpause();
     }
 
-    /// @notice Removes a staking pool from the registry
-    /// @dev Does not delete the pool contract, but unauthorizes it from reward distribution
+    /// @notice Removes a staking pool from the registry and stops its reward accrual
+    /// @dev The pool contract stays alive and stays authorized in RewardDistributor, so
+    ///      rewards earned before removal are still claimable and users can still withdraw
+    ///      their principal. Its reward rate is set to 0, which ends accrual — without this
+    ///      the pool would keep earning rewards that no one could ever claim once the
+    ///      distributor was told to refuse it. Once the pool is empty, governance can sever
+    ///      the authorization with deauthorizeRetiredPool(). New stakes into a removed pool
+    ///      are accepted but earn nothing, because the rate is zero.
+    ///      If the pool was deployed from an implementation that still gates setRewardRate on
+    ///      pause, unpause it (unpauseStakingPool) before removing it.
     /// @param _deadCoinAddress The dead coin address associated with the pool
     function removeStakingPool(address _deadCoinAddress) 
         public 
@@ -258,8 +269,34 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
         }
         if (found) supportedDeadCoins.pop();
 
-        RewardDistributor(rewardDistributorAddress).unauthorizeStakingPool(poolAddress);
+        // Stop accrual before delisting. This also checkpoints rewards for everyone who has
+        // already accrued, so they keep exactly what they earned.
+        IDeadCoinStakingPool(poolAddress).setRewardRate(0);
+
         emit StakingPoolRemoved(_deadCoinAddress, poolAddress);
+    }
+
+    /// @notice Revokes a retired pool's minting authorization
+    /// @dev Only call once every staker has withdrawn and every earned reward has been claimed.
+    ///      Requires a zero reward rate and zero staked principal so a pool that still holds
+    ///      user funds can never lose its claim path. Confirm from the pool's claim events that
+    ///      no unclaimed rewards remain before calling.
+    /// @param _poolAddress The retired DeadCoinStakingPool proxy to deauthorize
+    function deauthorizeRetiredPool(address _poolAddress)
+        public
+        onlyRole(TIMELOCK_ROLE)
+        nonReentrant
+    {
+        if (_poolAddress == address(0)) revert StakingPoolManager_InvalidAddress();
+        if (
+            IDeadCoinStakingPool(_poolAddress).rewardRatePerSecond() != 0 ||
+            IDeadCoinStakingPool(_poolAddress).totalStakedSupply() != 0
+        ) {
+            revert StakingPoolManager_PoolNotRetired();
+        }
+
+        RewardDistributor(rewardDistributorAddress).unauthorizeStakingPool(_poolAddress);
+        emit StakingPoolDeauthorized(_poolAddress);
     }
 
     /// @notice Batch-stakes dead coins across multiple pools in a single transaction

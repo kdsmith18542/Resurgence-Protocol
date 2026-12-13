@@ -163,10 +163,12 @@ describe("Security Integration", function () {
       await expect(pool.connect(user1).stake(ethers.parseEther("10"))).to.be.reverted;
     });
 
-    it("should prevent unstaking when paused", async function () {
+    // Withdrawals stay open while paused: a pause must never freeze user principal.
+    it("should allow unstaking when paused", async function () {
       await pool.connect(user1).stake(ethers.parseEther("10"));
       await pool.connect(timelock).pause();
-      await expect(pool.connect(user1).unstake(ethers.parseEther("5"))).to.be.reverted;
+      await expect(pool.connect(user1).unstake(ethers.parseEther("5"))).to.not.be.reverted;
+      expect(await pool.userStakedAmount(user1.address)).to.equal(ethers.parseEther("5"));
     });
 
     it("should prevent claiming when paused", async function () {

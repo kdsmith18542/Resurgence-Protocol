@@ -1,6 +1,6 @@
 const { expect } = require("chai");
 const { ethers, upgrades } = require("hardhat");
-const { loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
+const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("StakingPoolManager", function () {
   async function deployFixture() {
@@ -184,6 +184,96 @@ describe("StakingPoolManager", function () {
       const { manager, deadCoin1, timelock, user1 } = await loadFixture(deployFixture);
       await manager.connect(timelock).addStakingPool(await deadCoin1.getAddress(), 0n, timelock.address, timelock.address);
       await expect(manager.connect(user1).removeStakingPool(await deadCoin1.getAddress()))
+        .to.be.revertedWithCustomError(manager, "AccessControlUnauthorizedAccount");
+    });
+
+    it("zeroes the reward rate so a removed pool stops accruing", async function () {
+      const { manager, deadCoin1, timelock } = await loadFixture(deployFixture);
+      await manager.connect(timelock).addStakingPool(
+        await deadCoin1.getAddress(), ethers.parseEther("1"), timelock.address, timelock.address
+      );
+      const poolAddress = await manager.deadCoinToPoolAddress(await deadCoin1.getAddress());
+      const pool = await ethers.getContractAt("DeadCoinStakingPool", poolAddress);
+
+      await manager.connect(timelock).removeStakingPool(await deadCoin1.getAddress());
+
+      expect(await pool.rewardRatePerSecond()).to.equal(0n);
+    });
+
+    it("keeps the pool authorized so rewards earned before removal stay claimable", async function () {
+      const { manager, distributor, deadCoin1, timelock, user1 } = await loadFixture(deployFixture);
+      await manager.connect(timelock).addStakingPool(
+        await deadCoin1.getAddress(), ethers.parseEther("1"), timelock.address, timelock.address
+      );
+      const poolAddress = await manager.deadCoinToPoolAddress(await deadCoin1.getAddress());
+      const pool = await ethers.getContractAt("DeadCoinStakingPool", poolAddress);
+
+      await deadCoin1.mint(user1.address, ethers.parseEther("1000"));
+      await deadCoin1.connect(user1).approve(poolAddress, ethers.parseEther("1000"));
+      await pool.connect(user1).stake(ethers.parseEther("1000"));
+      await time.increase(3600);
+
+      const earnedBefore = await pool.earned(user1.address);
+      expect(earnedBefore).to.be.gt(0n);
+
+      await manager.connect(timelock).removeStakingPool(await deadCoin1.getAddress());
+
+      // Removal must not sever the mint path for rewards already earned.
+      expect(await distributor.authorizedStakingPools(poolAddress)).to.be.true;
+      const earnedAtRemoval = await pool.earned(user1.address);
+      expect(earnedAtRemoval).to.be.gte(earnedBefore);
+
+      // Accrual is frozen from the removal block onward.
+      await time.increase(3600);
+      expect(await pool.earned(user1.address)).to.equal(earnedAtRemoval);
+
+      await expect(pool.connect(user1).claimRewards()).to.not.be.reverted;
+      await expect(pool.connect(user1).unstake(ethers.parseEther("1000"))).to.not.be.reverted;
+    });
+
+    it("deauthorizeRetiredPool reverts while the pool still holds stake", async function () {
+      const { manager, deadCoin1, timelock, user1 } = await loadFixture(deployFixture);
+      await manager.connect(timelock).addStakingPool(
+        await deadCoin1.getAddress(), ethers.parseEther("1"), timelock.address, timelock.address
+      );
+      const poolAddress = await manager.deadCoinToPoolAddress(await deadCoin1.getAddress());
+      const pool = await ethers.getContractAt("DeadCoinStakingPool", poolAddress);
+
+      await deadCoin1.mint(user1.address, ethers.parseEther("1000"));
+      await deadCoin1.connect(user1).approve(poolAddress, ethers.parseEther("1000"));
+      await pool.connect(user1).stake(ethers.parseEther("1000"));
+      await manager.connect(timelock).removeStakingPool(await deadCoin1.getAddress());
+
+      await expect(manager.connect(timelock).deauthorizeRetiredPool(poolAddress))
+        .to.be.revertedWithCustomError(manager, "StakingPoolManager_PoolNotRetired");
+    });
+
+    it("deauthorizeRetiredPool revokes authorization once the pool is empty", async function () {
+      const { manager, distributor, deadCoin1, timelock, user1 } = await loadFixture(deployFixture);
+      await manager.connect(timelock).addStakingPool(
+        await deadCoin1.getAddress(), ethers.parseEther("1"), timelock.address, timelock.address
+      );
+      const poolAddress = await manager.deadCoinToPoolAddress(await deadCoin1.getAddress());
+      const pool = await ethers.getContractAt("DeadCoinStakingPool", poolAddress);
+
+      await deadCoin1.mint(user1.address, ethers.parseEther("1000"));
+      await deadCoin1.connect(user1).approve(poolAddress, ethers.parseEther("1000"));
+      await pool.connect(user1).stake(ethers.parseEther("1000"));
+      await time.increase(600);
+      await manager.connect(timelock).removeStakingPool(await deadCoin1.getAddress());
+
+      await pool.connect(user1).claimRewards();
+      await pool.connect(user1).unstake(ethers.parseEther("1000"));
+
+      await expect(manager.connect(timelock).deauthorizeRetiredPool(poolAddress))
+        .to.emit(manager, "StakingPoolDeauthorized")
+        .withArgs(poolAddress);
+      expect(await distributor.authorizedStakingPools(poolAddress)).to.be.false;
+    });
+
+    it("only TIMELOCK_ROLE can deauthorize a retired pool", async function () {
+      const { manager, user1 } = await loadFixture(deployFixture);
+      await expect(manager.connect(user1).deauthorizeRetiredPool(user1.address))
         .to.be.revertedWithCustomError(manager, "AccessControlUnauthorizedAccount");
     });
   });
