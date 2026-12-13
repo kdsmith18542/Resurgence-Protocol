@@ -42,6 +42,7 @@ export default function Header() {
   const { switchChain } = useSwitchChain();
 
   return (
+    <>
     <header
       className="sticky top-0 z-40 w-full"
       style={{
@@ -166,8 +167,12 @@ export default function Header() {
         <Link href="/docs" className="text-sm text-gray-500 hover:text-emerald-400 transition-colors">Docs</Link>
       </nav>
 
-      <WalletConnectModal isOpen={isWalletModalOpen} onClose={() => setIsWalletModalOpen(false)} />
-      <DelegateVotes isOpen={isDelegateModalOpen} onClose={() => setIsDelegateModalOpen(false)} />
     </header>
+
+    {/* Portals must not live inside the backdrop-filtered header: that makes
+        position:fixed relative to the header and lets the page paint over the modal. */}
+    <WalletConnectModal isOpen={isWalletModalOpen} onClose={() => setIsWalletModalOpen(false)} />
+    <DelegateVotes isOpen={isDelegateModalOpen} onClose={() => setIsDelegateModalOpen(false)} />
+    </>
   );
 }
