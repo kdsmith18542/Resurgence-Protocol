@@ -114,6 +114,85 @@ describe("ResurgeToken", function () {
     });
   });
 
+  describe("Burns lower the cap", function () {
+    it("starts with the initial cap and nothing burned", async function () {
+      const { token } = await loadFixture(deployTokenFixture);
+      expect(await token.initialCap()).to.equal(CAP);
+      expect(await token.totalBurned()).to.equal(0n);
+    });
+
+    it("burn lowers the cap by the burned amount", async function () {
+      const { token, minter, user1 } = await loadFixture(deployTokenFixture);
+      await token.connect(minter).mint(user1.address, ethers.parseEther("1000"));
+      await token.connect(user1).burn(ethers.parseEther("400"));
+      expect(await token.totalBurned()).to.equal(ethers.parseEther("400"));
+      expect(await token.cap()).to.equal(CAP - ethers.parseEther("400"));
+      expect(await token.initialCap()).to.equal(CAP);
+    });
+
+    it("burnFrom also lowers the cap", async function () {
+      const { token, minter, user1, user2 } = await loadFixture(deployTokenFixture);
+      await token.connect(minter).mint(user1.address, ethers.parseEther("1000"));
+      await token.connect(user1).approve(user2.address, ethers.parseEther("300"));
+      await token.connect(user2).burnFrom(user1.address, ethers.parseEther("300"));
+      expect(await token.cap()).to.equal(CAP - ethers.parseEther("300"));
+    });
+
+    it("burned tokens can never be minted again", async function () {
+      const { token, minter, user1 } = await loadFixture(deployTokenFixture);
+      await token.connect(minter).mint(user1.address, CAP);
+      await token.connect(user1).burn(ethers.parseEther("1"));
+      expect(await token.totalSupply()).to.equal(CAP - ethers.parseEther("1"));
+      await expect(token.connect(minter).mint(user1.address, 1n))
+        .to.be.revertedWithCustomError(token, "ERC20ExceededCap");
+    });
+
+    it("keeps supply plus burned within the initial cap", async function () {
+      const { token, minter, user1 } = await loadFixture(deployTokenFixture);
+      const half = CAP / 2n;
+      await token.connect(minter).mint(user1.address, half);
+      await token.connect(user1).burn(half / 2n);
+      const room = (await token.cap()) - (await token.totalSupply());
+      expect(room).to.equal(CAP - half);
+      await token.connect(minter).mint(user1.address, room);
+      expect((await token.totalSupply()) + (await token.totalBurned())).to.equal(CAP);
+      await expect(token.connect(minter).mint(user1.address, 1n))
+        .to.be.revertedWithCustomError(token, "ERC20ExceededCap");
+    });
+
+    it("transfers do not count as burns", async function () {
+      const { token, minter, user1, user2 } = await loadFixture(deployTokenFixture);
+      await token.connect(minter).mint(user1.address, ethers.parseEther("10"));
+      await token.connect(user1).transfer(user2.address, ethers.parseEther("10"));
+      expect(await token.totalBurned()).to.equal(0n);
+      expect(await token.cap()).to.equal(CAP);
+    });
+
+    it("upgrades a live proxy without moving storage, counting only later burns", async function () {
+      const [admin, , , user1] = await ethers.getSigners();
+      const V1 = await ethers.getContractFactory("ResurgeTokenPreBurnCapV1");
+      const proxy = await upgrades.deployProxy(V1, [admin.address, CAP], { kind: "uups" });
+      await proxy.waitForDeployment();
+      await proxy.mint(user1.address, ethers.parseEther("1000"));
+      await proxy.connect(user1).burn(ethers.parseEther("100"));
+      await proxy.connect(user1).delegate(user1.address);
+
+      const V2 = await ethers.getContractFactory("ResurgeToken");
+      const token = await upgrades.upgradeProxy(await proxy.getAddress(), V2, { kind: "uups" });
+
+      // Existing state survives the upgrade.
+      expect(await token.totalSupply()).to.equal(ethers.parseEther("900"));
+      expect(await token.balanceOf(user1.address)).to.equal(ethers.parseEther("900"));
+      expect(await token.getVotes(user1.address)).to.equal(ethers.parseEther("900"));
+      expect(await token.hasRole(await token.MINTER_ROLE(), admin.address)).to.equal(true);
+      // The pre-upgrade burn is not counted; later burns are.
+      expect(await token.totalBurned()).to.equal(0n);
+      expect(await token.cap()).to.equal(CAP);
+      await token.connect(user1).burn(ethers.parseEther("50"));
+      expect(await token.cap()).to.equal(CAP - ethers.parseEther("50"));
+    });
+  });
+
   describe("ERC20 Standard", function () {
     it("transfer between accounts works", async function () {
       const { token, minter, user1, user2 } = await loadFixture(deployTokenFixture);

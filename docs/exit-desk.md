@@ -31,9 +31,11 @@ pool's current spot price, and it needs its own review and audit before the time
   approval afterwards, and checks that no more than that left and at least the minimum arrived.
 - **Anyone can run it.** Calling `buyAndBurn` needs no role, so buys don't depend on one key holder,
   but the caller can't choose the amount, the route or the price.
-- **Burning and the supply cap.** Burning lowers `totalSupply`, and `ResurgeToken` checks its cap against
-  `totalSupply`, so a burn makes room for that much future minting up to the cap. Burns cut the
-  supply in circulation, not the maximum that can ever exist.
+- **Burning and the supply cap.** Every RESURGE burn lowers `ResurgeToken.cap()` by the burned
+  amount (`cap() = initialCap() - totalBurned`), so burned tokens can never be minted again. This
+  covers every burn, including the staking pool's early-unstake penalty. On a token that is already
+  deployed it takes effect after the timelock upgrades `ResurgeToken`; burns before that upgrade
+  are not counted.
 
 ## Safety properties
 
