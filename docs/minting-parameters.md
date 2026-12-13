@@ -112,6 +112,11 @@ abi.encode(bytes32 chainId, string walletAddress, uint64 dormantSinceBlock,
   `ISP1Verifier.verifyProof(programVKey, publicValues, proofBytes)` (`SP1Verifier.sol:177-181`), and the
   wrapper's own commitment check is keccak, so the guest must commit this exact string as the program's
   public values (the Succinct verifier hashes that same string into the proof's public-values digest).
+- **The layout is pinned by a test:** [`test/ZkPublicValuesVector.test.js`](../test/ZkPublicValuesVector.test.js)
+  fixes a known vector and states the guest's obligations concretely — the encoding is 288 bytes, `walletAddress`
+  sits behind a `0xc0` dynamic-string offset (it is a `string`, not `bytes`), and `recipient` is the sixth head
+  word. Committing the fields as separate values can never match that layout, which is why the pre-hardening
+  guest could not produce a verifying proof at all.
 - **Chain ID encoding:** `hex(bytes32)` = right-padded ASCII of the chain name —
   `ethers.encodeBytes32String("bitcoin")` = `0x626974636f696e` + zeros. That is what
   `LegacyClaimRegistry` is fed (`scripts/proposeLaceConfig.js:20`, `scripts/checkRegistryState.js:9`,
