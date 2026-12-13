@@ -229,6 +229,17 @@ describe("ResurgeStakingPool (Upgradeable)", function () {
         .to.be.reverted;
     });
 
+    it("should refuse a reward rate above MAX_REWARD_RATE", async function () {
+      const max = await resurgePool.MAX_REWARD_RATE();
+      expect(max).to.equal(ethers.parseEther("1000000000"));
+
+      await expect(resurgePool.connect(timelock).setRewardRate(max + 1n))
+        .to.be.revertedWithCustomError(resurgePool, "ResurgeStaking_RewardRateTooHigh");
+
+      await resurgePool.connect(timelock).setRewardRate(max);
+      expect(await resurgePool.rewardRatePerSecond()).to.equal(max);
+    });
+
     it("should allow TIMELOCK to set user boost", async function () {
       await resurgePool.connect(timelock).setUserBoost(user1.address, 20000);
       expect(await resurgePool.userBoostBps(user1.address)).to.equal(20000);

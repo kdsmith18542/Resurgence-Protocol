@@ -18,6 +18,9 @@ error ResurgeStaking_TransferFailed();
 error ResurgeStaking_RewardMintingFailed();
 error ResurgeStaking_LockPeriodActive();
 error ResurgeStaking_NotAuthorized();
+
+/// @notice The requested reward rate exceeds MAX_REWARD_RATE.
+error ResurgeStaking_RewardRateTooHigh(uint256 rate, uint256 max);
 error ResurgeStaking_CheckpointWriteFailed();
 
 interface IVotes {
@@ -134,6 +137,7 @@ contract ResurgeStakingPool is
         __ReentrancyGuard_init();
         resurgeToken = ResurgeToken(_resurgeToken);
         rewardDistributor = _rewardDistributor;
+        if (_initialRewardRate > MAX_REWARD_RATE) revert ResurgeStaking_RewardRateTooHigh(_initialRewardRate, MAX_REWARD_RATE);
         rewardRatePerSecond = _initialRewardRate;
         emit RewardRateUpdated(_initialRewardRate);
         lastUpdateTime = block.timestamp;
@@ -403,11 +407,18 @@ contract ResurgeStakingPool is
         return _totalStakedCheckpoints.upperLookupRecent(uint48(blockNumber));
     }
 
+    /// @notice Upper bound on the reward rate. The maximum RESURGE supply is 1e9 tokens (1e27 wei),
+    ///         so no legitimate schedule pays out the entire supply in a single second. Bounding the
+    ///         rate keeps `dt * rate * 1e18` in the accumulator far from overflow: because unstake()
+    ///         runs updateReward, an overflowing rate would block withdrawals, not just rewards.
+    uint256 public constant MAX_REWARD_RATE = 1e27;
+
     /// @notice Updates the global reward emission rate.
     /// @dev Not gated by `whenNotPaused`, matching DeadCoinStakingPool: a paused pool must still be
     ///      able to have its rate zeroed so it can be retired through StakingPoolManager.
     /// @param _newRatePerSecond New RESURGE emission per second across all stakers (wei/s).
     function setRewardRate(uint256 _newRatePerSecond) external onlyRole(RATE_SETTER_ROLE) updateReward(address(0)) {
+        if (_newRatePerSecond > MAX_REWARD_RATE) revert ResurgeStaking_RewardRateTooHigh(_newRatePerSecond, MAX_REWARD_RATE);
         rewardRatePerSecond = _newRatePerSecond;
         emit RewardRateUpdated(_newRatePerSecond);
     }

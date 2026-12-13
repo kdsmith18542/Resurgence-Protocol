@@ -267,6 +267,17 @@ describe("DeadCoinStakingPool (Upgradeable)", function () {
         .to.be.reverted;
     });
 
+    it("Should refuse a reward rate above MAX_REWARD_RATE", async function () {
+      const max = await pool.MAX_REWARD_RATE();
+      expect(max).to.equal(ethers.parseEther("1000000000"));
+
+      await expect(pool.connect(timelock).setRewardRate(max + 1n))
+        .to.be.revertedWithCustomError(pool, "RewardRateTooHigh");
+
+      await pool.connect(timelock).setRewardRate(max);
+      expect(await pool.rewardRatePerSecond()).to.equal(max);
+    });
+
     it("Should only allow EMERGENCY_PAUSER to pause", async function () {
       await expect(pool.connect(user).pause())
         .to.be.reverted;

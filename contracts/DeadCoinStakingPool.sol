@@ -29,6 +29,9 @@ error RewardMintingFailed();
 error BridgeNotConfigured();
 error FeeOnTransferNotSupported();
 
+/// @notice The requested reward rate exceeds MAX_REWARD_RATE.
+error RewardRateTooHigh(uint256 rate, uint256 max);
+
 /// @title DeadCoinStakingPool - Proof-of-Dormancy staking pool for individual dead coins
 /// @notice Manages staking and reward distribution for a single "dead coin"
 /// @dev Implements per-second reward calculation with reentrancy protection. UUPS Upgradeable.
@@ -404,11 +407,18 @@ contract DeadCoinStakingPool is
         emit CrossChainSenderUpdated(address(0));
     }
 
+    /// @notice Upper bound on the reward rate. The maximum RESURGE supply is 1e9 tokens (1e27 wei),
+    ///         so no legitimate schedule pays out the entire supply in a single second. Bounding the
+    ///         rate keeps `dt * rate * 1e18` in the accumulator far from overflow: because unstake()
+    ///         runs updateReward, an overflowing rate would block withdrawals, not just rewards.
+    uint256 public constant MAX_REWARD_RATE = 1e27;
+
     /// @notice Sets the reward rate per second
     /// @dev Not gated by `whenNotPaused`: rate changes are bookkeeping, and a paused pool must
     ///      still be able to have its rate zeroed when governance retires it.
     /// @param _newRatePerSecond New reward rate in wei
     function setRewardRate(uint256 _newRatePerSecond) external onlyRole(TIMELOCK_ROLE) updateReward(address(0)) {
+        if (_newRatePerSecond > MAX_REWARD_RATE) revert RewardRateTooHigh(_newRatePerSecond, MAX_REWARD_RATE);
         rewardRatePerSecond = _newRatePerSecond;
         emit RewardRateUpdated(_newRatePerSecond);
     }
