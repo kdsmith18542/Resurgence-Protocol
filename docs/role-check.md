@@ -77,9 +77,30 @@ BaaLS's `BAALS_EVM_PRIVATE_KEY`, and BaaLS logs `Signing address: 0x01dda203…e
 The exposed key remains in git history; it must never be reused. The current unit test
 uses the dummy key `0x…0001`.
 
-A claim canary then exercised the replacement: BaaLS signed a real DormancyProof and submitted
-claim `0x6981156f…a10c` (tx `0xa845a880…862e`), minting 400 RESURGE to the test wallet. BaaLS's
-hardcoded 500,000 gas limit was below the 573,850 actually consumed; it now uses 1,500,000.
+A claim canary then exercised the replacement twice: BaaLS signed a synthetic proof and a real
+operator-key proof, submitting claims `0x6981156f…a10c` (tx `0xa845a880…862e`, 573,850 gas) and
+`0xfb0bb23a…f73d` (tx `0x0acfe8da…da84`, 488,350 gas). Each minted 400 RESURGE, bringing the test
+wallet to 10,800 and `totalResurgeMinted()` to 800. BaaLS's hardcoded 500,000 gas limit was below
+the first claim's usage; it now uses 1,500,000.
+
+## Key rotation — bootstrap deployer, 2026-12-13
+
+The original deployer EOA `0x42060A5Fc138ee019BC3F777B51c6490A1b881f0` still held the 990,000
+RESURGE bootstrap premint and 990,000 votes after the BaaLS rotation. It was retired rather than
+left as the scripted governance signer:
+
+| Action | Tx / evidence |
+| --- | --- |
+| Transfer 990,000 RESURGE to fresh signer | `0x1b2a71fcc7ed42a550eca050548c3c598506e5e2e467932ea67a33864d3cacea` |
+| Sweep 0.032080496581373268 ETH to fresh signer | `0xc9777a654f49513006261c3f313cb463bcf490cbbf834b47cf318d49366a954c` |
+| Delegate the fresh signer to itself | `0xf103fa07d8077c76e9673f310a708180b5909d186a6aa7f6619c136fbbcb5fd8` |
+
+The new signer is `0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911`; it holds 990,000 RESURGE and
+990,000 votes. The retired address holds 0 RESURGE, 0 votes, and `0.00000042` ETH dust (below the
+cost of a sweep transaction). `.env` points only at the new signer and is mode `0600`.
+
+`scripts/auditLiveAuthority.js` now uses the new signer for the premint disclosure and fails if
+the retired address still holds RESURGE or votes.
 
 ## Run: Arbitrum Sepolia (421614), 2026-12-12
 

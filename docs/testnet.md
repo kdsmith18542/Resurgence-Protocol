@@ -33,10 +33,22 @@ deployments are historical. Everything below was verified from the host and the 
 | DEADTEST staking pool | `0xc3FD7768A43cE0d28E018534Dc0B705D7F172314` |
 | BaaLS EVM submitter (rotated) | `0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc` |
 
-The deployer EOA `0x42060A5Fc138ee019BC3F777B51c6490A1b881f0` holds no privileged role. It
-holds a **1,000,000 RESURGE testnet premint** for governance bootstrap; 10,000 RESURGE and
-10,000 DEADTEST were sent to the test wallet `0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E`.
-The test wallet must delegate to itself before it has voting power.
+The original deployer EOA `0x42060A5Fc138ee019BC3F777B51c6490A1b881f0` is **retired**. It holds
+no privileged role, **0 RESURGE**, **0 votes**, and only `0.00000042` ETH dust. Its bootstrap
+premint was moved to a fresh signer, `0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911`, which holds
+**990,000 RESURGE** and delegates to itself. The test wallet
+`0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E` holds 10,800 RESURGE (10,000 premint + 800 claim
+rewards) and 10,000 DEADTEST. The test wallet must delegate to itself before it has voting power.
+
+The bootstrap rotation was executed on 2026-12-13:
+
+| Action | Tx |
+| --- | --- |
+| Transfer 990,000 RESURGE to the new signer | `0x1b2a71fcc7ed42a550eca050548c3c598506e5e2e467932ea67a33864d3cacea` |
+| Sweep 0.032080496581373268 ETH | `0xc9777a654f49513006261c3f313cb463bcf490cbbf834b47cf318d49366a954c` |
+| Delegate the new signer to itself | `0xf103fa07d8077c76e9673f310a708180b5909d186a6aa7f6619c136fbbcb5fd8` |
+
+`.env` now contains only the new signer key and is mode `0600`. The old key must not be reused.
 
 ## Governance state at handoff
 
@@ -50,19 +62,24 @@ The test wallet must delegate to itself before it has voting power.
 
 ## Claim pipeline canary
 
-A synthetic ChronoNode-signed Bitcoin dormancy proof was POSTed to
-`http://127.0.0.1:18080/api/v1/oracle/attest`. BaaLS counter-signed it and its
-EVMSubmitter wrote the claim to `LegacyClaimRegistry`:
+Two claims were exercised end to end. The first used a synthetic ChronoNode-signed Bitcoin
+dormancy proof; the second used a proof signed with the real ChronoNode operator key
+(`1fa9a764…c748`). Both were POSTed to `http://127.0.0.1:18080/api/v1/oracle/attest`; BaaLS
+counter-signed and its EVMSubmitter wrote the claim to `LegacyClaimRegistry`.
 
-- BaaLS EVM tx: `0xa845a8805ee99eec97a30f608452cfa97a08ef05d80ba00c2e8bd1c467a0862e` (status 1)
-- Claim ID: `0x6981156f512e43943ca0c673bfe2120b0817c1cd3464596cdf5fa6226de8a10c`
-- `ClaimMinted`: **400 RESURGE** to `0x9922…EB1E`
-- Test wallet balance: **10,000 → 10,400 RESURGE**
-- `RewardDistributor.totalResurgeMinted()`: **400**
-- Controller epoch 0 global/wallet minted: **400**
+| Claim | EVM tx | Gas | Claim ID | Result |
+| --- | --- | --- | --- | --- |
+| 1 — synthetic proof | `0xa845a8805ee99eec97a30f608452cfa97a08ef05d80ba00c2e8bd1c467a0862e` | 573,850 | `0x6981156f512e43943ca0c673bfe2120b0817c1cd3464596cdf5fa6226de8a10c` | 400 RESURGE |
+| 2 — operator-key proof | `0x0acfe8da3b1a8207eb3eb2cafc8df9093c534c2e578b433b5e746b03eea0da84` | 488,350 | `0xfb0bb23a57823ea9399cc9c02b088e2b6c6247e1e46c8ede2a9529c1842bf73d` | 400 RESURGE |
+
+Final state after both claims:
+
+- Test wallet: **10,800 RESURGE** (10,000 premint + 800 rewards)
+- `RewardDistributor.totalResurgeMinted()`: **800**
+- Controller epoch 0 global minted: **800**, wallet minted: **800**
 
 The first attempt reverted at a 500,000 gas limit (used 486,532); raising the
-submitter's claim limit to 1,500,000 fixed it (successful claim used 573,850).
+submitter's claim limit to 1,500,000 fixed it (successful claims used 573,850 and 488,350).
 
 ## SP1 rebuild
 
@@ -103,9 +120,10 @@ echo | openssl s_client -connect resurge.cc:443 -servername resurge.cc \
 ## Known gaps
 
 - No CCIP receiver or spoke in this deployment; cross-chain paths are offline.
-- The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk claim
-  path is still off: ChronoNode master merged the recipient/public-values fix (PR #4), but the
-  vendored SP1 ELF/program ID has not been rebuilt and re-verified against the Solidity golden
-  vector yet.
+- The attested-claim path is configured (BaaLS oracle role + conservative default policy). The zk
+  claim path is still off: the rebuilt SP1 guest (`0x003d5af2…1532`) is installed on the verifier
+  and the Rust/Solidity golden vectors pass, but `minThresholdBlocks(bitcoin)`,
+  `zkRewardPerClaim`, and the zk policy flag are still zero/false. No real Groth16 proof has been
+  produced through ChronoNode yet.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.

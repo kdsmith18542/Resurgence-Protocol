@@ -26,6 +26,7 @@ const { ethers } = require("ethers");
 const ROOT = path.resolve(__dirname, "..");
 const DEFAULT_CHAIN = "arbitrum_sepolia";
 const DEPLOYER_EOA = process.env.DEPLOYER_EOA || "0x42060A5Fc138ee019BC3F777B51c6490A1b881f0";
+const BOOTSTRAP_SIGNER = process.env.BOOTSTRAP_SIGNER || "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911";
 const LEGACY_TIMELOCK = process.env.LEGACY_TIMELOCK || "0x65ddC4419c34cCe678a9A6D44E05666af2B1D869";
 
 const ACCESS_ABI = [
@@ -43,6 +44,7 @@ const ACCESS_ABI = [
   "function owner() view returns (address)",
   "function totalSupply() view returns (uint256)",
   "function balanceOf(address) view returns (uint256)",
+  "function getVotes(address) view returns (uint256)",
   "function totalResurgeMinted() view returns (uint256)",
   "function sp1DormancyVerifier() view returns (address)",
 ];
@@ -85,7 +87,8 @@ async function main() {
   console.log(`  current timelock ${timelock}`);
   console.log(`  current governance ${governance}`);
   console.log(`  legacy timelock ${LEGACY_TIMELOCK}`);
-  console.log(`  deployer EOA ${DEPLOYER_EOA}`);
+  console.log(`  retired deployer EOA ${DEPLOYER_EOA}`);
+  console.log(`  bootstrap signer ${BOOTSTRAP_SIGNER}`);
   console.log("");
 
   const failures = [];
@@ -158,16 +161,26 @@ async function main() {
     warn("RewardDistributor.sp1DormancyVerifier is unset or unreadable");
   }
 
-  // Premint disclosure: the deployer should not sit on supply that never came through rewards.
+  // Premint disclosure: the retired deployer must be empty; the bootstrap signer holds the
+  // supply that never came through rewards.
   const token = new ethers.Contract(byName.ResurgeToken, ACCESS_ABI, provider);
-  const balance = await token.balanceOf(DEPLOYER_EOA).catch(() => null);
+  const retiredBalance = await token.balanceOf(DEPLOYER_EOA).catch(() => null);
+  const retiredVotes = await token.getVotes(DEPLOYER_EOA).catch(() => null);
+  if (retiredBalance != null && retiredVotes != null) {
+    if (retiredBalance > 0n || retiredVotes > 0n) {
+      fail(`retired deployer still holds ${ethers.formatEther(retiredBalance)} RESURGE / ${ethers.formatEther(retiredVotes)} votes`);
+    } else {
+      pass("retired deployer holds 0 RESURGE and 0 votes");
+    }
+  }
+  const balance = await token.balanceOf(BOOTSTRAP_SIGNER).catch(() => null);
   const minted = await rd.totalResurgeMinted().catch(() => null);
   if (balance != null && minted != null) {
     const unmintedGap = balance - minted;
     if (unmintedGap > 0n) {
-      warn(`deployer holds ${ethers.formatEther(balance)} RESURGE; reward distributor reports only ${ethers.formatEther(minted)} minted (gap ${ethers.formatEther(unmintedGap)})`);
+      warn(`bootstrap signer holds ${ethers.formatEther(balance)} RESURGE; reward distributor reports only ${ethers.formatEther(minted)} minted (gap ${ethers.formatEther(unmintedGap)})`);
     } else {
-      pass("deployer balance is covered by distributor minting");
+      pass("bootstrap signer balance is covered by distributor minting");
     }
   }
 
