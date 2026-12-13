@@ -62,11 +62,11 @@ contract SP1VerifierTest is Test {
         verifier.verifyDormancyProof(
             hex"deadbeef", _pv(addr, 100000, 850000, 26280, RECIPIENT), CHAIN, addr, 100000, 850000, 26280, RECIPIENT
         );
-        // Same wallet, different block range
+        // Same wallet, different block range. Build the public values first:
+        // expectRevert applies to the next external call, and _pv makes one.
+        bytes memory pv2 = _pv(addr, 100001, 850001, 26280, RECIPIENT);
         vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_WalletAlreadyClaimed.selector);
-        verifier.verifyDormancyProof(
-            hex"deadbeef", _pv(addr, 100001, 850001, 26280, RECIPIENT), CHAIN, addr, 100001, 850001, 26280, RECIPIENT
-        );
+        verifier.verifyDormancyProof(hex"deadbeef", pv2, CHAIN, addr, 100001, 850001, 26280, RECIPIENT);
     }
 
     function test_PublicValuesMustMatchClaim() public {
@@ -181,7 +181,19 @@ contract RewardDistributorSP1Test is Test {
     }
 
     function _mint(RewardDistributor d, string memory addr, address wallet) internal returns (bytes32) {
-        bytes memory pv = sp1Verifier.expectedPublicValues(CHAIN, addr, 100000, 850000, 26280, wallet);
+        return _mintWith(d, _pvFor(addr, wallet), addr, wallet);
+    }
+
+    // Builds the public values with an external call. In a revert test, call this
+    // before vm.expectRevert, which applies to the next external call.
+    function _pvFor(string memory addr, address wallet) internal view returns (bytes memory) {
+        return sp1Verifier.expectedPublicValues(CHAIN, addr, 100000, 850000, 26280, wallet);
+    }
+
+    function _mintWith(RewardDistributor d, bytes memory pv, string memory addr, address wallet)
+        internal
+        returns (bytes32)
+    {
         return d.verifyAndMint(hex"deadbeef", pv, CHAIN, addr, 100000, 850000, 26280, wallet);
     }
 
@@ -195,8 +207,9 @@ contract RewardDistributorSP1Test is Test {
     function test_VerifyAndMintSameWalletRejected() public {
         address evmWallet = address(0xdeadbeef);
         _mint(distributor, "1A1z7agoat", evmWallet);
+        bytes memory pv = _pvFor("1A1z7agoat", evmWallet);
         vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_WalletAlreadyClaimed.selector);
-        _mint(distributor, "1A1z7agoat", evmWallet);
+        _mintWith(distributor, pv, "1A1z7agoat", evmWallet);
     }
 
     function test_VerifyAndMintRequiresRole() public {
@@ -220,8 +233,9 @@ contract RewardDistributorSP1Test is Test {
         smallDistributor.setSP1RewardAmount(1000e18); // More than max supply
         vm.stopPrank();
 
+        bytes memory pv = _pvFor("1A1z7agoat", address(0xdeadbeef));
         vm.expectRevert(RewardDistributor.RewardDistributor_ExceedsMaxSupply.selector);
-        _mint(smallDistributor, "1A1z7agoat", address(0xdeadbeef));
+        _mintWith(smallDistributor, pv, "1A1z7agoat", address(0xdeadbeef));
     }
 
     function test_SetSP1DormancyVerifier() public {

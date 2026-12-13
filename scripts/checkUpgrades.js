@@ -46,12 +46,16 @@ function contractNameOfLayout(layout) {
   return storage[storage.length - 1].contract;
 }
 
-// Same logic as upgrades-core's getStorageLayoutForAddress: older manifest
-// layouts are brought up to the current layout format when possible.
-function normalizeRecordedLayout(validations, version, layout) {
-  if (core.isCurrentLayoutVersion(layout)) return layout;
-  const updated = core.getUpdatedStorageLayout(validations, version, layout);
-  return updated === undefined ? layout : updated;
+// upgrades-core's own loader for a recorded implementation: it brings older
+// manifest layouts up to the current layout format when it can. It wants a
+// Manifest, so give it a read-only view of the parsed file (any update it
+// makes is kept in memory and never written back to disk).
+function readOnlyManifest(data) {
+  return {
+    read: async () => data,
+    write: async () => {},
+    lockedRun: async (fn) => fn(),
+  };
 }
 
 async function main() {
@@ -90,7 +94,7 @@ async function main() {
 
     for (const file of manifests) {
       const data = JSON.parse(fs.readFileSync(path.join(MANIFEST_DIR, file), "utf8"));
-      for (const [version, impl] of Object.entries(data.impls || {})) {
+      for (const impl of Object.values(data.impls || {})) {
         const where = `${file} ${impl.address}`;
         const name = contractNameOfLayout(impl.layout);
         if (!name) {
@@ -103,7 +107,7 @@ async function main() {
           console.log(`warn  storage         ${name} (${where}) no current source`);
           continue;
         }
-        const original = normalizeRecordedLayout(validations, version, impl.layout);
+        const original = await core.getStorageLayoutForAddress(readOnlyManifest(data), validations, impl.address);
         const updated = core.getStorageLayout(validations, core.getVersion(factory.bytecode));
         const report = core.getStorageUpgradeReport(original, updated, opts);
         if (report.ok) {
