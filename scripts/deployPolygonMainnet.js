@@ -1,5 +1,7 @@
 const hre = require("hardhat");
 const { ethers, upgrades } = hre;
+const { resolveTimelockDelay } = require("./lib/timelockDelay");
+const { resolveGovernanceTiming, formatGovernanceTiming } = require("./lib/governanceTiming");
 
 async function main() {
   const [deployer] = await ethers.getSigners();
@@ -7,9 +9,25 @@ async function main() {
   console.log("Balance:", ethers.formatEther(await ethers.provider.getBalance(deployer.address)), "MATIC\n");
 
   const INITIAL_TOKEN_SUPPLY = ethers.parseUnits(process.env.INITIAL_TOKEN_SUPPLY || "1000000000", 18);
-  const TIMELOCK_MIN_DELAY = parseInt(process.env.TIMELOCK_MIN_DELAY || "3600");
-  const VOTING_DELAY = parseInt(process.env.VOTING_DELAY || "7200");
-  const VOTING_PERIOD = parseInt(process.env.VOTING_PERIOD || "50400");
+  // Mainnet timelocks are floored at 2 days (TODO.md Phase B).
+  const { delay: TIMELOCK_MIN_DELAY } = resolveTimelockDelay({
+    chainId: (await ethers.provider.getNetwork()).chainId,
+    networkName: hre.network.name,
+    requestedDelay: process.env.TIMELOCK_MIN_DELAY,
+  });
+  // Blocks, converted from the intended durations — governance is not upgradeable.
+  const governanceTiming = resolveGovernanceTiming({
+    chainId: (await ethers.provider.getNetwork()).chainId,
+    networkName: hre.network.name,
+    votingDelaySeconds: process.env.VOTING_DELAY_SECONDS,
+    votingPeriodSeconds: process.env.VOTING_PERIOD_SECONDS,
+    votingDelayBlocks: process.env.VOTING_DELAY,
+    votingPeriodBlocks: process.env.VOTING_PERIOD,
+    blockTimeSeconds: process.env.BLOCK_TIME_SECONDS,
+  });
+  const VOTING_DELAY = governanceTiming.votingDelayBlocks;
+  const VOTING_PERIOD = governanceTiming.votingPeriodBlocks;
+  console.log(`   ${formatGovernanceTiming(governanceTiming)}`);
   const QUORUM_PERCENTAGE = parseInt(process.env.QUORUM_PERCENTAGE || "4");
   const PROPOSAL_THRESHOLD = ethers.parseUnits(process.env.PROPOSAL_THRESHOLD || "100000", 18);
 

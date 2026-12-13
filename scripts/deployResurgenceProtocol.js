@@ -1,5 +1,8 @@
 const hre = require("hardhat");
 const { upgrades } = require("hardhat");
+const { resolveTimelockDelay } = require("./lib/timelockDelay");
+const { resolveGovernanceTiming, formatGovernanceTiming } = require("./lib/governanceTiming");
+const { assertTrustModel } = require("./lib/trustModel");
 
 async function main() {
   const [deployer] = await hre.ethers.getSigners();
@@ -23,7 +26,12 @@ async function main() {
   // 2. Deploy TimelockController
   console.log("2. Deploying TimelockController...");
   const ResurgenceTimelockController = await hre.ethers.getContractFactory("ResurgenceTimelockController");
-  const minDelay = parseInt(process.env.TIMELOCK_MIN_DELAY || "3600"); // default 1h; use 60 for testnet
+  // Mainnet timelocks are floored at 2 days (TODO.md Phase B); testnets stay short.
+  const { delay: minDelay } = resolveTimelockDelay({
+    chainId: (await hre.ethers.provider.getNetwork()).chainId,
+    networkName: hre.network.name,
+    requestedDelay: process.env.TIMELOCK_MIN_DELAY,
+  });
   const proposers = [deployer.address];
   const executors = [deployer.address];
   const admin = deployer.address;
@@ -106,8 +114,20 @@ async function main() {
   // 7. Deploy ResurgenceGovernance (not upgradeable by design)
   console.log("7. Deploying ResurgenceGovernance...");
   const ResurgenceGovernance = await hre.ethers.getContractFactory("ResurgenceGovernance");
-  const votingDelay = parseInt(process.env.VOTING_DELAY || "7200");   // default ~24h on Arb; use 2 for testnet
-  const votingPeriod = parseInt(process.env.VOTING_PERIOD || "50400"); // default ~1 week; use 50 for testnet
+  // Windows are stored in blocks and governance is not upgradeable, so convert the intended
+  // durations per chain instead of copying Ethereum block counts (see scripts/lib/governanceTiming.js).
+  const governanceTiming = resolveGovernanceTiming({
+    chainId: (await hre.ethers.provider.getNetwork()).chainId,
+    networkName: hre.network.name,
+    votingDelaySeconds: process.env.VOTING_DELAY_SECONDS,
+    votingPeriodSeconds: process.env.VOTING_PERIOD_SECONDS,
+    votingDelayBlocks: process.env.VOTING_DELAY,
+    votingPeriodBlocks: process.env.VOTING_PERIOD,
+    blockTimeSeconds: process.env.BLOCK_TIME_SECONDS,
+  });
+  const votingDelay = governanceTiming.votingDelayBlocks;
+  const votingPeriod = governanceTiming.votingPeriodBlocks;
+  console.log(`   ${formatGovernanceTiming(governanceTiming)}`);
   const quorumPercentage = 4; // 4%
   const proposalThreshold = 1000n * 10n**18n; // 1000 RESURGE
   const resurgenceGovernance = await ResurgenceGovernance.deploy(
@@ -209,6 +229,27 @@ async function main() {
   // Renounce the deployer's admin over the Timelock itself (Timelock self-administers in OZ v5)
   await timelockController.renounceRole(DEFAULT_ADMIN_ROLE, deployer.address);
   console.log("    Done");
+  console.log("");
+
+  // 11. Prove the trust model rather than assuming it. A deployment that leaves admin on an EOA
+  // must fail loudly here, not months later during a role review.
+  console.log("11. Verifying the post-deployment trust model...");
+  await assertTrustModel({
+    timelockAddress: await timelockController.getAddress(),
+    deployerAddress: deployer.address,
+    getCode: (addr) => hre.ethers.provider.getCode(addr),
+    probes: [
+      { label: "ResurgeToken", contract: resurgenceToken, roleName: "TIMELOCK_ROLE" },
+      { label: "ResurgeToken", contract: resurgenceToken, roleName: "DEFAULT_ADMIN_ROLE" },
+      { label: "RewardDistributor", contract: rewardDistributor, roleName: "TIMELOCK_ROLE" },
+      { label: "RewardDistributor", contract: rewardDistributor, roleName: "DEFAULT_ADMIN_ROLE" },
+      { label: "StakingPoolManager", contract: stakingPoolManager, roleName: "TIMELOCK_ROLE" },
+      { label: "StakingPoolManager", contract: stakingPoolManager, roleName: "DEFAULT_ADMIN_ROLE" },
+      { label: "ResurgeStakingPool", contract: resurgeStakingPool, roleName: "TIMELOCK_ROLE" },
+      { label: "ResurgeStakingPool", contract: resurgeStakingPool, roleName: "DEFAULT_ADMIN_ROLE" },
+    ],
+  });
+  console.log("    Trust model verified: timelock holds every privileged role, deployer holds none");
   console.log("");
 
   console.log("=== Deployment Complete ===");
