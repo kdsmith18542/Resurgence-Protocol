@@ -30,6 +30,7 @@ const {
   buildForbiddenTokens,
   validateLaunchParams,
   buildDeploySteps,
+  buildExitDeskInitParams,
 } = require("../lib/exitDeskDeployPlan");
 
 const SEND = (process.env.SEND || "false").toLowerCase() === "true";
@@ -110,24 +111,12 @@ async function main() {
   log(`BuybackBurner:     ${await burner.getAddress()}`);
 
   const ExitDesk = await hre.ethers.getContractFactory("ExitDesk");
-  const desk = await hre.upgrades.deployProxy(
-    ExitDesk,
-    [{
-      timelock,
-      emergencyPauser: guardian,
-      registry: await registry.getAddress(),
-      vault: await vault.getAddress(),
-      buyback: await burner.getAddress(),
-      treasury,
-      priceToken,
-      pricePerLot: params.pricePerLot,
-      maxPricePerLot: params.maxPricePerLot,
-      burnBps: params.burnBps,
-      maxItemsPerSale: params.maxItemsPerSale,
-      maxLotsPerTokenPerDay: params.maxLotsPerTokenPerDay,
-    }],
-    { kind: "uups" }
-  );
+  const initParams = buildExitDeskInitParams(params, {
+    registry: await registry.getAddress(),
+    vault: await vault.getAddress(),
+    buyback: await burner.getAddress(),
+  });
+  const desk = await hre.upgrades.deployProxy(ExitDesk, [initParams], { kind: "uups" });
   await desk.waitForDeployment();
   log(`ExitDesk:          ${await desk.getAddress()}`);
 

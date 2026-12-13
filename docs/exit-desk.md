@@ -61,6 +61,11 @@ values against live Arbitrum state — USDC decimals, the canonical USDC/WETH ad
 router's Uniswap identity via `factory()`, the sanctions oracle interface, that the role holders are
 contracts, and that every amount still equals the documented dollar and ETH figures in base units.
 
+Before a real deploy, rehearse it: `FORK_ARBITRUM=true npx hardhat test test/ExitDeskFork.test.js`
+deploys all four contracts on an Arbitrum One fork against the real USDC, USDC.e, WETH and router,
+then reads every `initialize` field back from the deployed desk and checks that the timelock holds
+each role and the deployer holds none. It is skipped in the default suite so CI stays offline.
+
 1. Deploy `DeadTokenRegistry`, `DeskVault`, `BuybackBurner`, `ExitDesk` behind UUPS proxies, all roles to the timelock (and the pause roles also to an emergency multisig).
 2. Through the timelock: configure fee assets and buyback limits, fund the float, list tokens with evidence.
 3. Later, once a RESURGE market exists: deploy `UniswapV3SwapAdapter` with the chosen paths, deploy and audit a price source, and approve both through the timelock.

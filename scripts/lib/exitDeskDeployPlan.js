@@ -195,10 +195,47 @@ function buildDeploySteps(params, addresses) {
   ];
 }
 
+/**
+ * Build the ExitDesk.initialize() argument from the launch values and the addresses of the
+ * contracts deployed before the desk.
+ *
+ * The contract takes a single 12-field struct, so a field-order or naming mistake is silent
+ * (everything is an address or a uint). This is the one place the mapping lives, and
+ * test/ExitDeskDeployPlan.test.js checks the produced keys against the contract ABI.
+ *
+ * @param {object} params
+ * @param {{registry: string, vault: string, buyback: string}} addresses
+ */
+function buildExitDeskInitParams(params, addresses) {
+  const pick = (label, value) => {
+    if (!isAddress(value)) {
+      throw new Error(`buildExitDeskInitParams: ${label} must be a valid address (got ${value})`);
+    }
+    return value;
+  };
+
+  return {
+    timelock: pick("timelock", params?.inputs?.timelock),
+    // The desk's pause role goes to the guardian multisig, not to the timelock alone.
+    emergencyPauser: pick("guardian", params?.inputs?.guardian),
+    registry: pick("registry", addresses?.registry),
+    vault: pick("vault", addresses?.vault),
+    buyback: pick("buyback", addresses?.buyback),
+    treasury: pick("treasury", params?.inputs?.treasury),
+    priceToken: pick("priceToken", params?.priceToken),
+    pricePerLot: params.pricePerLot,
+    maxPricePerLot: params.maxPricePerLot,
+    burnBps: params.burnBps,
+    maxItemsPerSale: params.maxItemsPerSale,
+    maxLotsPerTokenPerDay: params.maxLotsPerTokenPerDay,
+  };
+}
+
 module.exports = {
   MAX_ITEMS_HARD_CAP,
   MAX_SLIPPAGE_HARD_CAP_BPS,
   buildForbiddenTokens,
   validateLaunchParams,
   buildDeploySteps,
+  buildExitDeskInitParams,
 };

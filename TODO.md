@@ -139,6 +139,8 @@ The items below wait until Phase A is done.
 - [x] Foundry fuzz tests — `test/fuzz/LegacyClaimFuzz.t.sol` (10 fuzz tests, 256 runs each): claim lifecycle state machine, ID determinism, RBAC, re-submission semantics
 - [x] Existing fuzz tests: StakingPoolFuzz, ResurgeStakingFuzz, RewardDistributorFuzz, DormancyOracle, DormancyOracleE2E, NonEvmStakingPool
 - [ ] Mainnet fork tests against live Arbitrum state
+  - [x] Exit desk: `test/ExitDeskFork.test.js` deploys all four contracts on an Arbitrum One fork against the real USDC/USDC.e/WETH/router, reads every `initialize` field back, and checks the role split. Gated behind `FORK_ARBITRUM=true` so CI stays offline
+  - [ ] Protocol-level fork tests (pools, claims, governance) need an Arbitrum mainnet deployment to fork against
 - [ ] Formal verification (Certora) for reward accumulator math
 - [ ] Subgraph deployment and address population in `subgraph.yaml`
 - [ ] Community channels (Discord, Telegram, Twitter/X)

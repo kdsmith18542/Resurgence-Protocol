@@ -8,7 +8,7 @@
 
 Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed by RESURGE holders through a time-locked DAO.
 
-> **Status:** Pre-audit. 532 passing (Hardhat) plus 71 Foundry fuzz tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete.
+> **Status:** Pre-audit. 536 passing (Hardhat) plus 71 Foundry fuzz tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete.
 
 ---
 
@@ -103,7 +103,7 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 ## Testing
 
 ```bash
-# Run full suite (532 tests, ~1min)
+# Run full suite (536 tests, ~1min)
 npx hardhat test
 
 # Run with gas report
@@ -130,6 +130,12 @@ npx hardhat test test/ResurgeToken.test.js
 
 > `test/fuzz/*.t.sol` are Foundry tests, driven by `foundry.toml` (`test = "test/fuzz"`, 256 fuzz runs).
 > Run them with `forge test`; they are not part of `npx hardhat test`.
+
+> `test/ExitDeskFork.test.js` is a mainnet-fork test: it deploys the exit desk against real
+> Arbitrum One state (Circle USDC, USDC.e, WETH, the Uniswap router) and reads every launch value
+> back from the deployed contract. It is skipped unless `FORK_ARBITRUM=true`, so CI stays offline:
+> `FORK_ARBITRUM=true npx hardhat test test/ExitDeskFork.test.js` (`FORK_RPC_URL` to override the
+> endpoint).
 
 ---
 

@@ -5,6 +5,7 @@ const {
   buildForbiddenTokens,
   validateLaunchParams,
   buildDeploySteps,
+  buildExitDeskInitParams,
 } = require("../scripts/lib/exitDeskDeployPlan");
 
 describe("exitDeskDeployPlan", function () {
@@ -22,12 +23,14 @@ describe("exitDeskDeployPlan", function () {
   function launchParams(overrides = {}) {
     // eslint-disable-next-line global-require
     const real = require("../scripts/exitDesk/params.arbitrum");
+    const { inputs: inputOverrides, ...rest } = overrides;
     return {
       ...real,
-      inputs: { ...INPUTS, ...(overrides.inputs || {}) },
-      ...overrides,
-      fees: overrides.fees || real.fees,
-      buyback: overrides.buyback || real.buyback,
+      ...rest,
+      fees: rest.fees || real.fees,
+      buyback: rest.buyback || real.buyback,
+      // Merged last so an override only replaces the inputs it names.
+      inputs: { ...INPUTS, ...(inputOverrides || {}) },
     };
   }
 
@@ -97,9 +100,20 @@ describe("exitDeskDeployPlan", function () {
 
   it("allows a preview with missing inputs when they are explicitly optional", function () {
     const params = launchParams({ inputs: { timelock: undefined } });
+
+    // Strict: a missing role holder is fatal.
+    expect(validateLaunchParams(params).join("\n")).to.match(/deploy inputs missing: timelock/);
+
+    // Preview: the same params are acceptable, because nothing is deployed.
+    expect(validateLaunchParams(params, { requireInputs: false })).to.deep.equal([]);
+  });
+
+  it("still requires the forbidden-list inputs even in preview", function () {
+    // RESURGE and WETH feed the registry's forbidden list, so they are never optional.
+    const params = launchParams({ inputs: { resurgeToken: undefined, weth: undefined } });
     const problems = validateLaunchParams(params, { requireInputs: false }).join("\n");
-    // The forbidden list still needs RESURGE, which comes from the same inputs, so that stays a problem.
     expect(problems).to.match(/RESURGE token/);
+    expect(problems).to.match(/WETH/);
     expect(problems).to.not.match(/deploy inputs missing/);
   });
 
@@ -109,5 +123,47 @@ describe("exitDeskDeployPlan", function () {
     expect(steps.map((s) => s.action)).to.deep.include("deploy ExitDesk");
     expect(steps.some((s) => s.action.includes("forbidden"))).to.equal(true);
     expect(steps.some((s) => s.action.includes("no deployer role"))).to.equal(true);
+  });
+
+  describe("buildExitDeskInitParams", function () {
+    const ADDRESSES = { registry: ADDR(0x77), vault: ADDR(0x88), buyback: ADDR(0x99) };
+
+    it("matches the contract's initialize() field order exactly", function () {
+      // ExitDesk.initialize takes one 12-field struct, so a reordering would be silent.
+      // eslint-disable-next-line global-require
+      const artifact = require("../artifacts/contracts/exitdesk/ExitDesk.sol/ExitDesk.json");
+      const fn = artifact.abi.find((x) => x.type === "function" && x.name === "initialize");
+      expect(fn, "ExitDesk.initialize must exist").to.not.equal(undefined);
+      const expected = fn.inputs[0].components.map((c) => c.name);
+
+      const built = buildExitDeskInitParams(launchParams(), ADDRESSES);
+      expect(Object.keys(built)).to.deep.equal(expected);
+      expect(expected).to.have.length(12);
+    });
+
+    it("takes the role holders and desk values from the launch params", function () {
+      const p = launchParams();
+      const built = buildExitDeskInitParams(p, ADDRESSES);
+
+      expect(built.timelock).to.equal(INPUTS.timelock);
+      expect(built.emergencyPauser).to.equal(INPUTS.guardian);
+      expect(built.treasury).to.equal(INPUTS.treasury);
+      expect(built.priceToken).to.equal(p.priceToken);
+      expect(built.pricePerLot).to.equal(p.pricePerLot);
+      expect(built.maxPricePerLot).to.equal(p.maxPricePerLot);
+      expect(built.burnBps).to.equal(p.burnBps);
+      expect(built.maxItemsPerSale).to.equal(p.maxItemsPerSale);
+      expect(built.maxLotsPerTokenPerDay).to.equal(p.maxLotsPerTokenPerDay);
+      expect(built.registry).to.equal(ADDRESSES.registry);
+      expect(built.vault).to.equal(ADDRESSES.vault);
+      expect(built.buyback).to.equal(ADDRESSES.buyback);
+    });
+
+    it("refuses to build with a missing address", function () {
+      expect(() => buildExitDeskInitParams(launchParams(), { ...ADDRESSES, vault: undefined }))
+        .to.throw(/vault must be a valid address/);
+      expect(() => buildExitDeskInitParams(launchParams({ inputs: { treasury: undefined } }), ADDRESSES))
+        .to.throw(/treasury must be a valid address/);
+    });
   });
 });
