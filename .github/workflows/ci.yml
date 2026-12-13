@@ -21,6 +21,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # ~130 deploy/ops scripts are never loaded by a test, so a syntax error in one would
+      # only surface when an operator runs it against a live network.
+      - name: Script syntax check
+        run: |
+          count=0
+          for f in scripts/*.js scripts/*/*.js; do
+            node --check "$f" || { echo "::error::syntax error in $f"; exit 1; }
+            count=$((count + 1))
+          done
+          echo "Checked $count scripts"
+
       - name: Compile contracts
         run: npx hardhat compile
 
