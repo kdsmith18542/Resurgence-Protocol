@@ -5,6 +5,7 @@ const {
   buildForbiddenTokens,
   validateLaunchParams,
   buildDeploySteps,
+  buildTimelockFollowUps,
   buildExitDeskInitParams,
 } = require("../scripts/lib/exitDeskDeployPlan");
 
@@ -123,6 +124,18 @@ describe("exitDeskDeployPlan", function () {
     expect(steps.map((s) => s.action)).to.deep.include("deploy ExitDesk");
     expect(steps.some((s) => s.action.includes("forbidden"))).to.equal(true);
     expect(steps.some((s) => s.action.includes("no deployer role"))).to.equal(true);
+  });
+
+  it("lists turning on sanctions screening as the first timelock step after deploy", function () {
+    const oracle = ADDR(0x66);
+    const steps = buildTimelockFollowUps(launchParams({ inputs: { sanctionsList: oracle } }));
+    expect(steps[0]).to.include(`setSanctionsList(${oracle})`);
+  });
+
+  it("says screening stays off when the sanctions input is none", function () {
+    const steps = buildTimelockFollowUps(launchParams({ inputs: { sanctionsList: "none" } }));
+    expect(steps[0]).to.match(/screening stays off/);
+    expect(steps.join("\n")).to.not.match(/setSanctionsList/);
   });
 
   describe("buildExitDeskInitParams", function () {

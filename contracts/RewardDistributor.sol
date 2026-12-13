@@ -312,9 +312,10 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     }
 
     /// @notice Sets relay mint limits. Any zero value disables relay minting.
-    /// @dev Changing the limits starts a fresh relay period. Without this, shortening the period
-    ///      would make the next mint pass the rollover test and zero out `relayMintedInPeriod`,
-    ///      silently refunding budget that had already been spent in the current period.
+    /// @dev Changing the limits restarts the period clock but keeps what was already minted in it.
+    ///      Restarting the clock stops a shorter period from passing the rollover test on the next
+    ///      mint, and keeping `relayMintedInPeriod` stops a limit change from handing the relayer
+    ///      a fresh full budget. The spent amount only clears when the new period has run out.
     /// @param _maxPerTx Maximum RESURGE per mintForRelay call (wei)
     /// @param _maxPerPeriod Maximum RESURGE per period across all relay mints (wei)
     /// @param _periodDuration Period length in seconds (at most 30 days)
@@ -324,7 +325,6 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         maxRelayMintPerPeriod = _maxPerPeriod;
         relayPeriodDuration = _periodDuration;
         relayPeriodStart = block.timestamp;
-        relayMintedInPeriod = 0;
         emit RelayLimitsUpdated(_maxPerTx, _maxPerPeriod, _periodDuration);
     }
 
