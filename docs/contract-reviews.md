@@ -13,7 +13,7 @@ failing sequence; items it could not substantiate were dropped.
 | # | Where | Finding | Status |
 | --- | --- | --- | --- |
 | 1 | `ResurgeStakingPool.sol:203,208` | The lock is per *position*, not per token: `userStakedAt` is only set when the position is fresh, so a top-up inherits an already-expired lock. Stake 1 wei, wait out `minStakeDuration`, stake a large amount, then unstake in the next block — zero penalty. The lock and penalty only ever bind the first deposit. | **Open** — needs a decision: reset the lock on every top-up (simple, but re-locks existing principal) or track per-deposit lots. Recorded in TODO. |
-| 2 | `ResurgeStakingPool.sol:433` | `setMinStakeDuration` has no upper bound, so `userStakedAt + minStakeDuration` can overflow. A max-ish duration makes every `unstake` panic with 0x11 — principal locked forever with no alternate exit. | **Open** — recorded in TODO. Trivial bound to add, but it changes a governance parameter's domain, so it belongs with #1. |
+| 2 | `ResurgeStakingPool.sol:433` | `setMinStakeDuration` has no upper bound, so `userStakedAt + minStakeDuration` can overflow. A max-ish duration makes every `unstake` panic with 0x11 — principal locked forever with no alternate exit. | **Fixed** — `setMinStakeDuration` now rejects anything above `MAX_MIN_STAKE_DURATION` (365 days) with "Duration exceeds maximum", so `userStakedAt + minStakeDuration` can no longer overflow and lock a position permanently. Regression test added. |
 
 ## Low
 
