@@ -11,7 +11,7 @@ Phase 1 is Arbitrum only, ERC-20 only, and has no market for dead tokens. Reviva
 | Contract | Job |
 | --- | --- |
 | `DeadTokenRegistry` | Allow-list. The timelock lists a token with a hash of the published evidence. The guardian can pause or delist a token at once; only the timelock can unpause. RESURGE and the price token are never listable. |
-| `ExitDesk` | `sell(tokens, amounts, feeAsset)`. Pulls each token straight into the vault and checks the vault got exactly the amount sent, pays `pricePerLot` per token from its float, charges `firstTokenFee + extraTokenFee * (n - 1)`, and emits one `Sale` event per token (the on-chain sale record). A USDC fee first puts back the price the sale paid out, so the float stays level; the rest is split `burnBps` to buy-and-burn and the remainder to the treasury (launch: 50/50). An ETH fee can't refill the USDC float, so all of it is split. `payTreasury` and `forwardBurnShare` (anyone can call) move the shares out. |
+| `ExitDesk` | `sell(tokens, amounts, feeAsset)`. Pulls each token straight into the vault and checks the vault got exactly the amount sent, pays `pricePerLot` per token from its float, charges `firstTokenFee + extraTokenFee * (n - 1)`, and emits one `Sale` event per token (the on-chain sale record). A USDC fee first puts back the price the sale paid out (capped at the fee, so the float stays level whenever the fee is at least the price); the rest is split `burnBps` to buy-and-burn and the remainder to the treasury (launch: 50/50). An ETH fee can't refill the USDC float, so all of it is split. `payTreasury` and `forwardBurnShare` (anyone can call) move the shares out. |
 | `DeskVault` | Holds bought tokens. The only way out is `burn` through the timelock, with an evidence hash. No ETH, no withdraw. |
 | `BuybackBurner` | Receives the burn share. `buyAndBurn(asset)` (anyone can call) spends up to a per-buy cap of USDC or ETH on RESURGE through a timelock-approved swap route, accepts no less than a timelock-approved price source's estimate minus the allowed slippage (hard cap 5%) and never less than an optional floor price, allows one buy per asset per interval, checks its own balances rather than the route's word, and burns every RESURGE it holds. Until the timelock approves both a route and a price source, the fees wait here. The timelock can send waiting USDC or ETH to the treasury; RESURGE can only be burned. |
 | `UniswapV3SwapAdapter` | A swap route for the burner: fixed Uniswap v3 paths (USDC or ETH to RESURGE) through SwapRouter02, checked at deploy to start at the asset and end at RESURGE. No owner and no setters; a new route means a new adapter approved by the timelock. |
@@ -47,7 +47,14 @@ pool's current spot price, and it needs its own review and audit before the time
 - Optional sanctions screening of the seller.
 - The deployer gets no role. No desk contract, the burner included, holds any role on `ResurgeToken` or `RewardDistributor`; tests check this. The burner can only lower RESURGE's supply.
 
-## Deployment order (not run)
+## Deployment order
+
+`scripts/exitDesk/deploy.js` performs step 1 for Arbitrum: it builds the registry's forbidden list
+from the launch values (RESURGE, native USDC, bridged USDC, WETH), deploys the four UUPS proxies
+with every role going to the timelock, and then asserts both that the forbidden list took effect
+and that the deployer holds no role. It is a preview unless `SEND=true`, and it refuses to run on
+values that would break the desk (zero price, price at or above the fee, zero day cap, limits above
+the contracts' hard caps, missing inputs). Steps 2 and 3 are timelock-only and are not automated.
 
 1. Deploy `DeadTokenRegistry`, `DeskVault`, `BuybackBurner`, `ExitDesk` behind UUPS proxies, all roles to the timelock (and the pause roles also to an emergency multisig).
 2. Through the timelock: configure fee assets and buyback limits, fund the float, list tokens with evidence.
@@ -60,3 +67,6 @@ Launch only after Phase A of `TODO.md` is done and the timelock delay is raised.
 The launch values, the reason for each, the roles, the sanctions oracle choice and the rules
 for which tokens qualify are in [exit-desk-launch-values.md](exit-desk-launch-values.md).
 A lawyer must answer whether using desk fees to buy back and burn RESURGE raises securities risk before any deploy.
+
+The independent review of these contracts, with every finding and its disposition, is in
+[exit-desk-review.md](exit-desk-review.md). It found no critical, high or medium issues.

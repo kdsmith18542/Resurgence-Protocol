@@ -8,7 +8,7 @@
 
 Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed by RESURGE holders through a time-locked DAO.
 
-> **Status:** Pre-audit. 511 tests passing (Hardhat) plus 71 Foundry fuzz tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete.
+> **Status:** Pre-audit. 522 passing (Hardhat) plus 71 Foundry fuzz tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete.
 
 ---
 
@@ -103,7 +103,7 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 ## Testing
 
 ```bash
-# Run full suite (511 tests, ~1min)
+# Run full suite (522 tests, ~1min)
 npx hardhat test
 
 # Run with gas report
@@ -314,6 +314,7 @@ These are enforced in the contracts and covered by regression tests:
 | [`docs/minting-parameters.md`](docs/minting-parameters.md) | Chosen minting limits, role decisions and the zk-program hand-off |
 | [`docs/economics.md`](docs/economics.md) | Emission schedule proposal, pool admission rules, launch bootstrap, fee disclosure |
 | [`docs/exit-desk.md`](docs/exit-desk.md) | Exit desk design, safety properties and deployment order |
+| [`docs/exit-desk-review.md`](docs/exit-desk-review.md) | Independent exit desk review: findings, dispositions, what was verified |
 | [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md) | Exit desk launch values, roles, sanctions screening and token rules |
 | [`docs/security-checklist.md`](docs/security-checklist.md) | Pre-audit self-review checklist |
 | [`docs/formaltech.md`](docs/formaltech.md) | Formal technical specification |
