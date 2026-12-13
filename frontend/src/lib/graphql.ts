@@ -142,7 +142,11 @@ export async function fetchPools(chainId?: number): Promise<SubgraphPool[] | nul
   `, chainId).then((d: any) => (d?.stakingPools as SubgraphPool[] | undefined) ?? null);
 }
 
-export async function fetchPoolsWithUserPosition(userAddress: string, chainId?: number): Promise<SubgraphPoolWithPosition[]> {
+/**
+ * Returns `null` when the subgraph could not be reached, and `[]` only when it
+ * answered with no pools, for the same reason as `fetchPools`.
+ */
+export async function fetchPoolsWithUserPosition(userAddress: string, chainId?: number): Promise<SubgraphPoolWithPosition[] | null> {
   return query(`
     {
       stakingPools(first: 100, orderBy: createdAt, orderDirection: desc) {
@@ -157,7 +161,8 @@ export async function fetchPoolsWithUserPosition(userAddress: string, chainId?: 
       }
     }
   `, chainId).then(async (d: any) => {
-    const pools: SubgraphPoolWithPosition[] = d?.stakingPools || [];
+    if (!d) return null;
+    const pools: SubgraphPoolWithPosition[] = d.stakingPools || [];
     if (userAddress && pools.length > 0) {
       const poolIds = pools.map((p: any) => `"${p.id}"`).join(',');
       const posData: any = await query(`

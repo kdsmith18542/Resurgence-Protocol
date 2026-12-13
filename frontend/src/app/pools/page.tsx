@@ -22,6 +22,7 @@ export default function PoolsPage() {
   const [claimPool, setClaimPool] = useState<PoolInfo | null>(null);
   const [pools, setPools] = useState<PoolInfo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [indexUnavailable, setIndexUnavailable] = useState(false);
 
   const isSpoke = isSpokeChain(chainId);
   const subgraphAvailable = !!getSubgraphUrl(chainId);
@@ -51,6 +52,11 @@ export default function PoolsPage() {
           stakerCount: Number(p.stakerCount || '0'),
           createdAt: p.createdAt || '',
         })));
+      } else {
+        // null means the indexer could not be reached. Without this flag the page
+        // falls through to "no pools deployed yet", which is false - they are deployed,
+        // they just cannot be read.
+        setIndexUnavailable(true);
       }
       setLoading(false);
     })();
@@ -202,6 +208,14 @@ export default function PoolsPage() {
               Hub: Arbitrum One / Arbitrum Sepolia &mdash; Rewards mint there after bridge claim.
             </p>
           )}
+        </div>
+      ) : indexUnavailable && displayPools.length === 0 ? (
+        <div className="text-center py-12 bg-gray-800 rounded-xl border border-gray-700">
+          <p className="text-gray-400">Pool data unavailable on {chainName}.</p>
+          <p className="text-gray-500 text-sm mt-2">
+            The indexer that serves pool data is not reachable, so this list cannot be loaded.
+            Pools may still be live on-chain &mdash; reload once indexing is back.
+          </p>
         </div>
       ) : displayPools.length === 0 ? (
         <div className="text-center py-12 bg-gray-800 rounded-xl border border-gray-700">

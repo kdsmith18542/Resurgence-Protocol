@@ -27,6 +27,7 @@ export default function AnalyticsPage() {
   const [tokenData, setTokenData] = useState<any>(null);
   const [pools, setPools] = useState<SubgraphPool[]>([]);
   const [loading, setLoading] = useState(true);
+  const [unindexed, setUnindexed] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -39,8 +40,9 @@ export default function AnalyticsPage() {
       setMetrics(m);
       setTokenData(t);
       // null means the subgraph was unreachable; treat it as no rows so the aggregates
-      // below stay numeric instead of crashing on a null. The derived totals then read
-      // 0 - see TODO: this view still needs an explicit "not indexed" state.
+      // below stay numeric instead of crashing on a null. The banner below then says so,
+      // rather than letting the 0s read as measured values.
+      setUnindexed(p === null);
       setPools(p ?? []);
       setLoading(false);
     })();
@@ -77,6 +79,18 @@ export default function AnalyticsPage() {
         <h1 className="text-3xl font-bold mb-1">Protocol Analytics</h1>
         <p className="text-gray-400 text-sm">Live protocol metrics from on-chain subgraph data.</p>
       </div>
+
+      {unindexed && (
+        <div className="rounded-xl border border-yellow-700 bg-yellow-900/20 px-4 py-3">
+          <p className="text-yellow-300 text-sm font-medium">
+            Indexed data is unavailable &mdash; the figures below are not measurements.
+          </p>
+          <p className="text-yellow-200/70 text-xs mt-1">
+            The subgraph that aggregates these metrics could not be reached, so the KPIs render as
+            zero. Treat them as unknown until indexing is back.
+          </p>
+        </div>
+      )}
 
       {/* Top-level KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
