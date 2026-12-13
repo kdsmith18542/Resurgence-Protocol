@@ -43,6 +43,9 @@ jobs:
       - name: Mainnet mock guard (no mocks in mainnet manifests)
         run: node scripts/guardMainnetDeploys.js
 
+      - name: Audit-scope line references still resolve
+        run: node scripts/checkAuditRefs.js
+
       - name: Check upgradeable safety (fail loudly, never skip silently)
         run: |
           if [ -f scripts/checkUpgrades.js ]; then

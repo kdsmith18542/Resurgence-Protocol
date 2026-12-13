@@ -124,19 +124,19 @@ Everything that creates or destroys RESURGE, with the guard and the rate limit o
 |---|---|---|---|---|
 | `mint(to, amount)` | `ResurgeToken.sol:78` | `MINTER_ROLE` | `cap()` = `initialCap() - totalBurned` | Live; only callable by `RewardDistributor` |
 | `mintAndDistribute(to, amount)` | `RewardDistributor.sol:236` | `authorizedStakingPools[msg.sender]`, `whenNotPaused`, `nonReentrant` | `maxMintSupply` only — **no per-tx or per-period cap** | Live for authorized pools |
-| `mintForBridge(user, amount)` | `RewardDistributor.sol:345` | `authorizedBridges[msg.sender]` | `maxMintSupply`; the receiver's `maxBridgeMintPerMessage` (100,000) is a **per-message** cap only (`CrossChainReceiver.sol:56`, `:79`) | Off: no receiver deployed or authorized |
+| `mintForBridge(user, amount)` | `RewardDistributor.sol:350` | `authorizedBridges[msg.sender]` | `maxMintSupply`; the receiver's `maxBridgeMintPerMessage` (100,000) is a **per-message** cap only (`CrossChainReceiver.sol:56`, `:79`) | Off: no receiver deployed or authorized |
 | `mintForRelay(user, amount, chainId, sender, nonce)` | `RewardDistributor.sol:259` | `RELAY_MINTER_ROLE`, approved `(sourceChainId, crossChainSender)`, replay key | `maxRelayMintPerTx` + `maxRelayMintPerPeriod` per period ≤ 30 days, **fails closed at 0** (`:289-301`) | Off: limits unset, no role holder |
-| `verifyAndMint(...)` | `RewardDistributor.sol:503` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:491-493`); one claim per source wallet (`SP1Verifier.sol:171-173`) | Off: verifier unset, amount 0 |
-| `submitDormancyProof(...)` | `RewardDistributor.sol:478` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:487`) |
-| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:284` | `onlyRegistry` + `whenNotPaused` | Per-wallet 100k, per-chain 1M and **global 1M per 7-day epoch** (`:149-152`, `:291-302`); epochs advance lazily (`:159-165`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:589`) |
-| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `releaseClaim` | `LegacyClaimRegistry.sol:271`, `:280`, `:383`, `:459` | Oracle role or EIP-712 attestation; zk claim needs an SP1 proof and a governance-set fixed reward (`:404-406`) | Policy caps (`maxRewardPerClaim`, `maxRewardPerEpoch`), campaign budget (`:374-380`), then the controller's epoch caps | On only if policies, controller and zk rewards are configured |
+| `verifyAndMint(...)` | `RewardDistributor.sol:508` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:491-493`); one claim per source wallet (`SP1Verifier.sol:171-173`) | Off: verifier unset, amount 0 |
+| `submitDormancyProof(...)` | `RewardDistributor.sol:483` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:487`) |
+| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:288` | `onlyRegistry` + `whenNotPaused` | Per-wallet 100k, per-chain 1M and **global 1M per 7-day epoch** (`:150-153`, `:295-301`); epochs advance lazily (`:159-165`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:644`) |
+| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `releaseClaim` | `LegacyClaimRegistry.sol:280`, `:290`, `:400`, `:484` | Oracle role or EIP-712 attestation; zk claim needs an SP1 proof and a governance-set fixed reward (`:404-406`) | Policy caps (`maxRewardPerClaim`, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget (`:374-380`), then the controller's epoch caps | On only if policies, controller and zk rewards are configured |
 
 ### 4.2 Burn paths
 
 | Function | Contract | Guard | Effect |
 |---|---|---|---|
 | `burn` / `burnFrom` | `ResurgeToken.sol` (ERC20Burnable) | Any holder | `totalBurned += amount`, which lowers `cap()` by the same amount (`:104-106`, `:90-92`). Burns never create mint room. |
-| `unstake` (early-unstake penalty) | `ResurgeStakingPool.sol:253` | `nonReentrant` only — deliberately **not** `whenNotPaused`, so a pause cannot trap principal | Penalty `earlyUnstakePenaltyBps` (500 default, ≤ 2500 cap at `:440`) is burned; the rest returns to the staker. `DeadCoinStakingPool.unstake` (`:225`) follows the same rule. |
+| `unstake` (early-unstake penalty) | `ResurgeStakingPool.sol:257` | `nonReentrant` only — deliberately **not** `whenNotPaused`, so a pause cannot trap principal | Penalty `earlyUnstakePenaltyBps` (500 default, ≤ 2500 cap at `:440`) is burned; the rest returns to the staker. `DeadCoinStakingPool.unstake` (`:225`) follows the same rule. |
 | `buyAndBurn(asset)` | `BuybackBurner.sol:171-182` | Anyone, `whenNotPaused` | Spends up to `maxAmountPerBuy` through the timelock-approved adapter and burns **all** RESURGE the burner holds |
 | `burnHeld()` | `BuybackBurner.sol:208-214` | Anyone, `whenNotPaused` | Burns RESURGE sent to the burner |
 | `burn(token, amount, evidenceHash)` | `DeskVault.sol:53-64` | `TIMELOCK_ROLE` | Sends **dead tokens** to `0x…dEaD`; not a RESURGE burn |
@@ -162,10 +162,10 @@ addresses rather than trusting this table.
 4. `rewardPerTokenStored` is monotonically non-decreasing
 5. `earned(user)` always returns ≤ actual accumulated rewards (no over-minting)
 6. UUPS `_authorizeUpgrade()` only callable by `TIMELOCK_ROLE` on every upgradeable contract
-7. `ResurgeStakingPool` early-unstake penalty is burned (to `address(0)`), not sent to treasury; neither pool's `unstake` can be blocked by a pause (`ResurgeStakingPool.sol:253`, `DeadCoinStakingPool.sol:225`)
+7. `ResurgeStakingPool` early-unstake penalty is burned (to `address(0)`), not sent to treasury; neither pool's `unstake` can be blocked by a pause (`ResurgeStakingPool.sol:257`, `DeadCoinStakingPool.sol:225`)
 8. Oracle price is validated for staleness before the multiplier is used (`RewardDistributor.sol:402-437`)
 9. `userReceived + treasuryReceived == totalRewardsEarned` on every dead-coin claim
-10. `protocolFeeBps <= 3000` and can only change through `TIMELOCK_ROLE` (`DeadCoinStakingPool.sol:430`)
+10. `protocolFeeBps <= 3000` and can only change through `TIMELOCK_ROLE` (`DeadCoinStakingPool.sol:440`)
 11. `RewardDistributor.totalResurgeMinted` tracks every mint path: it is written exactly once per
     successful mint in `mintAndDistribute`, `mintForRelay`, `mintForBridge` and `verifyAndMint`, and
     there is no other caller of `ResurgeToken.mint`
