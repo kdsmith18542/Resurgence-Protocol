@@ -3,7 +3,7 @@ import { useWriteContract, useSimulateContract, useWaitForTransactionReceipt, us
 import { ABIS } from '@/lib/abis';
 import { getContractAddress } from '@/lib/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export function useStake(poolAddress: `0x${string}`) {
   const queryClient = useQueryClient();
@@ -75,7 +75,10 @@ export function useApproveToken(tokenAddress: `0x${string}`, spender: `0x${strin
 
   const { isLoading: isConfirming, isSuccess } = useWaitForTransactionReceipt({ hash, query: { enabled: !!hash } });
 
-  if (isSuccess) queryClient.invalidateQueries();
+  // A render-time invalidate is a side effect that React may run repeatedly or skip.
+  useEffect(() => {
+    if (isSuccess) queryClient.invalidateQueries();
+  }, [isSuccess, queryClient]);
 
   return { approve, isPending: isPending || isConfirming, isSuccess, hash };
 }

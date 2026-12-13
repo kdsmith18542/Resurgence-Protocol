@@ -5,6 +5,7 @@ import { useStake, useApproveToken } from '@/hooks/useStakingActions';
 import { useTokenAllowance } from '@/hooks/useTokenData';
 import { formatTokenAmount } from '@/lib/utils';
 import { ABIS } from '@/lib/abis';
+import { formatUnits, parseUnits } from 'viem';
 
 interface StakeModalProps {
   isOpen: boolean;
@@ -22,11 +23,16 @@ export default function StakeModal({ isOpen, onClose, poolAddress, deadCoinAddre
   const { address } = useAccount();
   const { stake, isPending: isStaking } = useStake(poolAddress);
   const { approve, isPending: isApproving } = useApproveToken(deadCoinAddress, poolAddress);
-  const { data: allowance } = useTokenAllowance(address as `0x${string}`, poolAddress);
+  const { data: allowance } = useTokenAllowance(deadCoinAddress, address as `0x${string}`, poolAddress);
 
   if (!isOpen) return null;
 
-  const parsedAmount = amount ? BigInt(Math.floor(parseFloat(amount) * 1e18)) : 0n;
+  let parsedAmount = 0n;
+try {
+  parsedAmount = amount ? parseUnits(amount, 18) : 0n;
+} catch {
+  parsedAmount = 0n;
+}
   const exceedsBalance = parsedAmount > userBalance;
   const needsApproval = parsedAmount > 0n && (allowance === undefined || parsedAmount > (allowance as bigint));
   const isPending = isStaking || isApproving;
@@ -52,7 +58,8 @@ export default function StakeModal({ isOpen, onClose, poolAddress, deadCoinAddre
     : null;
 
   const handleMax = () => {
-    setAmount(formatTokenAmount(userBalance));
+    // formatTokenAmount is for display ("10.00K") and cannot go into a number input.
+    setAmount(formatUnits(userBalance, 18));
     setError('');
   };
 

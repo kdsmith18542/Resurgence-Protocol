@@ -19,6 +19,12 @@ const hardhatLocal = {
 
 const wcProjectId = process.env.NEXT_PUBLIC_WC_PROJECT_ID?.trim();
 
+// Public RPCs disagree on browser CORS. The official Arbitrum Sepolia endpoint has been
+// observed returning duplicate Access-Control-Allow-Origin values, which Chrome rejects.
+// Let deployments pin a known-good endpoint; fall back to viem's default when unset.
+const arbitrumSepoliaRpc = process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL?.trim();
+const arbitrumRpc = process.env.NEXT_PUBLIC_ARBITRUM_RPC_URL?.trim();
+
 // WalletConnect needs a Reown project ID (cloud.reown.com). Without one, omit the
 // connector entirely instead of initializing it with an empty ID (which errors in
 // the console and fails its network calls). Injected wallets still work.
@@ -42,8 +48,8 @@ export const config = createConfig({
   connectors,
   ssr: true,
   transports: {
-    [arbitrum.id]: http(),
-    [arbitrumSepolia.id]: http(),
+    [arbitrum.id]: http(arbitrumRpc || undefined),
+    [arbitrumSepolia.id]: http(arbitrumSepoliaRpc || undefined),
     [polygon.id]: http(),
     [polygonAmoy.id]: http(),
     [bsc.id]: http(),

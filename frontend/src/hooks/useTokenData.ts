@@ -66,8 +66,18 @@ export function useResurgePrice(tokenAddress?: string): { price: number | null; 
   return { price, loading };
 }
 
-export function useTokenAllowance(owner: `0x${string}`, spender: `0x${string}`) {
-  const chainId = useChainId();
-  const tokenAddress = getContractAddress(chainId, 'ResurgeToken');
-  return useReadContract({ abi: ABIS.ResurgeToken, address: tokenAddress as `0x${string}`, functionName: 'allowance', args: [owner, spender], query: { enabled: !!owner && !!spender } });
+export function useTokenAllowance(
+  tokenAddress: `0x${string}` | undefined,
+  owner: `0x${string}`,
+  spender: `0x${string}`,
+) {
+  // This must read the *dead coin* being staked, not RESURGE. The old version always
+  // read ResurgeToken, so the UI kept asking for approval after a successful approve.
+  return useReadContract({
+    abi: ABIS.ResurgeToken,
+    address: tokenAddress,
+    functionName: 'allowance',
+    args: [owner, spender],
+    query: { enabled: !!tokenAddress && !!owner && !!spender, refetchInterval: 5_000 },
+  });
 }
