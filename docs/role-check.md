@@ -29,6 +29,27 @@ The event scan is capped at the most recent 5,000,000 blocks because public RPCs
 span of `eth_getLogs`. Grants older than that window only show up through `ROLE_CHECK_HOLDERS`, so
 always pass the deployer and every known service key.
 
+## Run: fresh Arbitrum Sepolia hub, 2026-12-13 (current testnet)
+
+A clean hub was deployed from `main` (`deployments/resurgence-deployment-manifest-20261213T190000Z.json`).
+The deployer EOA kept no role after the handover; `scripts/auditLiveAuthority.js` reports
+**0 failures / 5 warnings**:
+
+```text
+ok    ResurgeToken.DEFAULT_ADMIN_ROLE / TIMELOCK_ROLE -> timelock
+ok    StakingPoolManager.DEFAULT_ADMIN_ROLE / TIMELOCK_ROLE / EMERGENCY_PAUSER -> timelock
+ok    ResurgeStakingPool.DEFAULT_ADMIN_ROLE / TIMELOCK_ROLE / EMERGENCY_PAUSER / RATE_SETTER_ROLE -> timelock
+ok    RewardDistributor.DEFAULT_ADMIN_ROLE / TIMELOCK_ROLE -> timelock
+warn  StakingPoolManager has no RATE_SETTER_ROLE getter (by design)
+warn  no CrossChainReceiver in this hub-only deployment
+warn  the historical legacy timelock still names an EOA canceller
+warn  SP1 verifier wiring proposal was queued; owner/verifier still pending at audit time
+warn  1,000,000 RESURGE testnet premint (990,000 held after sending 10,000 to the test wallet)
+```
+
+The older runs below are kept as history; their orphaned-timelock and EOA findings describe the
+**previous** v4 deployment, not the fresh hub.
+
 ## Run: Arbitrum Sepolia (421614), 2026-12-12
 
 Head block `337,272,357`. Manifest `deployments/resurgence-deployment-manifest-20260526T053050Z.json`.

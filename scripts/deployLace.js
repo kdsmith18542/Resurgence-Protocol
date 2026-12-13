@@ -11,8 +11,9 @@ async function main() {
   // Refuses to run against Arbitrum One / any mainnet chain.
   assertMockSafeForNetwork(await ethers.provider.getNetwork(), "MockSP1DormancyVerifier");
 
-  const TIMELOCK_ADDRESS = "0xf412aD48e83a2537f017b0CbeA5A990CCEA9cE87";
-  const DISTRIBUTOR_ADDRESS = "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed";
+  const TIMELOCK_ADDRESS = process.env.TIMELOCK_ADDRESS || "0xf412aD48e83a2537f017b0CbeA5A990CCEA9cE87";
+  const DISTRIBUTOR_ADDRESS = process.env.REWARD_DISTRIBUTOR_ADDRESS || process.env.DISTRIBUTOR_ADDRESS || "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed";
+  const REAL_VERIFIER = process.env.SP1_DORMANCY_VERIFIER || "";
 
   // 1. Deploy LegacyClaimRegistry (UUPS Proxy)
   console.log("\nDeploying LegacyClaimRegistry (UUPS Proxy)...");
@@ -41,11 +42,23 @@ async function main() {
   await sleep(5000);
 
   // 3. Deploy MockSP1DormancyVerifier
-  console.log("\nDeploying MockSP1DormancyVerifier...");
-  const MockSP1DormancyVerifier = await ethers.getContractFactory("MockSP1DormancyVerifier");
-  const verifier = await MockSP1DormancyVerifier.deploy();
-  await verifier.waitForDeployment();
-  const verifierAddress = await verifier.getAddress();
+  let verifierAddress;
+  if (REAL_VERIFIER) {
+    console.log(`\nUsing the supplied SP1DormancyVerifier: ${REAL_VERIFIER}`);
+    verifierAddress = ethers.getAddress(REAL_VERIFIER);
+    if ((await ethers.provider.getCode(verifierAddress)) === "0x") {
+      throw new Error(`No code at SP1_DORMANCY_VERIFIER ${verifierAddress}`);
+    }
+  } else {
+    // Mock only. deployLace.js is a testnet bootstrap; production wiring sets a real verifier
+    // through governance (see scripts/proposeSP1VerifierUpdate.js).
+    console.log("\nDeploying MockSP1DormancyVerifier (no SP1_DORMANCY_VERIFIER supplied)...");
+    const MockSP1DormancyVerifier = await ethers.getContractFactory("MockSP1DormancyVerifier");
+    const verifier = await MockSP1DormancyVerifier.deploy();
+    await verifier.waitForDeployment();
+    verifierAddress = await verifier.getAddress();
+  }
+  console.log(`Verifier: ${verifierAddress}`);
   console.log(`MockSP1DormancyVerifier deployed to: ${verifierAddress}`);
 
   console.log("Waiting 5 seconds for network sync...");

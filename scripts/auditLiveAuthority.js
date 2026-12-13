@@ -119,14 +119,19 @@ async function main() {
   await checkExpected("ResurgeStakingPool", byName.ResurgeStakingPool, ["DEFAULT_ADMIN_ROLE", "TIMELOCK_ROLE", "EMERGENCY_PAUSER", "RATE_SETTER_ROLE"], timelock);
   await checkExpected("RewardDistributor", byName.RewardDistributor, ["DEFAULT_ADMIN_ROLE", "TIMELOCK_ROLE"], timelock);
 
-  // Receiver v2: the deployer EOA must not retain any role.
-  const receiver = new ethers.Contract(byName.CrossChainReceiverV2, ACCESS_ABI, provider);
-  for (const roleName of ["DEFAULT_ADMIN_ROLE", "TIMELOCK_ROLE", "EMERGENCY_PAUSER"]) {
-    const role = await roleHash(receiver, roleName);
-    if (!role) continue;
-    if (await holds(receiver, role, DEPLOYER_EOA)) fail(`CrossChainReceiverV2.${roleName} still held by deployer EOA`);
-    else if (await holds(receiver, role, timelock)) pass(`CrossChainReceiverV2.${roleName} → expected holder`);
-    else warn(`CrossChainReceiverV2.${roleName}: expected timelock does not hold it`);
+  // Receiver v2: the deployer EOA must not retain any role. A hub-only fresh testnet may
+  // not have deployed a receiver yet; skip cleanly rather than crash on an absent name.
+  if (byName.CrossChainReceiverV2) {
+    const receiver = new ethers.Contract(byName.CrossChainReceiverV2, ACCESS_ABI, provider);
+    for (const roleName of ["DEFAULT_ADMIN_ROLE", "TIMELOCK_ROLE", "EMERGENCY_PAUSER"]) {
+      const role = await roleHash(receiver, roleName);
+      if (!role) continue;
+      if (await holds(receiver, role, DEPLOYER_EOA)) fail(`CrossChainReceiverV2.${roleName} still held by deployer EOA`);
+      else if (await holds(receiver, role, timelock)) pass(`CrossChainReceiverV2.${roleName} → expected holder`);
+      else warn(`CrossChainReceiverV2.${roleName}: expected timelock does not hold it`);
+    }
+  } else {
+    warn("manifest has no CrossChainReceiverV2 — hub-only testnet, bridge path not deployed");
   }
 
   // Timelock cancellers should not be a single EOA.

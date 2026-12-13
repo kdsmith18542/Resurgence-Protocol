@@ -8,7 +8,7 @@
  */
 const hre = require("hardhat");
 
-const TIMELOCK = "0xf412aD48e83a2537f017b0CbeA5A990CCEA9cE87"; // v4 new timelock
+const TIMELOCK = process.env.TIMELOCK_ADDRESS || "0xf412aD48e83a2537f017b0CbeA5A990CCEA9cE87";
 
 async function main() {
   const [deployer] = await hre.ethers.getSigners();

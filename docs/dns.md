@@ -33,7 +33,7 @@ routes by hostname.
 | `www.resurge.cc` | A | `40.160.34.83` | 301 to the apex, so HSTS and cookies stay on one origin | redirect | **Yes** |
 | `chrono.resurge.cc` | A | `40.160.34.83` | ChronoNode API (proofs) | `127.0.0.1:18100` (`chrononode-api.service`) | **Yes** |
 | `baals.resurge.cc` | A | `40.160.34.83` | BaaLS API (attestations) | `127.0.0.1:18080` (`baalsd.service`) | **Yes** |
-| `subgraph.resurge.cc` | A | `40.160.34.83` | Graph Node query API | nothing listens on `:8000` | No — DNS only |
+| `subgraph.resurge.cc` | A | `40.160.34.83` | Graph Node query API | `127.0.0.1:8000` (`graph-node` Docker, host network) | **Yes** |
 | `wallet.resurge.cc` | A | `40.160.34.83` | resurge-wallet, if published separately | no directory deployed | No — DNS only |
 | `status.resurge.cc` | A | `40.160.34.83` | uptime page (optional) | no directory deployed | No — DNS only |
 | `app.resurge.cc` | A | `40.160.34.83` | alias for the apex | not declared | No — DNS only |
@@ -52,6 +52,27 @@ other sites are preserved). Verified after the reload on 2026-12-13 that `baals.
 
 Convenience aliases, if wanted: `api.resurge.cc` beside `baals.resurge.cc`, and `app.resurge.cc`
 if the apex should stay a landing page.
+
+## Graph Node on the host (2026-12-13)
+
+The indexer is a Docker container (`graphprotocol/graph-node:v0.35.0`, host network) using the
+host's PostgreSQL cluster, **not** the `graph-postgres` container: the container has no host port,
+so graph-node's `127.0.0.1:5432` is the system cluster. The host `graph` database was empty and the
+old `graph-node` container had been failing with `relation "deployment_schemas" does not exist`.
+It was replaced with a fresh database:
+
+```bash
+# The graph-node schema check requires the C locale, not the cluster's C.UTF-8.
+sudo -u postgres psql -c "CREATE DATABASE graphnew OWNER graph TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C';"
+# graph-node v0.35 runs migrations on start and served:
+#   http://127.0.0.1:8000/subgraphs/name/resurgence-protocol
+```
+
+The container is `graph-node` with `--restart unless-stopped`, image `graphprotocol/graph-node:v0.35.0`,
+`postgres_db=graphnew`, and the Arbitrum Sepolia RPC. Caddy proxies `subgraph.resurge.cc` to
+`127.0.0.1:8000`; the admin/index/metrics ports (`8020`, `8030`, `8040`) are not in the UFW allow
+list and must stay tunnel-only. Graph Node 0.45 was tried first and could not initialise the empty
+database; 0.35 migrated cleanly and is the version to keep until an upgrade is rehearsed.
 
 ## Deliberately not public
 

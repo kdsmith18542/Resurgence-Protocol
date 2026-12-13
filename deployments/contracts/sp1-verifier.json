@@ -2,8 +2,10 @@
   "network": "arbitrumSepolia",
   "chainId": 421614,
   "succinct_sp1_verifier": "0x3e7f60a7DeB1f0B0645e0d0E92c8c35BCD4b4802",
-  "sp1_dormancy_verifier": "0xaB6897dFb7f5269b0Fe8771a61A1b13f1E191676",
+  "sp1_dormancy_verifier": "0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F",
   "dormancy_program_id": "0xa7ca8ec44643aba02c153bf81ef85aa01a6f44ce064726c6b7a66393beb734a6",
   "deployed_by": "0x42060A5Fc138ee019BC3F777B51c6490A1b881f0",
-  "deployed_at": "2026-05-29T05:58:55.887Z"
+  "deployed_at": "2026-12-13T18:39:00.530Z",
+  "pending_owner": "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+  "ownership_transfer_tx": "0x486182926d5052bdfe0148a5073f3701fd20201ae604c9b5f8ccc64bdad4b890"
 }

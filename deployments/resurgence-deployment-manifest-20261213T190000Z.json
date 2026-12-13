@@ -1,0 +1,72 @@
+{
+  "schema_version": "resurgence:deployment-anchor:v1",
+  "generated_at_utc": "2026-12-13T19:02:37.626Z",
+  "repository": "https://github.com/kdsmith18542/Resurgence-Protocol",
+  "git_commit": "4fe76fe",
+  "phase": "fresh-testnet-2026-12",
+  "description": "Fresh Arbitrum Sepolia hub redeployed from main on 2026-12-13; testnet-only, claim paths left off",
+  "chains": [
+    {
+      "chain_key": "arbitrum_sepolia",
+      "chain_label": "Arbitrum Sepolia",
+      "expected_chain_id": 421614,
+      "contracts": [
+        {
+          "name": "ResurgeToken",
+          "address": "0x235dc81977E6293e0F4a5A57E7f52bE064c9397c",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "TimelockController",
+          "address": "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "RewardDistributor",
+          "address": "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "StakingPoolManager",
+          "address": "0x94016FA59457705fEBeEDf2D2872d6ea14216417",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "ResurgeStakingPool",
+          "address": "0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "ResurgenceGovernance",
+          "address": "0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "NonEvmStakingPoolImplementation",
+          "address": "0x2A6368Df4Aca2847c91E54213f2491A4CAdE3c9c",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "NonEvmStakingPoolProxy",
+          "address": "0x82EC59470C18b2293A6F6Ea4A296626Cd07435EC",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "LegacyClaimRegistry",
+          "address": "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "DormancyRewardController",
+          "address": "0x381866a63B43918B968ddF2F659abbe9c72919aB",
+          "deployment_block": 337443000
+        },
+        {
+          "name": "SP1DormancyVerifier",
+          "address": "0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F",
+          "deployment_block": 337443000
+        }
+      ]
+    }
+  ]
+}

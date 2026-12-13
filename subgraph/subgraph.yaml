@@ -9,8 +9,8 @@ dataSources:
     network: arbitrum-sepolia
     source:
       abi: ResurgeToken
-      address: "0xa95D4aD543BCfCeee94CdF3F4CcFb3826280AfE0"
-      startBlock: 270500000
+      address: "0x235dc81977E6293e0F4a5A57E7f52bE064c9397c"
+      startBlock: 337443000
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7
@@ -33,8 +33,8 @@ dataSources:
     network: arbitrum-sepolia
     source:
       abi: StakingPoolManager
-      address: "0x885288A3238d47D675AC9220EFc71FBE5bfc23dd"
-      startBlock: 270500000
+      address: "0x94016FA59457705fEBeEDf2D2872d6ea14216417"
+      startBlock: 337443000
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7
@@ -65,8 +65,8 @@ dataSources:
     network: arbitrum-sepolia
     source:
       abi: RewardDistributor
-      address: "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed"
-      startBlock: 270500000
+      address: "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8"
+      startBlock: 337443000
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7
@@ -93,8 +93,8 @@ dataSources:
     network: arbitrum-sepolia
     source:
       abi: ResurgenceGovernance
-      address: "0xfb6dD507a5a8e49b49C15CB851A488DB957c269B"
-      startBlock: 270500000
+      address: "0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3"
+      startBlock: 337443000
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7
@@ -125,8 +125,8 @@ dataSources:
     network: arbitrum-sepolia
     source:
       abi: ResurgenceTimelockController
-      address: "0xf412aD48e83a2537f017b0CbeA5A990CCEA9cE87"
-      startBlock: 270500000
+      address: "0xe404D4A415b956804383b0252C56C4aC8Fd7792B"
+      startBlock: 337443000
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7
@@ -150,8 +150,8 @@ dataSources:
     network: arbitrum-sepolia
     source:
       abi: ResurgeStakingPool
-      address: "0xC4e5fC1207c74554837E7259a2F410E33567afAD"
-      startBlock: 270538755
+      address: "0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018"
+      startBlock: 337443000
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7
@@ -180,8 +180,8 @@ dataSources:
     network: arbitrum-sepolia
     source:
       abi: NonEvmStakingPool
-      address: "0x1Eeb1269EB0511Db788bB72668E8AD0084819591"
-      startBlock: 270500000
+      address: "0x82EC59470C18b2293A6F6Ea4A296626Cd07435EC"
+      startBlock: 337443000
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7
@@ -203,8 +203,8 @@ dataSources:
     network: arbitrum-sepolia
     source:
       abi: LegacyClaimRegistry
-      address: "0xa7FacCdA878b7C25e445f239d44411E33dDf2D3F"
-      startBlock: 270500000
+      address: "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E"
+      startBlock: 337443000
     mapping:
       kind: ethereum/events
       apiVersion: 0.0.7
