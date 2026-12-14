@@ -76,7 +76,10 @@ The v2 checkpoint/SMT **Solidity** path is in scope: `SP1DormancyVerifierV2`,
 `zkProofVersion` gate. The ChronoNode guest/SMT/indexer and the BaaLS checkpoint endpoint/submitter
 are implemented and tested in their repositories (`chrononode-core` SMT/dormancy_v2 + CLI activity
 index, BaaLS `src/checkpoint.rs` + EVMSubmitter v2 path) and should be included in the external
-review packet even though they are not Solidity. The live Arbitrum Sepolia hub is on testnet with a
+review packet even though they are not Solidity. The testnet canary now signs checkpoints with a
+canonical Safe v1.4.1 2-of-3 via EIP-1271 (`CompatibilityFallbackHandler`); BaaLS's SafeMessage
+hash/signature assembly and the verifier's EIP-1271 branch are part of that review, while the Safe
+contracts themselves are the standard third-party deployment. The live Arbitrum Sepolia hub is on testnet with a
 bounded 10-block BTC canary only; no mainnet deployment or audit has occurred. The zk claim model is
 a **dormancy bounty**, not an owner distribution (same file §1.1); see
 [`zk-plan-v2.md`](zk-plan-v2.md), [`mainnet-readiness.md`](mainnet-readiness.md), and
