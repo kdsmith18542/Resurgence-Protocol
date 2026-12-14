@@ -448,5 +448,19 @@ was built with bounded page concurrency and synced to Dedi before proving.
   self-hosted Esplora stack is intentionally not planned on Dedi's HDD RAID1 (~2.5–3 TB+ index,
   SSD recommended). The canary proof index itself covers the recent 13-block archive
   (980044–980056), not genesis history.
+- **Mainnet-readiness tooling hardened (2026-12-14):** `scripts/collectIndexerEvidence.js` reads
+  two independent BaaLS checkpoint responses, verifies EOA EIP-712 signatures offline and
+  EIP-1271 contract signatures through RPC, requires distinct operator/signer pairs with matching
+  chain/tip/coverage/root and timestamp skew <= 900 s, and writes `INDEXER_EVIDENCE`. The
+  fail-closed `scripts/checkMainnetReadiness.js` now re-verifies every evidence signature under
+  the live V2 verifier/domain and also checks: `BACKFILL_EVIDENCE` completeness plus guest
+  program ID/ELF hash against the manifest (`guestElfSha256=88255a49…3bfb7e`); native pool
+  `maxBoostBps`/rate and dormancy epoch/caps; timelock `getMinDelay() >= 2 days`; and a distinct,
+  non-exposed `SUBMITTER_ADDRESS`. Run on the canary: `NOT READY (9 gate(s) open)` — audit,
+  indexer evidence, EIP-1271 Safe signer, freshness (currently 3600s), submitter separation env,
+  backfill/ELF evidence, timelock delay (60s), vesting delegate, attestation signoff. Verification
+  that day: Hardhat `637 passing, 1 pending`, Foundry `69 passed`, `checkUpgrades` OK
+  (12 implementations, 3 manifests), `verifyDeployedBytecode` 8/8, `auditLiveAuthority`
+  0 failures/4 warnings, `checkAuditRefs` 19/19.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.

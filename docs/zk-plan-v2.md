@@ -510,7 +510,10 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
    ChronoNode `1edbdbf` supports local JSON-RPC `getblock` verbosity 3 prevouts; once IBD
    finishes, switch the ChronoNode BTC adapter to local RPC and run the backfill plus one full
    6h ingest cycle. Only then consider 262,800 (separate proposal, challenge window/independent
-   indexers, audit/backfill gates).
+   indexers, audit/backfill gates). The two-indexer tooling is ready:
+   `scripts/collectIndexerEvidence.js` produces signed evidence and
+   `scripts/checkMainnetReadiness.js` re-verifies it (plus backfill/ELF, tokenomics, timelock,
+   and submitter-separation checks).
 
 Rollback: `zkProofEnabled=false` (one proposal); rotate the V2 program ID/signer; no proxy
 rollback needed because V1 remains but is version-gated.
@@ -554,9 +557,16 @@ ZK_PROOF_PATH=/var/lib/chrononode-zk/zk-v2-proof.json \
 ZK_CHECKPOINT_JSON=/path/to/fresh-checkpoint.json \
   npx hardhat run scripts/submitZkV2Claim.js --network arbitrumSepolia
 
+# production gate: signed two-independent-indexer evidence (EOA or EIP-1271 signers)
+node scripts/collectIndexerEvidence.js \
+  --source dedi=/path/to/checkpoint-a.json \
+  --source partner=/path/to/checkpoint-b.json \
+  --rpc https://arbitrum-sepolia-rpc.publicnode.com \
+  --out /tmp/indexer-evidence.json
+
 node scripts/auditLiveAuthority.js
 npx hardhat run scripts/checkUpgrades.js
-node scripts/checkMainnetReadiness.js
+node scripts/checkMainnetReadiness.js   # re-verifies signatures, backfill/ELF, tokenomics, timelock, submitter
 ```
 
 ## 13. Definition of done

@@ -1,8 +1,9 @@
 # Mainnet readiness gates
 
-> **Status: NOT READY for mainnet.** The Arbitrum Sepolia hub is a testnet canary. This checklist
-> is enforced by `node scripts/checkMainnetReadiness.js`; the script fails closed while any gate is
-> open. Mainnet deployment remains prohibited until every item is evidenced and audited.
+> **Status: NOT READY for mainnet (9 gate(s) open on the testnet canary, 2026-12-14).** The
+> Arbitrum Sepolia hub is a testnet canary. This checklist is enforced by
+> `node scripts/checkMainnetReadiness.js`; the script fails closed while any gate is open. Mainnet
+> deployment remains prohibited until every item is evidenced and audited.
 
 ## Decisions locked for mainnet
 
@@ -30,21 +31,36 @@
    and update `docs/audit-scope.md`.
 2. **Challenge window or two independent indexers.** Either an audited on-chain challenge/delay
    path with a 24–72 h window + bond, or two independent operators producing signed checkpoints
-   with identical chain/tip/root for the production index. Provide evidence JSON via
-   `INDEXER_EVIDENCE` (at least two entries with distinct `operator` and `signer`, matching
-   `source_chain_id`, `tip_height`, `tip_hash`, `activity_root`).
+   with identical chain/tip/coverage/root for the production index. Build the evidence with
+   `scripts/collectIndexerEvidence.js` (reads two BaaLS checkpoint responses, verifies EOA EIP-712
+   signatures offline and contract EIP-1271 signatures through RPC, requires distinct operators
+   and signers, matching `source_chain_id`/`tip_height`/`tip_hash`/`indexed_from_height`/
+   `indexed_height`/`activity_root`, and timestamp skew <= 900 s) and pass the output as
+   `INDEXER_EVIDENCE`. `checkMainnetReadiness.js` re-verifies every signature under the live
+   `SP1DormancyVerifierV2` address and hub chain id instead of trusting the file's fields.
 3. **EIP-1271 Safe checkpoint signer.** `SP1DormancyVerifierV2.checkpointSigner` must be a
    contract with `getThreshold() >= 2` and `getOwners().length >= 3`, owned/configured by the
-   governance multisig, not an EOA.
+   governance multisig, not an EOA. `SUBMITTER_ADDRESS` must be supplied and must be a distinct
+   key/role (and never the exposed retired key `0x2016…a447`). Safe owners still need to sign
+   the EIP-712 `SafeMessage` wrapping the checkpoint digest and their signatures must be
+   assembled into the Safe EIP-1271 format; the verifier already accepts arbitrary-length
+   EIP-1271 blobs, while BaaLS currently signs locally with one EOA key.
 4. **Freshness tightened.** Production `maxCheckpointAge <= 900` seconds and `nonceLag >= 3`;
    checkpoint publisher runs at least every 5–10 minutes.
 5. **Backfill + complete index coverage.** ChronoNode activity index covers every address with
    activity from `indexedFromHeight` through the tip; provider backfill evidence for old history
-   is recorded; bytecode/hash of the deployed guest matches `sp1-elf/VKEY-v2`.
+   is recorded; bytecode/hash of the deployed guest matches `sp1-elf/VKEY-v2`. Provide JSON via
+   `BACKFILL_EVIDENCE` with `guest_program_id`, `guest_elf_sha256` (must match the manifest's
+   `guestElfSha256`, pinned to `88255a49…3bfb7e`), and `chains[]` entries containing
+   `source_chain_id`, `indexed_from_height`, `indexed_height`, `tip_hash`, `activity_root`, and
+   `complete: true` (at least `bitcoin`, plus `dogecoin` once its threshold is enabled).
 6. **Tokenomics governance.** `maxBoostBps=10000`, native rate `0.25/s` bootstrap (or an explicit
    published budget vote), claim caps set explicitly, and a stop-rate/rate-review proposal
-   scheduled. `docs/economics.md` and `docs/tokenomics-review.md` quote the live/proposed values
-   without drift.
+   scheduled. `checkMainnetReadiness.js` reads the native pool's `maxBoostBps` and
+   `rewardRatePerSecond` (overridable for a published vote via `EXPECTED_MAX_BOOST_BPS` /
+   `EXPECTED_NATIVE_RATE_WEI`), checks the dormancy controller's epoch duration is in
+   `1h..365d` and its wallet/chain/global caps are monotone. `docs/economics.md` and
+   `docs/tokenomics-review.md` must quote the live/proposed values without drift.
 7. **Vesting delegation.** `ResurgeToken.delegates(ResurgeVesting)` is the governance multisig or
    another governance-controlled delegate, **not** the bootstrap signer; vote concentration is
    documented.
@@ -52,10 +68,20 @@
    or the attested path is left disabled on mainnet with governance sign-off.
 9. **Operational checks.** `auditLiveAuthority.js` zero failures, `verifyDeployedBytecode.js`
    matches the audited commit, `checkUpgrades.js` green, `cargo audit` clean, monitoring/alerts
-   on minted amounts and checkpoint freshness, Dedi binary/glibc compatibility verified, and the
-   configured `sp1Verifier` address has deployed code with the on-chain v2 program ID matching the
-   audited manifest. (`checkMainnetReadiness.js` now fails closed on a no-code SP1 verifier; the
-   first testnet V2 deployment inherited such an address from the retired v1 deployment and was
+   on minted amounts and checkpoint freshness, Dedi binary/glibc compatibility verified, timelock
+   `getMinDelay() >= 2 days`, and the configured `sp1Verifier` address has deployed code with the
+   on-chain v2 program ID matching the audited manifest. (`checkMainnetReadiness.js` fails closed
+   on a no-code SP1 verifier, a short timelock delay, or a shared/exposed submitter key; the first
+   testnet V2 deployment inherited a no-code SP1 address from the retired v1 deployment and was
    repaired through `scripts/fixZkV2Sp1Verifier.js`.)
 10. **No mainnet deployment before all gates.** Deploy scripts refuse mainnet; readiness script
     exits non-zero until evidence is supplied.
+
+## Evidence inputs and address overrides
+
+`node scripts/checkMainnetReadiness.js` is read-only and requires `RPC_URL`. Evidence files:
+`AUDIT_REPORT`, `INDEXER_EVIDENCE` (generate with `scripts/collectIndexerEvidence.js`),
+`BACKFILL_EVIDENCE`, `ATTESTATION_SIGNOFF`; plus `SUBMITTER_ADDRESS`. Addresses default to the
+current Arbitrum Sepolia hub and can be overridden with `TOKEN_ADDRESS`, `VESTING_ADDRESS`,
+`NATIVE_POOL_ADDRESS`, `DORMANCY_CONTROLLER_ADDRESS`, and `TIMELOCK_ADDRESS`; the V2 verifier and
+guest hashes come from the newest `deployments/zk-verifier-v2-*.json` manifest.

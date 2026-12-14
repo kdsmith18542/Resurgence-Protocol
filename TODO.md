@@ -1,6 +1,6 @@
 # Resurgence Protocol — TODO
 
-## Status (2026-12-14): fresh Arbitrum Sepolia hub live and verified (8/8 bytecode match, 0 authority failures), round-1 contract upgrade and 990k premint vesting are live, and BaaLS PR #28 is merged. zk claims remain off pending the v2 checkpoint/SMT plan. The tokenomics review is complete: two mainnet decisions remain (launch boost cap and native rate), plus the premint delegation. External audit not yet engaged.
+## Status (2026-12-14): fresh Arbitrum Sepolia hub live and verified (8/8 bytecode match, 0 authority failures); round-1 upgrade, v2 checkpoint/SMT verifier and real non-mock Groth16 canary claim (500 RESURGE), and 990k vesting are live; testnet launch tokenomics (`maxBoostBps=10000`, native `0.25/s`) executed; Dedi Bitcoin Core full node is syncing for local-RPC Chrono backfill. Mainnet remains **NOT READY**: `scripts/checkMainnetReadiness.js` reports 9 open gates (audit, signed two-indexer/challenge evidence, EIP-1271 Safe signer, freshness <=900s, submitter separation, backfill/ELF evidence, timelock >=2d, vesting delegate, attestation signoff). External audit not yet engaged.
 
 ---
 
@@ -111,33 +111,40 @@ Order: in-repo contract changes first, so the audit sees frozen code; sibling-re
   [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) (background: [`docs/zk-anchoring.md`](docs/zk-anchoring.md)).
   [x] Canonical Solidity hashes/vectors are landed: `SP1DormancyVerifierV2.sol` computes
   `sourceAddressHash = keccak256(bytes(wallet))` and `proofHashV2` over the tip/root, with
-  `test/vectors/zk-v2-vectors.json` as the shared golden vector. [ ] BaaLS must still switch its
-  builders from SHA-256/omitted-threshold to those canonical values in the same release as the
-  v2 submitter. [ ] Claim model is a **dormancy
+  `test/vectors/zk-v2-vectors.json` as the shared golden vector. [x] BaaLS switched its v2
+  builders/submitter to the canonical values (`6eb177d`, CI green; real canary relayed).
+  [x] Claim model is a **dormancy
   bounty**: first valid claim wins, no source-key proof, UI/terms label “Dormancy bounty — first
   valid claim wins” and state that claiming does not transfer the dormant assets. Owner-only mode,
-  if ever required, is a separate claim type. [ ] Guest v2 + host v2: BaaLS-signed checkpoint
+  if ever required, is a separate claim type. [x] Guest v2 + host v2: BaaLS-signed checkpoint
   (coverage `indexedFrom/indexedHeight`, production 10–15 min max age with a 1h hard cap,
   `nonceLag=3`) + sparse last-activity SMT (depth 256, canonical wallet strings, 1–128 byte
   wallets, empty leaf always fails); one v2 `abi.encode` blob (keep v1 encoder for regression).
-  [ ] 32-bit Docker build (`sp1:v3.4.0`, `riscv32im`), program ID from `cargo prove vkey`, V2
-  verifier deployment (timelock-owned) with a **separate** checkpoint signer: EOA on testnet,
-  EIP-1271 Safe 2-of-3 on production; the claim submitter key never signs checkpoints.
+  [x] 32-bit Docker build (`sp1:v3.4.0`, `riscv32im`), program ID from `cargo prove vkey`, V2
+  verifier deployment (timelock-owned) with a **separate** checkpoint signer: EOA on testnet
+  (`0x953d…D216`), production EIP-1271 Safe 2-of-3 still open; the claim submitter key never
+  signs checkpoints. [ ] Production EIP-1271 2-of-3 Safe checkpoint signer (and external
+  signature flow; see `docs/mainnet-readiness.md`).
   [x] Controller/registry V2 code: `submitZkDormancyClaimV2`, `verifyZkProofV2`, extended
   `proofHashV2`, and `zkProofVersion` gating (0 off / 1 v1 / 2 v2); 9 wiring tests and
-  `checkUpgrades.js` green. Deployment/proposal still pending. [ ] BaaLS checkpoint endpoint + V2 submitter (checkpoint signer,
-  registry `zkRewardPerClaim`, no local reward formula). [ ] Twin golden vectors (hashes, SMT,
-  EIP-712/1271) + must-fail guest vectors + Sepolia V2 `ClaimMinted`. [ ] Governance re-enable on
-  canary only (`minThresholdBlocks=10`, `zkRewardPerClaim=500`, `zkProofEnabled=true`,
-  `minDormancySeconds=0`). [ ] Before 262,800: challenge window (24–72h + bond) or two independent
-  indexers, backfill, and audit. Keep zk off until all are done
+  `checkUpgrades.js` green; deployment/proposal executed 2026-12-14. [x] BaaLS checkpoint
+  endpoint + V2 submitter (checkpoint signer, registry `zkRewardPerClaim`, no local reward
+  formula). [x] Twin golden vectors (hashes, SMT, EIP-712/1271) + must-fail guest vectors +
+  Sepolia V2 `ClaimMinted` (real non-mock Groth16 proof, tx `0x21fd…c19f`, 500 RESURGE).
+  [x] Governance re-enable on canary only (`minThresholdBlocks=10`, `zkRewardPerClaim=500`,
+  `zkProofEnabled=true`, `minDormancySeconds=0`). [ ] Before 262,800: signed two-indexer or
+  challenge-window evidence, backfill/ELF evidence, and external audit. Tooling landed
+  2026-12-14 (`scripts/collectIndexerEvidence.js` + hardened `scripts/checkMainnetReadiness.js`);
+  backfill waits on Dedi Bitcoin Core IBD. Keep production thresholds off until all pass
 7. **Sibling-repo hygiene.** [x] Merge ChronoNode PR #7 (tracked `Cargo.lock`, CI audit). [x] Merge BaaLS PR #28 (CI fixes and the round-robin consensus fix); merged as `a505457`, full CI green. [x] Clear the BaaLS advisories with major upgrades: `tiny_http_dh` replaces `tiny_http` (rustls 0.23), `k256` 0.14, `ed25519-dalek` 3.0, `lru` 0.18, and refreshed tokio/rustix; `cargo audit` reports 0 vulnerabilities (5 allowed warnings). [ ] Clear the remaining ChronoNode 14 documented in `.cargo/audit.toml` (ethers → alloy, reqwest 0.12, sqlx, `object_store`, `utoipa-swagger-ui`, `ed25519-dalek`). [x] Redeploy `baalsd` to dedi from master (`a505457`, binary sha256 `c02453c4…bacc6`); service active, health 200, backup kept.
 8. **Tokenomics decisions before mainnet.** Review: [`docs/tokenomics-review.md`](docs/tokenomics-review.md).
-   - [ ] Choose the launch boost policy: `setMaxBoost(10000)` (no boost) or vote a 3× reserve
-     (native worst case 94.6M/yr, Year-1 worst case 174.6M = 34.9% of maxMint). Do not publish
-     111.5M as the maximum.
-   - [ ] Mainnet native rate: bootstrap at 0.25 RESURGE/s, not the 1 RESURGE/s deploy default;
-     update the Year-1 table for the 14-day bootstrap path.
+   - [x] Choose the launch boost policy: `setMaxBoost(10000)` (no boost) until a separate 3×
+     budget vote (native worst case 94.6M/yr, Year-1 worst case 174.6M = 34.9% of maxMint; do not
+     publish 111.5M as the maximum). Executed on testnet 2026-12-14; carry into the mainnet
+     launch proposal.
+   - [x] Mainnet native rate: bootstrap at 0.25 RESURGE/s, not the 1 RESURGE/s deploy default;
+     Year-1 table updated for the 14-day bootstrap path in `docs/economics.md`; testnet executed
+     2026-12-14; carry into the mainnet launch proposal.
    - [x] Disclose the 1,000,000 bootstrap premint (990,000 in `ResurgeVesting`, 10,000 test wallet)
      in README, economics and the tokenomics review; remove the “no pre-mine” claim.
    - [ ] Mainnet vesting delegate: governance-controlled multisig/timelock, not the bootstrap

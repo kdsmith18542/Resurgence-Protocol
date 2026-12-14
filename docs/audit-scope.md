@@ -51,7 +51,7 @@ scope. Line counts are exact (`wc -l`) in the working tree this package was writ
 | `CrossChainReceiver` | `contracts/CrossChainReceiver.sol` | 123 | Bridge (Phase E) | None (immutable router) | High |
 | `CrossChainSender` | `contracts/CrossChainSender.sol` | 184 | Bridge (Phase E) | None (immutable router, LINK) | High |
 | `ReentrancyGuardUpgradeable` (local shim) | `contracts/utils/ReentrancyGuardUpgradeable.sol` | 50 | Library | — | High |
-| `NonEvmStakingPool` | `contracts/NonEvmStakingPool.sol` | 165 | Registration only | UUPS | Medium |
+| `NonEvmStakingPool` | `contracts/NonEvmStakingPool.sol` | 170 | Registration only | UUPS | Medium |
 | `ISP1DormancyVerifier` | `contracts/interfaces/ISP1DormancyVerifier.sol` | 20 | Interface | — | Low |
 | `ISP1DormancyVerifierV2` | `contracts/interfaces/ISP1DormancyVerifierV2.sol` | 41 | Interface / v2 structs | — | Low |
 | `IRewardDistributor` | `contracts/interfaces/IRewardDistributor.sol` | 17 | Interface | — | Low |
@@ -250,7 +250,8 @@ addresses rather than trusting this table.
 Counts below are derived from the `test/` directory listing. **No pass/fail count is claimed here**;
 the suite has not been run for this package.
 
-- **31** JavaScript files under `test/`, of which **27** match `*.test.js` (Hardhat + Mocha + Chai)
+- **44** JavaScript files under `test/`, of which **40** match `*.test.js` (Hardhat + Mocha + Chai;
+  the other four are legacy helper/entry scripts)
 - **5** Foundry-style helper contracts at `test/` root (`DeadCoinStakingPoolTest.sol`,
   `GovernanceTest.sol`, `ResurgeTokenTest.sol`, `RewardDistributorTest.sol`,
   `StakingPoolManagerTest.sol`)
@@ -282,11 +283,16 @@ Hardhat files, by area:
 - Deployment and pool-retirement semantics: `test/TimelockDelay.test.js` (timelock floor), plus the
   pause-withdrawal, fee-on-transfer rejection and retired-pool claim cases added to
   `DeadCoinStakingPool.test.js`, `ResurgeStakingPool.test.js` and `StakingPoolManager.test.js`
+- Mainnet evidence tooling: `IndexerEvidence.test.js` (EIP-712 checkpoint digest/signature,
+  EOA + EIP-1271 contract signers, two-indexer evidence), `MainnetEvidence.test.js` (backfill
+  coverage/guest ELF/GID validation)
 - Randomized: `randomized/StakingRandomized.test.js`
 
 Gaps an auditor should treat as real: no mainnet-fork suite, no formal verification, no test that
 runs the exit-desk buyback against a live Uniswap pool (there is no pool yet), and no proof-level
-test of the SP1 guest program (only the verifier contract against mocks).
+test of the SP1 guest program in this repository (the verifier contract is tested against mocks;
+the real v2 proof/claim was exercised live on the Arbitrum Sepolia canary and is recorded in
+`docs/testnet.md`).
 
 ## 8. Deployment Sequence (for auditor reference)
 
@@ -329,11 +335,14 @@ forge test                                          # Foundry suites under test/
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 
-Last run on `main`, 2026-12-13: `hardhat test` **578 passing, 1 pending** (the pending case is the
+Last run on `main`, 2026-12-14: `hardhat test` **637 passing, 1 pending** (the pending case is the
 Arbitrum fork rehearsal, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test`
-**71 passing**, `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 17/17.
+**69 passing**, `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 19/19.
+Live checks on the same date: `verifyDeployedBytecode` 8/8, `auditLiveAuthority` 0 failures
+(4 expected testnet warnings), and `checkMainnetReadiness` correctly reports the remaining
+mainnet gates as open while the canary stays bounded.
 
-### 9.1 Deployment matches this build (fresh hub, 2026-12-13)
+### 9.1 Deployment matches this build (fresh hub, 2026-12-14)
 
 `scripts/verifyDeployedBytecode.js` reads each core proxy's EIP-1967 implementation slot from chain
 and compares the deployed code with this repository's artifacts. It masks each immutable's byte
@@ -341,23 +350,25 @@ ranges (from the build-info's `immutableReferences`) on both sides, compares the
 trailer separately, and checks that every UUPS implementation's `__self` immutable equals its own
 address (`scripts/lib/bytecodeCompare.js`, covered by `test/BytecodeCompare.test.js`).
 
-Against the fresh Arbitrum Sepolia hub (`subgraph/subgraph.yaml` addresses), 2026-12-13:
-**8 of 8 run this repository's code**, with identical metadata trailers, so the source text is the
-same as well as the opcodes.
+Against the fresh Arbitrum Sepolia hub after the v2 registry/controller upgrade
+(`subgraph/subgraph.yaml` addresses), 2026-12-14: **8 of 8 run this repository's code** (7 are
+byte-identical including metadata and immutables; `NonEvmStakingPool` has the same executable
+code with only a metadata trailer difference).
 
 | Contract | Address checked | Result |
 | --- | --- | --- |
 | ResurgeToken | impl `0xDe9B79F8…c7eD` | same code; `__self` = impl |
-| StakingPoolManager | impl `0x16481b08…7C66` | same code; `__self` = impl |
-| RewardDistributor | impl `0xf1B2F0b8…1421` | same code; `__self` = impl |
+| StakingPoolManager | impl `0x32e34Bf8…908E` | same code; `__self` = impl |
+| RewardDistributor | impl `0xE35Edd98…2662` | same code; `__self` = impl |
 | ResurgenceGovernance | `0x3BA43307…c3f3` | same code; `_token` = ResurgeToken, `stakingPool` = ResurgeStakingPool, chain id 421614 |
 | ResurgenceTimelockController | `0xe404D4A4…792B` | exact |
-| ResurgeStakingPool | impl `0x261b5D4B…3b97` | same code; `__self` = impl |
-| NonEvmStakingPool | impl `0x2A6368Df…3c9c` | same code; `__self` = impl |
-| LegacyClaimRegistry | impl `0x095dcD59…9E72` | same code; `__self` = impl |
+| ResurgeStakingPool | impl `0xe09Ef7eF…3085` | same code; `__self` = impl |
+| NonEvmStakingPool | impl `0x2A6368Df…3c9c` | same code, metadata trailer differs; `__self` = impl |
+| LegacyClaimRegistry | impl `0xd7cfc026…203B` | same code; `__self` = impl |
 
-`DormancyRewardController`, `SP1DormancyVerifier` and the DEADTEST pool are not in the subgraph
-manifest and so are not covered by this run.
+`DormancyRewardController`, `SP1DormancyVerifier`, `SP1DormancyVerifierV2`
+(`0x22C9ba52…FD6E`) and the DEADTEST pool are not in the subgraph manifest and so are not
+covered by this run.
 
 The earlier 1-of-8 result was against the retired v4 hub. Selector probes then showed that
 deployment predated the hardening (no `LegacyClaimRegistry_SourceTxAlreadyConsumed`, no

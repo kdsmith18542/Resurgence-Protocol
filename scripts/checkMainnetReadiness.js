@@ -9,9 +9,14 @@
  *
  * Evidence env vars:
  *   AUDIT_REPORT=/path/to/audit-report.txt      external audit report (non-empty file)
- *   INDEXER_EVIDENCE=/path/to/two-indexers.json two independent checkpoints with matching tip/root
+ *   INDEXER_EVIDENCE=/path/to/two-indexers.json signed evidence from scripts/collectIndexerEvidence.js
+ *   BACKFILL_EVIDENCE=/path/to/backfill.json    complete ChronoNode archive/index coverage + guest hash
  *   ATTESTATION_SIGNOFF=/path/to/signoff.txt    on-chain attestation/submitter decision or signoff
- *   PRODUCTION_EXPECTED=true                    require production (not testnet) thresholds/signer
+ *   SUBMITTER_ADDRESS=0x...                     BaaLS claim submitter (must differ from checkpoint signer)
+ *
+ * Address overrides (defaults are the current Arbitrum Sepolia testnet hub):
+ *   TOKEN_ADDRESS, VESTING_ADDRESS, NATIVE_POOL_ADDRESS, DORMANCY_CONTROLLER_ADDRESS,
+ *   TIMELOCK_ADDRESS, GOVERNANCE_DELEGATE, EXPECTED_MAX_BOOST_BPS, EXPECTED_NATIVE_RATE_WEI
  *
  * The script reads the live hub and the newest zk-verifier-v2 manifest. It never sends transactions.
  */
@@ -19,16 +24,30 @@
 const fs = require("fs");
 const path = require("path");
 const { ethers } = require("ethers");
+const { checkpointDomain, validateIndexerEvidence } = require("./lib/indexerEvidence");
+const { validateBackfillEvidence } = require("./lib/mainnetEvidence");
 
 const ROOT = path.resolve(__dirname, "..");
-const REGISTRY = "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E";
-const DISTRIBUTOR = "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8";
-const TOKEN = "0x235dc81977E6293e0F4a5A57E7f52bE064c9397c";
-const VESTING = "0xC72576ba6f4B3032B9D5ed613026dDBd4781f291";
-const V1_VERIFIER = "0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F";
+
+const DEFAULTS = {
+  token: "0x235dc81977E6293e0F4a5A57E7f52bE064c9397c",
+  vesting: "0xC72576ba6f4B3032B9D5ed613026dDBd4781f291",
+  nativePool: "0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018",
+  dormancyController: "0x381866a63B43918B968ddF2F659abbe9c72919aB",
+  timelock: "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+};
+const ADDRESSES = {
+  token: process.env.TOKEN_ADDRESS || DEFAULTS.token,
+  vesting: process.env.VESTING_ADDRESS || DEFAULTS.vesting,
+  nativePool: process.env.NATIVE_POOL_ADDRESS || DEFAULTS.nativePool,
+  dormancyController: process.env.DORMANCY_CONTROLLER_ADDRESS || DEFAULTS.dormancyController,
+  timelock: process.env.TIMELOCK_ADDRESS || DEFAULTS.timelock,
+};
 const BOOTSTRAP_SIGNER = "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911";
+const EXPOSED_RETIRED_SUBMITTER = "0x201624cBa366250D08bCdA95e6eF64151687A447";
 const BITCOIN = ethers.encodeBytes32String("bitcoin");
 const DOGECOIN = ethers.encodeBytes32String("dogecoin");
+const MIN_MAINNET_TIMELOCK_DELAY = 2n * 24n * 60n * 60n;
 
 function latestVerifierManifest() {
   const dir = path.join(ROOT, "deployments");
@@ -46,33 +65,69 @@ function nonEmptyFileEnv(name) {
   return { ok: true, path: p };
 }
 
-function checkIndexerEvidence() {
+async function checkIndexerEvidence(domain, provider) {
   const p = process.env.INDEXER_EVIDENCE;
   if (!p) return { ok: false, reason: "INDEXER_EVIDENCE not set" };
   if (!fs.existsSync(p)) return { ok: false, reason: `INDEXER_EVIDENCE not found: ${p}` };
   let data;
-  try { data = JSON.parse(fs.readFileSync(p, "utf8")); } catch (e) {
+  try {
+    data = JSON.parse(fs.readFileSync(p, "utf8"));
+  } catch (e) {
     return { ok: false, reason: `INDEXER_EVIDENCE is not JSON: ${e.message}` };
   }
-  const items = Array.isArray(data) ? data : data.checkpoints;
-  if (!Array.isArray(items) || items.length < 2) {
-    return { ok: false, reason: "INDEXER_EVIDENCE needs at least two checkpoint entries" };
-  }
-  const distinct = new Set();
-  const roots = new Set();
-  const tips = new Set();
-  for (const item of items) {
-    if (!item.operator || !item.signer || !item.source_chain_id || !item.tip_height || !item.tip_hash || !item.activity_root) {
-      return { ok: false, reason: "each indexer entry needs operator, signer, source_chain_id, tip_height, tip_hash, activity_root" };
+  try {
+    const result = await validateIndexerEvidence(data, { domain, provider, maxSkewSeconds: 900 });
+    if (result.entries.length < 2) {
+      return { ok: false, reason: "INDEXER_EVIDENCE needs at least two signed entries" };
     }
-    distinct.add(`${String(item.operator).toLowerCase()}|${String(item.signer).toLowerCase()}`);
-    roots.add(String(item.activity_root).toLowerCase());
-    tips.add(`${item.source_chain_id}:${item.tip_height}:${String(item.tip_hash).toLowerCase()}`);
+    const agreement = result.agreement;
+    if (agreement.source_chain_id !== "bitcoin") {
+      return {
+        ok: false,
+        reason: `INDEXER_EVIDENCE chain must be bitcoin, got ${agreement.source_chain_id}`,
+      };
+    }
+    return {
+      ok: true,
+      summary: `${result.entries.length} independent signers agree on ${agreement.source_chain_id} tip ${agreement.tip_height} coverage ${agreement.indexed_from_height}..${agreement.indexed_height} root ${agreement.activity_root}`,
+    };
+  } catch (e) {
+    return { ok: false, reason: e.message };
   }
-  if (distinct.size < 2) return { ok: false, reason: "two independent operators/signers required" };
-  if (roots.size !== 1) return { ok: false, reason: "indexers disagree on activity_root" };
-  if (tips.size !== 1) return { ok: false, reason: "indexers disagree on tip height/hash" };
-  return { ok: true, summary: `${distinct.size} independent indexers agree on ${[...tips][0]} root ${[...roots][0]}` };
+}
+
+async function checkBackfillEvidence(manifest, requiredChains) {
+  const file = nonEmptyFileEnv("BACKFILL_EVIDENCE");
+  if (!file.ok) return { ok: false, reason: file.reason };
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(file.path, "utf8"));
+  } catch (e) {
+    return { ok: false, reason: `BACKFILL_EVIDENCE is not JSON: ${e.message}` };
+  }
+  try {
+    const result = validateBackfillEvidence(data, {
+      expectedProgramId: manifest && manifest.programIdV2,
+      expectedElfSha256: manifest && manifest.guestElfSha256,
+      requiredChains,
+    });
+    const chains = result.chains
+      .map((c) => `${c.source_chain_id} ${c.indexed_from_height}..${c.indexed_height}`)
+      .join(", ");
+    return {
+      ok: true,
+      summary: `complete index coverage (${chains}) with guest ${result.programId.slice(0, 10)}… ELF ${result.elfSha256.slice(0, 12)}…`,
+    };
+  } catch (e) {
+    return { ok: false, reason: e.message };
+  }
+}
+
+function parseExpectedBigIntEnv(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a non-negative integer`);
+  return BigInt(raw);
 }
 
 async function main() {
@@ -87,6 +142,11 @@ async function main() {
   const failures = [];
   const pass = (m) => console.log(`PASS  ${m}`);
   const fail = (m) => { failures.push(m); console.log(`FAIL  ${m}`); };
+  const expectedMaxBoostBps = parseExpectedBigIntEnv("EXPECTED_MAX_BOOST_BPS", 10_000n);
+  const expectedNativeRate = parseExpectedBigIntEnv(
+    "EXPECTED_NATIVE_RATE_WEI",
+    250_000_000_000_000_000n
+  );
 
   console.log(`mainnet-readiness: chainId ${net.chainId}`);
   if (!manifest) {
@@ -98,11 +158,16 @@ async function main() {
   if (audit.ok) pass(`external audit report supplied (${audit.path})`);
   else fail(`external audit: ${audit.reason}`);
 
-  // 2. Challenge window or two independent indexers.
-  const idx = checkIndexerEvidence();
+  // 2. Challenge window or two independent indexers (signed evidence, re-verified here).
+  let idx = { ok: false, reason: "V2 verifier manifest missing; cannot verify indexer evidence" };
+  if (manifest) {
+    const domain = checkpointDomain(net.chainId, manifest.sp1DormancyVerifierV2);
+    idx = await checkIndexerEvidence(domain, provider);
+  }
   if (idx.ok) pass(`production gate: ${idx.summary}`);
   else fail(`challenge window / two independent indexers: ${idx.reason}`);
 
+  let dogeMin = 0;
   if (manifest) {
     const v2 = manifest.sp1DormancyVerifierV2;
     const rag = [
@@ -116,7 +181,7 @@ async function main() {
       "function minThresholdBlocks(bytes32) view returns (uint64)",
     ];
     const verifier = new ethers.Contract(v2, rag, provider);
-    const expectedTimelock = process.env.TIMELOCK_ADDRESS || "0xe404D4A415b956804383b0252C56C4aC8Fd7792B";
+    const expectedTimelock = ADDRESSES.timelock;
     const owner = await verifier.owner().catch(() => null);
     const pendingOwner = await verifier.pendingOwner().catch(() => null);
     if (owner && owner.toLowerCase() === expectedTimelock.toLowerCase() && pendingOwner === ethers.ZeroAddress) {
@@ -163,9 +228,26 @@ async function main() {
       fail(`checkpoint signer ${signer} is an EOA (production requires an EIP-1271 2-of-3 Safe)`);
     }
 
+    // Checkpoint signer and claim submitter must be separate keys/roles, and never the exposed key.
+    const submitterRaw = process.env.SUBMITTER_ADDRESS;
+    if (!submitterRaw) {
+      fail("SUBMITTER_ADDRESS not set; cannot verify checkpoint signer/submitter separation");
+    } else if (!ethers.isAddress(submitterRaw)) {
+      fail(`SUBMITTER_ADDRESS is not a valid address: ${submitterRaw}`);
+    } else {
+      const submitter = ethers.getAddress(submitterRaw);
+      if (submitter.toLowerCase() === EXPOSED_RETIRED_SUBMITTER.toLowerCase()) {
+        fail(`claim submitter ${submitter} is the exposed retired key; never reuse it`);
+      } else if (signer !== ethers.ZeroAddress && submitter.toLowerCase() === signer.toLowerCase()) {
+        fail(`claim submitter ${submitter} is the same key as the checkpoint signer`);
+      } else {
+        pass(`claim submitter ${submitter} is distinct from checkpoint signer ${signer}`);
+      }
+    }
+
     // 3. Never let production thresholds or DOGE open on a canary deployment.
     const btcMin = Number(await verifier.minThresholdBlocks(BITCOIN).catch(() => 0));
-    const dogeMin = Number(await verifier.minThresholdBlocks(DOGECOIN).catch(() => 0));
+    dogeMin = Number(await verifier.minThresholdBlocks(DOGECOIN).catch(() => 0));
     console.log(`      V2 verifier ${v2} owner=${owner} btcMin=${btcMin} dogeMin=${dogeMin} signer=${signer}`);
     if (btcMin >= 262800 || dogeMin > 0) {
       // If production thresholds are set, require the production gate evidence and audit.
@@ -176,9 +258,91 @@ async function main() {
     }
   }
 
-  // 4. Vesting delegation must not be the bootstrap signer for mainnet.
-  const token = new ethers.Contract(TOKEN, ["function delegates(address) view returns (address)"], provider);
-  const vestDelegate = await token.delegates(VESTING).catch(() => ethers.ZeroAddress);
+  // 4. Backfill/index coverage + guest ELF hash (gate 5).
+  const requiredChains = ["bitcoin"];
+  if (dogeMin > 0) requiredChains.push("dogecoin");
+  const backfill = await checkBackfillEvidence(manifest, requiredChains);
+  if (backfill.ok) pass(`backfill/index coverage: ${backfill.summary}`);
+  else fail(`backfill/index coverage + guest hash: ${backfill.reason}`);
+
+  // 5. Tokenomics governance state (gate 6).
+  try {
+    const pool = new ethers.Contract(
+      ADDRESSES.nativePool,
+      [
+        "function maxBoostBps() view returns (uint256)",
+        "function rewardRatePerSecond() view returns (uint256)",
+      ],
+      provider
+    );
+    const controller = new ethers.Contract(
+      ADDRESSES.dormancyController,
+      [
+        "function epochDuration() view returns (uint256)",
+        "function maxRewardPerWalletPerEpoch() view returns (uint256)",
+        "function maxRewardPerChainPerEpoch() view returns (uint256)",
+        "function maxRewardGlobalPerEpoch() view returns (uint256)",
+      ],
+      provider
+    );
+    const [maxBoost, rate, epochDuration, walletCap, chainCap, globalCap] = await Promise.all([
+      pool.maxBoostBps(),
+      pool.rewardRatePerSecond(),
+      controller.epochDuration(),
+      controller.maxRewardPerWalletPerEpoch(),
+      controller.maxRewardPerChainPerEpoch(),
+      controller.maxRewardGlobalPerEpoch(),
+    ]);
+    if (maxBoost === expectedMaxBoostBps) {
+      pass(`native pool maxBoostBps=${maxBoost} (1x launch policy)`);
+    } else {
+      fail(`native pool maxBoostBps=${maxBoost}; expected ${expectedMaxBoostBps}`);
+    }
+    if (rate === expectedNativeRate) {
+      pass(`native pool rewardRatePerSecond=${ethers.formatEther(rate)} RESURGE/s`);
+    } else {
+      fail(
+        `native pool rewardRatePerSecond=${ethers.formatEther(rate)} RESURGE/s; expected ${ethers.formatEther(expectedNativeRate)}`
+      );
+    }
+    if (epochDuration >= 3600n && epochDuration <= 365n * 86400n) {
+      pass(`dormancy epochDuration=${epochDuration}s`);
+    } else {
+      fail(`dormancy epochDuration=${epochDuration}s is outside 1h..365d`);
+    }
+    if (walletCap <= chainCap && chainCap <= globalCap) {
+      pass(
+        `dormancy claim caps monotone: wallet=${ethers.formatEther(walletCap)} chain=${ethers.formatEther(chainCap)} global=${ethers.formatEther(globalCap)} per epoch`
+      );
+    } else {
+      fail(
+        `dormancy claim caps not monotone: wallet=${walletCap} chain=${chainCap} global=${globalCap}`
+      );
+    }
+  } catch (e) {
+    fail(`tokenomics checks failed: ${e.message}`);
+  }
+
+  // 6. Timelock delay floor (gate 9 operational).
+  try {
+    const timelock = new ethers.Contract(
+      ADDRESSES.timelock,
+      ["function getMinDelay() view returns (uint256)"],
+      provider
+    );
+    const delay = await timelock.getMinDelay();
+    if (delay >= MIN_MAINNET_TIMELOCK_DELAY) {
+      pass(`timelock minDelay=${delay}s (>= 2 days)`);
+    } else {
+      fail(`timelock minDelay=${delay}s; production requires >= 2 days (172800s)`);
+    }
+  } catch (e) {
+    fail(`timelock minDelay check failed: ${e.message}`);
+  }
+
+  // 7. Vesting delegation must not be the bootstrap signer for mainnet.
+  const token = new ethers.Contract(ADDRESSES.token, ["function delegates(address) view returns (address)"], provider);
+  const vestDelegate = await token.delegates(ADDRESSES.vesting).catch(() => ethers.ZeroAddress);
   const expectedDelegate = process.env.GOVERNANCE_DELEGATE;
   if (expectedDelegate && vestDelegate.toLowerCase() === expectedDelegate.toLowerCase()) {
     pass(`vesting votes delegated to governance delegate ${vestDelegate}`);
@@ -188,7 +352,7 @@ async function main() {
     fail(`vesting votes delegate is ${vestDelegate} (bootstrap signer); mainnet requires governance multisig/timelock delegate`);
   }
 
-  // 5. Attested-path signoff evidence.
+  // 8. Attested-path signoff evidence.
   const signoff = nonEmptyFileEnv("ATTESTATION_SIGNOFF");
   if (signoff.ok) pass(`attested path decision supplied (${signoff.path})`);
   else fail(`on-chain attestation/submitter decision: ${signoff.reason}`);
