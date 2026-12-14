@@ -106,7 +106,7 @@ User Wallet
 - `SP1_VERIFIER_ROLE`, `RELAY_MINTER_ROLE`, `DORMANCY_ORACLE_ROLE`, `ORACLE_MANAGER_ROLE`,
   `EMERGENCY_PAUSER` → governance-selected addresses; none should be an EOA at launch
 - `DormancyRewardController` must itself be in `RewardDistributor.authorizedStakingPools`, because
-  `mintReward` calls `mintAndDistribute` (`DormancyRewardController.sol:304`)
+  `mintReward` calls `mintAndDistribute` (`DormancyRewardController.sol:331`)
 - `SP1DormancyVerifier` ownership (Ownable2Step) → TimelockController after setup
 - `DeadTokenRegistry.GUARDIAN_ROLE` → a separate fast-stop multisig (pause/delist only)
 - No exit-desk contract holds any role on `ResurgeToken` or `RewardDistributor`
@@ -123,13 +123,13 @@ Everything that creates or destroys RESURGE, with the guard and the rate limit o
 | Function | Contract | Guard | Rate limit | State at launch |
 |---|---|---|---|---|
 | `mint(to, amount)` | `ResurgeToken.sol:78` | `MINTER_ROLE` | `cap()` = `initialCap() - totalBurned` | Live; only callable by `RewardDistributor` |
-| `mintAndDistribute(to, amount)` | `RewardDistributor.sol:236` | `authorizedStakingPools[msg.sender]`, `whenNotPaused`, `nonReentrant` | `maxMintSupply` only — **no per-tx or per-period cap** | Live for authorized pools |
-| `mintForBridge(user, amount)` | `RewardDistributor.sol:350` | `authorizedBridges[msg.sender]` | `maxMintSupply`; the receiver's `maxBridgeMintPerMessage` (100,000) is a **per-message** cap only (`CrossChainReceiver.sol:56`, `:79`) | Off: no receiver deployed or authorized |
+| `mintAndDistribute(to, amount)` | `RewardDistributor.sol:242` | `authorizedStakingPools[msg.sender]`, `whenNotPaused`, `nonReentrant` | `maxMintSupply` only — **no per-tx or per-period cap** | Live for authorized pools |
+| `mintForBridge(user, amount)` | `RewardDistributor.sol:356` | `authorizedBridges[msg.sender]` | `maxMintSupply`; the receiver's `maxBridgeMintPerMessage` (100,000) is a **per-message** cap only (`CrossChainReceiver.sol:56`, `:79`) | Off: no receiver deployed or authorized |
 | `mintForRelay(user, amount, chainId, sender, nonce)` | `RewardDistributor.sol:259` | `RELAY_MINTER_ROLE`, approved `(sourceChainId, crossChainSender)`, replay key | `maxRelayMintPerTx` + `maxRelayMintPerPeriod` per period ≤ 30 days, **fails closed at 0** (`:289-301`) | Off: limits unset, no role holder |
-| `verifyAndMint(...)` | `RewardDistributor.sol:508` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:491-493`); one claim per source wallet (`SP1Verifier.sol:171-173`) | Off: verifier unset, amount 0 |
-| `submitDormancyProof(...)` | `RewardDistributor.sol:483` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:487`) |
-| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:288` | `onlyRegistry` + `whenNotPaused` | Per-wallet 100k, per-chain 1M and **global 1M per 7-day epoch** (`:150-153`, `:295-301`); epochs advance lazily (`:159-165`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:644`) |
-| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `releaseClaim` | `LegacyClaimRegistry.sol:280`, `:290`, `:400`, `:484` | Oracle role or EIP-712 attestation; zk claim needs an SP1 proof and a governance-set fixed reward (`:404-406`) | Policy caps (`maxRewardPerClaim`, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget (`:374-380`), then the controller's epoch caps | On only if policies, controller and zk rewards are configured |
+| `verifyAndMint(...)` | `RewardDistributor.sol:514` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:502-503`); one claim per source wallet (`RewardDistributor.sol:531`, `DormancyRewardController.sol:259`) | Off: verifier unset, amount 0 |
+| `submitDormancyProof(...)` | `RewardDistributor.sol:489` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:498`) |
+| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:311` | `onlyRegistry` + `whenNotPaused` | Per-wallet 100k, per-chain 1M and **global 1M per 7-day epoch** (`:160-162`, `:318-324`); epochs advance lazily (`:169-175`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:654`) |
+| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `releaseClaim` | `LegacyClaimRegistry.sol:280`, `:290`, `:400`, `:472` | Oracle role or EIP-712 attestation; zk claim needs an SP1 proof and a governance-set fixed reward (`:424-426`) | Policy caps (`maxRewardPerClaim`, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget (`:392-396`), then the controller's epoch caps | On only if policies, controller and zk rewards are configured |
 
 ### 4.2 Burn paths
 
