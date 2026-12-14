@@ -253,6 +253,31 @@ read `zk=false`; caps and the attested claim types are unchanged. For example: r
 a non-empty window, check header proof-of-work, and commit the tip block hash so the contract can
 compare it with an oracle-attested checkpoint.
 
+### zk v2 implementation landed, not deployed (2026-12-14)
+
+The Solidity and off-chain halves are now in the tree; the live hub is deliberately untouched and
+still runs the v1 verifier with `zkProofEnabled=false`.
+
+- **Contracts:** `SP1DormancyVerifierV2.sol` (EIP-712 checkpoint, EOA/EIP-1271 signer,
+  `maxCheckpointAge` 5m–1h, `nonceLag`, coverage/freshness, `proofHashV2` replay guard),
+  `LegacyClaimRegistry.submitZkDormancyClaimV2` + `zkProofVersion` gating (0 off / 1 v1 / 2 v2),
+  and `DormancyRewardController.verifyZkProofV2`. 29 verifier tests + 9 wiring tests; 628 Hardhat
+  and 69 Foundry pass; `checkUpgrades` and `checkAuditRefs` green.
+- **Guest:** `chrononode-dormancy-v2` is a separate 32-bit RISC-V ELF,
+  `program_id=0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6`,
+  `sha256=88255a49…3bfb7e`. Executing the real ELF commits the 416-byte v2 blob in 4,908,287
+  cycles, byte-identical to the host encoder.
+- **BaaLS:** canonical keccak `sourceAddressHash`, threshold-inclusive v1 hash, v2 `proofHashV2`,
+  on-chain `zkRewardPerClaim` read, exact `submitZkDormancyClaimV2` calldata (matches
+  `test/vectors/zk-v2-calldata.json`), and `src/checkpoint.rs` signing/recovering the EIP-712
+  checkpoint with the separate signer key.
+
+Remaining before the canary: the BaaLS checkpoint feed/submitter loop, a V2 verifier deployment
+and timelock ownership, the registry/controller upgrade + `zkProofVersion(bitcoin)=2`, the
+`minThresholdBlocks=10` / `zkRewardPerClaim=500` / `zkProofEnabled=true` proposal, then a real
+`ClaimMinted`. Do not set 262,800 (or DOGE) until the challenge/independent-indexer and audit gates
+in [`zk-plan-v2.md`](zk-plan-v2.md) §6.4/§10 pass.
+
 ### Round-1 contract upgrade (2026-12-14)
 
 The six UUPS proxies were upgraded through governance in one batch: proposal
@@ -280,8 +305,8 @@ outstanding `0`, both wallet markers `false`, `zkRewardPerClaim(bitcoin)=500`,
 `minThresholdBlocks(bitcoin)=10`, and the bitcoin policy still `zkProofEnabled=false`.
 
 The live `SP1DormancyVerifier` remains the old non-upgradeable deployment; its wallet marker is now
-unused by the upgraded consumers. A replacement verifier ships with the zk re-enable batch, after
-the guest is anchored to real chain data.
+unused by the upgraded consumers. The V2 verifier is written and tested but not deployed; it ships
+with the zk re-enable batch after the BaaLS checkpoint feed and the live proof test.
 
 ## Known gaps
 
