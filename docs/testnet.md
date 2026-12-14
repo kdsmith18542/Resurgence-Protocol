@@ -62,7 +62,7 @@ chain's public RPC rejected value to the new signer):
 | Polygon Amoy | 97.404 MATIC, 1,400 DEADTEST, 27 LINK | 0 |
 | Base Sepolia | 0.003537 ETH, 42 LINK | 0.000000374 ETH dust, 0 tokens |
 | Ethereum Sepolia | 1.251218 ETH, 25 LINK | 0.000004 ETH dust, 0 tokens (native to test wallet) |
-| BSC Testnet | 25 LINK, 0 tBNB | **25 LINK remains — blocked on gas** |
+| BSC Testnet | 25 LINK, 0 tBNB | **0** (after 0.002 tBNB gas) |
 | Optimism Sepolia / Avalanche Fuji | 0 | 0 |
 
 Sweep evidence:
@@ -74,8 +74,11 @@ Sweep evidence:
 | Base Sepolia | LINK `0x0086a74e…5e45`, native `0x91fecc32…751f` |
 | Ethereum Sepolia | LINK `0x98841236…fcf8`, native `0x048d8a9a…e7ce` |
 
-The recovered key was used only for this sweep and then deleted. The 25 LINK on BSC Testnet
-cannot be moved without tBNB for gas; the old address has never had BSC gas.
+The recovered key was used only for this sweep and then deleted. The final 25 LINK on BSC
+Testnet was moved after funding the old address with 0.002 tBNB: LINK tx
+`0xf23566e3d46ac23e345bebdeef7bd892eb0818b4315dc4e73e7634889379a7fb`, leftover tBNB sweep
+`0x79ef2fee69832b5157b91a156d069794118afac0dc2cf0e98d756f2b65b9952f`. The old address is now
+0 tBNB and 0 LINK on BSC.
 
 ## Governance state at handoff
 
