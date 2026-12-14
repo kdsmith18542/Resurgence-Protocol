@@ -9,7 +9,9 @@
     "start": "next start",
     "deploy:info": "node scripts/deploy-ipfs.mjs",
     "deploy:fleek": "node scripts/deploy-ipfs.mjs --fleek",
-    "deploy:pinata": "node scripts/deploy-ipfs.mjs --pinata"
+    "deploy:pinata": "node scripts/deploy-ipfs.mjs --pinata",
+    "check:addresses": "node scripts/check-addresses.mjs",
+    "prebuild": "npm run check:addresses"
   },
   "keywords": [],
   "author": "",

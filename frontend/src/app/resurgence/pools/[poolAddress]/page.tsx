@@ -2,9 +2,9 @@ import { ClientPage } from './ClientPage';
 
 export function generateStaticParams() {
   return [
-    { poolAddress: '0x71C56X917088d3745f3F4F19C8b8F1041BC73a9f' },
-    { poolAddress: '0x99655C3B1b8F1041BC71C56X917088d3745f3F4F' },
-    { poolAddress: '0x201624cBa366250D08bCdA95e6eF64151687A447' }
+    // Native RESURGE staking pool and the DEADTEST dead-coin pool on the fresh hub.
+    { poolAddress: '0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018' },
+    { poolAddress: '0xc3FD7768A43cE0d28E018534Dc0B705D7F172314' },
   ];
 }
 

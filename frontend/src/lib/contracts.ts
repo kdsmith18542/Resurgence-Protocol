@@ -8,6 +8,10 @@ export const CONTRACTS: Record<number, {
   CrossChainReceiver: string;
   NonEvmStakingPool: string;
   LegacyClaimRegistry?: string;
+  DormancyRewardController?: string;
+  SP1DormancyVerifier?: string;
+  ResurgeVesting?: string;
+  ResurgeStakingPool?: string;
 }> = {
   137: {
     ResurgeToken: process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '',
@@ -40,7 +44,7 @@ export const CONTRACTS: Record<number, {
     CrossChainSender: '',
     CrossChainReceiver: '',
     NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
-    LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '0x9012aD48e83a2537f017b0CbeA5A990CCEA9cE87',
+    LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
   },
   42161: {
     ResurgeToken: process.env.NEXT_PUBLIC_ARBITRUM_RESURGE_TOKEN_ADDRESS || process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '',
@@ -54,15 +58,20 @@ export const CONTRACTS: Record<number, {
     LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
   },
   421614: {
-    ResurgeToken: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_RESURGE_TOKEN_ADDRESS || process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '',
-    RewardDistributor: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_REWARD_DISTRIBUTOR_ADDRESS || process.env.NEXT_PUBLIC_REWARD_DISTRIBUTOR_ADDRESS || '',
-    StakingPoolManager: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_STAKING_POOL_MANAGER_ADDRESS || process.env.NEXT_PUBLIC_STAKING_POOL_MANAGER_ADDRESS || '',
-    ResurgenceGovernance: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_GOVERNANCE_ADDRESS || process.env.NEXT_PUBLIC_GOVERNANCE_ADDRESS || '',
-    ResurgenceTimelockController: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_TIMELOCK_ADDRESS || process.env.NEXT_PUBLIC_TIMELOCK_ADDRESS || '',
+    // Fresh hub (2026-12-13). These are testnet rehearsals; mainnet 42161 stays env-only.
+    ResurgeToken: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_RESURGE_TOKEN_ADDRESS || process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '0x235dc81977E6293e0F4a5A57E7f52bE064c9397c',
+    RewardDistributor: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_REWARD_DISTRIBUTOR_ADDRESS || process.env.NEXT_PUBLIC_REWARD_DISTRIBUTOR_ADDRESS || '0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8',
+    StakingPoolManager: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_STAKING_POOL_MANAGER_ADDRESS || process.env.NEXT_PUBLIC_STAKING_POOL_MANAGER_ADDRESS || '0x94016FA59457705fEBeEDf2D2872d6ea14216417',
+    ResurgenceGovernance: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_GOVERNANCE_ADDRESS || process.env.NEXT_PUBLIC_GOVERNANCE_ADDRESS || '0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3',
+    ResurgenceTimelockController: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_TIMELOCK_ADDRESS || process.env.NEXT_PUBLIC_TIMELOCK_ADDRESS || '0xe404D4A415b956804383b0252C56C4aC8Fd7792B',
     CrossChainSender: '',
     CrossChainReceiver: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_CROSS_CHAIN_RECEIVER_ADDRESS || '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
-    LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
+    NonEvmStakingPool: process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_NON_EVM_POOL_ADDRESS || process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '0x82EC59470C18b2293A6F6Ea4A296626Cd07435EC',
+    LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '0x6fa40E3c126cF2D4d10a4ce46c9093378539303E',
+    DormancyRewardController: process.env.NEXT_PUBLIC_DORMANCY_REWARD_CONTROLLER_ADDRESS || '0x381866a63B43918B968ddF2F659abbe9c72919aB',
+    SP1DormancyVerifier: process.env.NEXT_PUBLIC_SP1_DORMANCY_VERIFIER_ADDRESS || '0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F',
+    ResurgeVesting: process.env.NEXT_PUBLIC_RESURGE_VESTING_ADDRESS || '0xC72576ba6f4B3032B9D5ed613026dDBd4781f291',
+    ResurgeStakingPool: process.env.NEXT_PUBLIC_RESURGE_STAKING_POOL_ADDRESS || '0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018',
   },
   10: {
     ResurgeToken: process.env.NEXT_PUBLIC_OPTIMISM_RESURGE_TOKEN_ADDRESS || process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '',
@@ -208,3 +217,14 @@ export const CHAIN_NAMES: Record<number, string> = {
   43113: 'Avalanche Fuji',
   31337: 'Hardhat Local',
 };
+
+/** Explorer base for a chain; testnet links go to Sepolia Arbiscan, not mainnet. */
+export function explorerAddressUrl(chainId: number, address: string): string {
+  if (!address) return '';
+  if (chainId === 421614) return `https://sepolia.arbiscan.io/address/${address}`;
+  if (chainId === 42161) return `https://arbiscan.io/address/${address}`;
+  if (chainId === 80002) return `https://amoy.polygonscan.com/address/${address}`;
+  if (chainId === 84532) return `https://sepolia.basescan.org/address/${address}`;
+  if (chainId === 11155111) return `https://sepolia.etherscan.io/address/${address}`;
+  return '';
+}

@@ -2,10 +2,13 @@ import { ClientPage } from './ClientPage';
 
 export function generateStaticParams() {
   return [
-    { address: '0x71C56X917088d3745f3F4F19C8b8F1041BC73a9f' },
-    { address: '0x99655C3B1b8F1041BC71C56X917088d3745f3F4F' }
+    // Test wallet and the fresh-hub premint/vesting signer.
+    { address: '0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E' },
+    { address: '0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911' },
   ];
 }
+
+export const dynamicParams = false;
 
 export default function Page() {
   return <ClientPage />;

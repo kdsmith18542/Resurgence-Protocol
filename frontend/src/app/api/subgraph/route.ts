@@ -11,7 +11,7 @@ const CONTRACTS = {
   ResurgenceGovernance: '0xA51c1fc2f0D1a1b8494Ed1FE312d7C3a78Ed91C0',
 };
 
-const MOCK_POOL_ID = '0xdead0000000000000000000000000000000001';
+const MOCK_POOL_ID = '0xdead000000000000000000000000000000000000';
 
 // Live Sepolia subgraph endpoint (hub: Arbitrum Sepolia). Mock data below is
 // served ONLY on explicit opt-in (?demo=1) and is never the default.
@@ -27,7 +27,7 @@ function demoJson(payload: unknown) {
 const MOCK_POOLS = [
   {
     id: MOCK_POOL_ID,
-    deadCoinToken: '0xdead0000000000000000000000000000000001',
+    deadCoinToken: '0xdead000000000000000000000000000000000000',
     poolAddress: CONTRACTS.StakingPoolManager,
     rewardRatePerSecond: '1000000000000000000',
     totalStaked: '50000000000000000000000',
@@ -231,8 +231,8 @@ export async function POST(req: NextRequest) {
       return demoJson({
         data: {
           stakingEvents: [
-            { id: 'evt-1', type: 'Stake', amount: '5000000000000000000000', timestamp: '1000000', transactionHash: '0xabc', pool: { id: MOCK_POOL_ID, deadCoinToken: '0xdead0000000000000000000000000000000001', poolAddress: MOCK_POOLS[0].poolAddress }, user },
-            { id: 'evt-2', type: 'ClaimRewards', amount: '100000000000000000000', timestamp: '1000001', transactionHash: '0xdef', pool: { id: MOCK_POOL_ID, deadCoinToken: '0xdead0000000000000000000000000000000001', poolAddress: MOCK_POOLS[0].poolAddress }, user },
+            { id: 'evt-1', type: 'Stake', amount: '5000000000000000000000', timestamp: '1000000', transactionHash: '0xabc', pool: { id: MOCK_POOL_ID, deadCoinToken: '0xdead000000000000000000000000000000000000', poolAddress: MOCK_POOLS[0].poolAddress }, user },
+            { id: 'evt-2', type: 'ClaimRewards', amount: '100000000000000000000', timestamp: '1000001', transactionHash: '0xdef', pool: { id: MOCK_POOL_ID, deadCoinToken: '0xdead000000000000000000000000000000000000', poolAddress: MOCK_POOLS[0].poolAddress }, user },
           ],
         },
       });
@@ -268,7 +268,7 @@ export async function POST(req: NextRequest) {
       return demoJson({
         data: {
           rewardClaimEvents: [
-            { id: 'claim-1', amount: '100000000000000000000', timestamp: '1001000', transactionHash: '0x123', pool: { id: MOCK_POOL_ID, deadCoinToken: '0xdead0000000000000000000000000000000001' } },
+            { id: 'claim-1', amount: '100000000000000000000', timestamp: '1001000', transactionHash: '0x123', pool: { id: MOCK_POOL_ID, deadCoinToken: '0xdead000000000000000000000000000000000000' } },
           ],
         },
       });

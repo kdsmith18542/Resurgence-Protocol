@@ -1,54 +1,36 @@
-'use client';
-
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { CONTRACTS, explorerAddressUrl } from '@/lib/contracts';
 
-interface DeployedContract {
+const HUB_CHAIN_ID = 421614;
+
+const HUB_CONTRACTS: Array<{
+  key: keyof (typeof CONTRACTS)[typeof HUB_CHAIN_ID];
   name: string;
-  chain: string;
-  address: string;
   role: string;
-}
+}> = [
+  { key: 'ResurgeToken', name: 'ResurgeToken', role: 'Native governance and rewards ERC-20 (1M premint; 990k vested)' },
+  { key: 'ResurgeVesting', name: 'ResurgeVesting', role: 'Timelock-owned 4y/1y-cliff premint vesting' },
+  { key: 'RewardDistributor', name: 'RewardDistributor', role: 'Sole minter of RESURGE; enforces maxMintSupply' },
+  { key: 'StakingPoolManager', name: 'StakingPoolManager', role: 'Deploys and tracks dead-coin staking pools' },
+  { key: 'ResurgeStakingPool', name: 'ResurgeStakingPool', role: 'Native RESURGE staking pool' },
+  { key: 'ResurgenceGovernance', name: 'ResurgenceGovernance', role: 'Token governance (voting and proposals)' },
+  { key: 'ResurgenceTimelockController', name: 'ResurgenceTimelockController', role: 'Holds admin, upgrade, and minter roles' },
+  { key: 'LegacyClaimRegistry', name: 'LegacyClaimRegistry', role: 'Attested and zk dormancy claim entrypoint' },
+  { key: 'DormancyRewardController', name: 'DormancyRewardController', role: 'Claim caps and wallet registry before minting' },
+  { key: 'SP1DormancyVerifier', name: 'SP1DormancyVerifier', role: 'v1 zk verifier (live; zk path is off)' },
+  { key: 'NonEvmStakingPool', name: 'NonEvmStakingPool', role: 'Non-EVM wallet registration pool' },
+];
 
 export default function ResurgenceContractsPage() {
-  const [contracts, setContracts] = useState<DeployedContract[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setContracts([
-      {
-        name: "RewardDistributor",
-        chain: "Arbitrum Sepolia (Hub)",
-        address: "0x201624cBa366250D08bCdA95e6eF64151687A447",
-        role: "Mints RESURGE rewards based on dormancy proofs verified"
-      },
-      {
-        name: "ResurgeToken",
-        chain: "Arbitrum Sepolia (Hub)",
-        address: "0x99655C3B1b8F1041BC71C56X917088d3745f3F4F",
-        role: "Native utility governance token for Resurgence ecosystem"
-      },
-      {
-        name: "DeadCoinPool (L1 Spoke)",
-        chain: "Base Sepolia (Spoke)",
-        address: "0x71C56X917088d3745f3F4F19C8b8F1041BC73a9f",
-        role: "Custody staking pool contract for dead tokens"
-      }
-    ]);
-    setLoading(false);
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="animate-pulse space-y-6 py-10 max-w-4xl mx-auto text-left">
-        <div className="h-10 bg-gray-800 rounded-xl w-64"></div>
-        <div className="h-48 bg-gray-800 rounded-xl"></div>
-      </div>
-    );
-  }
+  const hub = CONTRACTS[HUB_CHAIN_ID];
+  const contracts = HUB_CONTRACTS.flatMap((entry) => {
+    const address = hub?.[entry.key];
+    if (!address) return [];
+    return [{ ...entry, address, chain: 'Arbitrum Sepolia (Hub)' }];
+  });
 
   return (
-    <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
+    <div className="space-y-8 text-left max-w-5xl mx-auto py-6">
       <div className="text-sm text-gray-400 flex items-center gap-2">
         <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
         <span>/</span>
@@ -58,36 +40,57 @@ export default function ResurgenceContractsPage() {
       <div>
         <h1 className="text-3xl font-bold text-ink mb-2">Contracts Registry</h1>
         <p className="text-gray-400 text-sm">
-          Active addresses of all smart contracts running on Hub and Spoke chains.
+          Fresh Arbitrum Sepolia hub addresses (2026-12-13 deployment). The retired v4 addresses are
+          not used anywhere in this app.
         </p>
       </div>
 
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+      <div className="bg-gray-800 rounded-xl p-2 sm:p-6 border border-gray-700 overflow-x-auto">
         <table className="w-full text-sm text-left text-gray-400">
           <thead className="text-xs text-gray-400 uppercase bg-gray-900/50 border-b border-gray-700">
             <tr>
-              <th className="px-6 py-3">Contract Name</th>
-              <th className="px-6 py-3">Network</th>
-              <th className="px-6 py-3">Deployed Address</th>
-              <th className="px-6 py-3">Role</th>
+              <th className="px-4 py-3">Contract Name</th>
+              <th className="px-4 py-3">Network</th>
+              <th className="px-4 py-3">Deployed Address</th>
+              <th className="px-4 py-3">Role</th>
             </tr>
           </thead>
           <tbody>
-            {contracts.map((c, idx) => (
-              <tr key={idx} className="border-b border-gray-700/60 hover:bg-gray-900/20">
-                <td className="px-6 py-4 font-semibold text-ink">{c.name}</td>
-                <td className="px-6 py-4">{c.chain}</td>
-                <td className="px-6 py-4 font-mono text-xs text-blue-400">
-                  <a href={`https://arbiscan.io/address/${c.address}`} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                    {c.address}
-                  </a>
-                </td>
-                <td className="px-6 py-4 text-xs">{c.role}</td>
-              </tr>
-            ))}
+            {contracts.map((c) => {
+              const href = explorerAddressUrl(HUB_CHAIN_ID, c.address);
+              return (
+                <tr key={c.name} className="border-b border-gray-700/60 hover:bg-gray-900/20">
+                  <td className="px-4 py-4 font-semibold text-ink whitespace-nowrap">{c.name}</td>
+                  <td className="px-4 py-4 whitespace-nowrap">{c.chain}</td>
+                  <td className="px-4 py-4 font-mono text-xs text-blue-400">
+                    {href ? (
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                        {c.address}
+                      </a>
+                    ) : (
+                      c.address
+                    )}
+                  </td>
+                  <td className="px-4 py-4 text-xs">{c.role}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
+
+      <p className="text-xs text-gray-500">
+        Deployed addresses and per-round implementation upgrades are recorded in{' '}
+        <a
+          href="https://github.com/kdsmith18542/Resurgence-Protocol/blob/main/docs/testnet.md"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-blue-400 hover:underline"
+        >
+          docs/testnet.md
+        </a>
+        . This is a testnet preview; contracts are pre-audit and tokens have no value.
+      </p>
     </div>
   );
 }
