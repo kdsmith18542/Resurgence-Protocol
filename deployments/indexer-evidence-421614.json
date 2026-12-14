@@ -32,7 +32,7 @@
       "digest": "0xd63f0d8d120c76d60cc76d41e3f1e307e69027721ea032fb95244e626d0b4f05",
       "signature_type": "eip1271",
       "verified": true,
-      "source": "/tmp/dedi-ck.json"
+      "source": "hashhard-dedi:127.0.0.1:18080/api/v1/oracle/checkpoint"
     },
     {
       "operator": "prlt-vps",
@@ -49,7 +49,7 @@
       "digest": "0x8b44b57687a3ec9fe518d2fa9f11609af7a1719770344eda860f2d64d2f25980",
       "signature_type": "eoa",
       "verified": true,
-      "source": "/tmp/prlt-ck.json"
+      "source": "prlt-vps:127.0.0.1:18090/api/v1/oracle/checkpoint"
     }
   ]
 }
