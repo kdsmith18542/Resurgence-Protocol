@@ -1,0 +1,34 @@
+{
+  "schema": "resurgence:second-indexer:v1",
+  "network": "arbitrumSepolia",
+  "chainId": 421614,
+  "operator": "prlt-vps",
+  "role": "testnet second independent BTC indexer/checkpoint signer rehearsal",
+  "hostAlias": "prlt-vps",
+  "hostNotes": "Ubuntu 26.04, 4 vCPU, 7.6 GB RAM, 75 GB NVMe (72 GB ext4, ~67 GB free); also runs Pearlite pool/explorer services; testnet-only keys",
+  "baals": {
+    "service": "resurgence-baalsd.service",
+    "loopbackPort": 18090,
+    "checkpointSigner": "0x788768AAdd6cFB53A6e28d6aB7B57b1dF247Ba9F",
+    "checkpointSignerType": "eoa",
+    "verifier": "0x22C9ba523096F232ed5bC7130B240f461F90FD6E",
+    "checkpointChainId": 421614,
+    "configPath": "/home/ubuntu/resurgence-indexer/config/baals.toml"
+  },
+  "chrononode": {
+    "service": "resurgence-chrononode-bitcoin.service",
+    "binary": "/home/ubuntu/resurgence-indexer/bin/chrononode-cli",
+    "dataDir": "/home/ubuntu/resurgence-indexer/chrononode",
+    "provider": ["https://mempool.space", "https://mempool.emzy.de", "https://blockstream.info"],
+    "coverage": {
+      "source_chain_id": "bitcoin",
+      "indexed_from_height": 980044,
+      "indexed_height": 980056,
+      "tip_hash": "0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307",
+      "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
+      "leaves": 47090
+    }
+  },
+  "evidence": "deployments/indexer-evidence-421614.json",
+  "notes": "Testnet canary 13-block rehearsal only. Public Esplora endpoints are unauthenticated and rate-limited; 75 GB host cannot hold an unpruned Bitcoin Core node or self-hosted Esplora. Production second indexer requires an independent unpruned node/larger volume or equivalent provider, plus full-history backfill."
+}

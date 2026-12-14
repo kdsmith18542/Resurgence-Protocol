@@ -454,9 +454,37 @@ rose from 12,000 to 12,500 RESURGE.
   (tip 980056, coverage 980044..980056, root
   `0x00231e32…44d91`); RPC verification against the deployed Safe returned EIP-1271 `ok=true`.
   `checkMainnetReadiness.js` now passes the EIP-1271 2-of-3 Safe signer check and still reports
-  **NOT READY (8 gate(s) open)**. A follow-up `chrononode-cli prove --mock --zkvm sp1v2` on Dedi
-  against the live BaaLS fetched checkpoint nonce 6 and attached its 130-byte Safe signature,
-  confirming the ChronoNode EIP-1271 client path end-to-end.
+  **NOT READY (8 gate(s) open)** before the two-host evidence is supplied. A follow-up
+  `chrononode-cli prove --mock --zkvm sp1v2` on Dedi against the live BaaLS fetched checkpoint
+  nonce 6 and attached its 130-byte Safe signature, confirming the ChronoNode EIP-1271 client
+  path end-to-end.
+
+### Second-host two-indexer rehearsal (testnet canary, 2026-12-14)
+
+- **Second operator host:** `prlt-vps` (Ubuntu 26.04, 4 vCPU, 7.6 GB RAM, 75 GB NVMe; also runs
+  Pearlite services untouched). Record: `deployments/second-indexer-421614.json`.
+- **Separate services/keys:** `resurgence-baalsd.service` on loopback `127.0.0.1:18090` with
+  its own testnet checkpoint EOA signer `0x788768AAdd6cFB53A6e28d6aB7B57b1dF247Ba9F` (distinct
+  from Dedi Safe and submitter), plus ChronoNode `resurgence-chrononode-bitcoin.service` under
+  `/home/ubuntu/resurgence-indexer/`. Public Esplora endpoints were used only for this canary
+  range (`mempool.space` primary after `mempool.emzy.de`/`blockstream.info` 429 throttling).
+- **Independent index result:** after archiving blocks 980044–980056, `chrononode-cli
+  index-activity --chain bitcoin --from 980044 --to 980056 --reset` on `prlt-vps` produced
+  **47,090 leaves** and root
+  `0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91` — identical to Dedi's
+  index and tip hash `0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307`.
+- **Fresh signed checkpoints:** Dedi BaaLS returned nonce 8 signed by the Safe (130-byte EIP-1271
+  blob); `prlt-vps` BaaLS returned nonce 1 signed by its EOA (65-byte), 2 s timestamp skew.
+  `scripts/collectIndexerEvidence.js` verified both signatures (Dedi via on-chain Safe
+  `isValidSignature`, prlt EOA via ECDSA recovery) and wrote
+  `deployments/indexer-evidence-421614.json`; `checkMainnetReadiness.js` with
+  `INDEXER_EVIDENCE` now passes the signed two-indexer gate and reports **NOT READY (7 gate(s)
+  open)**. Remaining: audit, freshness (3600s), submitter separation/attested roles, backfill/ELF
+  evidence, timelock delay (60s), vesting delegate, attestation signoff.
+- **Production caveat:** this is a 13-block canary rehearsal with public Esplora; production
+  thresholds still require full-history backfill + independent full-node/provider evidence (or
+  an audited challenge window). The 75 GB host cannot hold an unpruned Bitcoin Core node or
+  self-hosted Esplora (~1 TB+/multi-TB).
 
 **Service/runtime checks:** BaaLS and ChronoNode release binaries were built on the operator
 workstation (Ubuntu 24.04, glibc 2.39) and ran on Dedi (Ubuntu 26.04, glibc 2.43) after deploy:
@@ -506,7 +534,10 @@ was built with bounded page concurrency and synced to Dedi before proving.
   oracle/relay roles. Run on the canary after the Safe rotation: `NOT READY (8 gate(s) open)` —
   audit, indexer evidence, freshness (currently 3600s), submitter separation env/attested roles,
   backfill/ELF evidence, timelock delay (60s), vesting delegate, attestation signoff; the
-  EIP-1271 2-of-3 Safe signer check passes. Verification that day: Hardhat `637 passing, 1 pending`,
+  EIP-1271 2-of-3 Safe signer check passes. After supplying the two-host
+  `deployments/indexer-evidence-421614.json` (see below), the signed two-indexer gate also
+  passes and the script reports `NOT READY (7 gate(s) open)`. Verification that day: Hardhat
+  `637 passing, 1 pending`,
   Foundry `69 passed`, `checkUpgrades` OK (12 implementations, 3 manifests),
   `verifyDeployedBytecode` 8/8, `auditLiveAuthority` 0 failures/4 warnings,
   `checkAuditRefs` 19/19.

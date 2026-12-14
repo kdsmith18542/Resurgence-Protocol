@@ -1,0 +1,55 @@
+{
+  "schema": "resurgence:indexer-evidence:v1",
+  "generated_at_utc": "2026-12-14T22:12:00.716Z",
+  "domain": {
+    "name": "BaaLSCheckpoint",
+    "version": "1",
+    "chainId": 421614,
+    "verifyingContract": "0x22C9ba523096F232ed5bC7130B240f461F90FD6E"
+  },
+  "agreement": {
+    "source_chain_id": "bitcoin",
+    "tip_height": 980056,
+    "tip_hash": "0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307",
+    "indexed_from_height": 980044,
+    "indexed_height": 980056,
+    "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
+    "timestamp_skew_seconds": 2
+  },
+  "checkpoints": [
+    {
+      "operator": "hashhard-dedi",
+      "signer": "0x8F62d657bcE256aC5d383e226118F77cA9E4192F",
+      "source_chain_id": "bitcoin",
+      "tip_height": 980056,
+      "tip_hash": "0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307",
+      "indexed_from_height": 980044,
+      "indexed_height": 980056,
+      "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
+      "checkpoint_time": 1797286314,
+      "nonce": 8,
+      "signature": "0x91ba9a6a55cb85ec67c8d8336e5ded503505453069060a1b5f512ac68830e0987c673b79e4da18a0545d3f5ad89556eee570b9e577c46bbaa844ecf68b383b3c1bfda47ca0096a979bb5ff06f4c003671aebddf5a14c37b32e02117cee402254d83d107c657e9766fa147a9fbb8bdd8d41c0d77bea336ccea9aa20a78c717fc00f1c",
+      "digest": "0xd63f0d8d120c76d60cc76d41e3f1e307e69027721ea032fb95244e626d0b4f05",
+      "signature_type": "eip1271",
+      "verified": true,
+      "source": "/tmp/dedi-ck.json"
+    },
+    {
+      "operator": "prlt-vps",
+      "signer": "0x788768AAdd6cFB53A6e28d6aB7B57b1dF247Ba9F",
+      "source_chain_id": "bitcoin",
+      "tip_height": 980056,
+      "tip_hash": "0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307",
+      "indexed_from_height": 980044,
+      "indexed_height": 980056,
+      "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
+      "checkpoint_time": 1797286316,
+      "nonce": 1,
+      "signature": "0x868454e2a82bd646e5edba30348fd10d294834ce446938fae2eb0fe2ee62e1fc096f626f6a1062e70b1dd455620adf28f1741044886c0623885bc381e5d5bdb81b",
+      "digest": "0x8b44b57687a3ec9fe518d2fa9f11609af7a1719770344eda860f2d64d2f25980",
+      "signature_type": "eoa",
+      "verified": true,
+      "source": "/tmp/prlt-ck.json"
+    }
+  ]
+}

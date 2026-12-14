@@ -521,8 +521,12 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
    challenge window/independent indexers, audit/backfill gates). The two-indexer tooling is
    ready: `scripts/collectIndexerEvidence.js` produces signed evidence and
    `scripts/checkMainnetReadiness.js` re-verifies it (plus backfill/ELF, tokenomics, timelock,
-   and submitter-separation checks). The testnet two-host rehearsal is in progress on
-   `prlt-vps` (independent BaaLS signer `0x7887…a9F`; BTC ingest via public mempool.space).
+   and submitter-separation checks). Testnet two-host rehearsal completed on `prlt-vps`
+   (independent BaaLS signer `0x7887…a9F`; independent ChronoNode index matched Dedi root
+   `0x00231e32…44d91`, 47,090 leaves; fresh checkpoints collected in
+   `deployments/indexer-evidence-421614.json`; readiness check now passes the signed
+   two-indexer gate on the 13-block canary and reports 7 gates open). Production still needs
+   full-history backfill and independent full-node/provider evidence (or challenge window).
 
 Rollback: `zkProofEnabled=false` (one proposal); rotate the V2 program ID/signer; no proxy
 rollback needed because V1 remains but is version-gated.
