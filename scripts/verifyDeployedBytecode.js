@@ -11,12 +11,15 @@
  * The proxy's EIP-1967 implementation slot is read from chain, so this also catches a proxy that
  * was upgraded to an implementation built from different source.
  *
- * Limitations, stated rather than hidden:
- *   - Contracts with `immutable` values embed them at deploy time and therefore NEVER match the
- *     artifact byte-for-byte. They are reported as IMMUTABLE-SUSPECT only when lengths match, so a
- *     reviewer can inspect the diff instead of trusting a green tick.
- *   - Compiler metadata is part of the bytecode, so a mismatch does not by itself prove the source
- *     differs; it proves the build does. Same length + small diff usually means metadata only.
+ * Immutables and the metadata trailer are handled by scripts/lib/bytecodeCompare.js: immutable
+ * ranges come from the build-info's `immutableReferences` and are masked on both sides, and the
+ * CBOR metadata trailer is compared separately. Each contract gets one verdict:
+ *   ok exact       - byte-for-byte identical
+ *   ok immutables  - identical apart from constructor-set immutables (values printed)
+ *   ok code        - same executable code; only the metadata trailer differs, which means some
+ *                    source text in the compilation differs (comments, NatSpec, file paths)
+ *   FAIL           - the executable code differs
+ * A UUPS implementation's `__self` immutable must equal its own address; that is checked too.
  *
  * Usage:
  *   RPC_URL=https://polygon-amoy-bor-rpc.publicnode.com node scripts/verifyDeployedBytecode.js
@@ -26,6 +29,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ethers } = require("ethers");
+const { compareBytecode } = require("./lib/bytecodeCompare");
 
 const ROOT = path.resolve(__dirname, "..");
 const IMPL_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
@@ -50,8 +54,39 @@ function artifactFor(name) {
     path.join(ROOT, "artifacts", "contracts", `${name}.sol`, `${name}.json`),
     path.join(ROOT, "artifacts", "contracts", "exitdesk", `${name}.sol`, `${name}.json`),
   ];
-  for (const c of candidates) if (fs.existsSync(c)) return JSON.parse(fs.readFileSync(c, "utf8"));
+  for (const c of candidates) {
+    if (!fs.existsSync(c)) continue;
+    const artifact = JSON.parse(fs.readFileSync(c, "utf8"));
+    const dbg = JSON.parse(fs.readFileSync(c.replace(/\.json$/, ".dbg.json"), "utf8"));
+    const buildInfo = loadBuildInfo(path.resolve(path.dirname(c), dbg.buildInfo));
+    const out = buildInfo.output.contracts[artifact.sourceName][artifact.contractName];
+    return {
+      artifact,
+      immutableReferences: out.evm.deployedBytecode.immutableReferences || {},
+      names: buildInfo.names,
+    };
+  }
   return null;
+}
+
+const buildInfoCache = new Map();
+function loadBuildInfo(file) {
+  if (buildInfoCache.has(file)) return buildInfoCache.get(file);
+  const buildInfo = JSON.parse(fs.readFileSync(file, "utf8"));
+  // AST id -> declaration name, so immutables print as `__self` rather than `9737`.
+  const names = {};
+  const walk = (node) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (node.nodeType === "VariableDeclaration" && node.mutability === "immutable") {
+      names[node.id] = { name: node.name, type: node.typeDescriptions && node.typeDescriptions.typeString };
+    }
+    for (const v of Object.values(node)) if (v && typeof v === "object") walk(v);
+  };
+  for (const src of Object.values(buildInfo.output.sources)) walk(src.ast);
+  buildInfo.names = names;
+  buildInfoCache.set(file, buildInfo);
+  return buildInfo;
 }
 
 async function main() {
@@ -70,10 +105,11 @@ async function main() {
   let checked = 0;
   let matched = 0;
   const problems = [];
+  const metadataOnly = [];
 
   for (const { name, address } of entries) {
-    const artifact = artifactFor(name);
-    if (!artifact) {
+    const found = artifactFor(name);
+    if (!found) {
       console.log(`skip  ${name.padEnd(28)} no artifact`);
       continue;
     }
@@ -93,30 +129,51 @@ async function main() {
     }
 
     checked += 1;
-    const expected = artifact.deployedBytecode;
-    const same = onChain.toLowerCase() === expected.toLowerCase();
-    if (same) {
-      matched += 1;
-      console.log(`ok    ${name.padEnd(28)} impl ${impl}  ${((onChain.length - 2) / 2)} bytes`);
-    } else {
-      const a = (onChain.length - 2) / 2;
-      const b = (expected.length - 2) / 2;
-      const kind = a === b ? "IMMUTABLE-SUSPECT (same length)" : `LENGTH DIFFERS ${a} vs ${b}`;
-      problems.push(`${name}: ${kind} (${isProxy ? "proxy impl" : "direct deployment"})`);
-      console.log(`FAIL  ${name.padEnd(28)} ${isProxy ? "impl" : "addr"} ${impl}  ${kind}`);
+    const where = `${isProxy ? "impl" : "addr"} ${impl}`;
+    const result = compareBytecode(onChain, found.artifact.deployedBytecode, found.immutableReferences);
+    if (result.verdict === "differs") {
+      problems.push(`${name}: code differs (${result.reason}) (${isProxy ? "proxy impl" : "direct deployment"})`);
+      console.log(`FAIL  ${name.padEnd(28)} ${where}  code differs: ${result.reason}`);
+      continue;
+    }
+
+    // A UUPS implementation stores its own address in `__self`; anything else means the bytes
+    // were copied from a different deployment.
+    const selfId = Object.keys(result.immutables).find((id) => found.names[id] && found.names[id].name === "__self");
+    if (selfId) {
+      const self = ethers.getAddress("0x" + result.immutables[selfId].slice(26));
+      if (self !== impl) {
+        problems.push(`${name}: __self is ${self}, expected ${impl}`);
+        console.log(`FAIL  ${name.padEnd(28)} ${where}  __self ${self} != implementation`);
+        continue;
+      }
+    }
+
+    matched += 1;
+    if (result.verdict === "code") metadataOnly.push(name);
+    const label = { exact: "exact", immutables: "same code + immutables", code: "same code, metadata differs" }[result.verdict];
+    console.log(`ok    ${name.padEnd(28)} ${where}  ${label}`);
+    for (const [id, value] of Object.entries(result.immutables)) {
+      const decl = found.names[id] || { name: `#${id}`, type: "" };
+      const shown = /^address/.test(decl.type || "") || /^contract /.test(decl.type || "")
+        ? ethers.getAddress("0x" + value.slice(26))
+        : /^uint/.test(decl.type || "") ? BigInt(value).toString() : value;
+      console.log(`        ${decl.name.padEnd(26)} ${shown}`);
     }
   }
 
     console.log("");
-    console.log(`verify-deployed-bytecode: ${matched}/${checked} deployments match this repo's build`);
+    console.log(`verify-deployed-bytecode: ${matched}/${checked} deployments run this repo's code`);
+    if (metadataOnly.length > 0) {
+      console.log(`  metadata trailer differs (source text, not opcodes): ${metadataOnly.join(", ")}`);
+    }
     if (problems.length > 0) {
       console.log("");
       for (const p of problems) console.log(`  - ${p}`);
       console.log("");
-      console.log("A mismatch means the live bytecode differs from this build. This check cannot by");
-      console.log("itself tell you why - an older commit, different compiler settings and constructor");
-      console.log("immutables all produce it. To identify an older deployment, probe for selectors");
-      console.log("that only exist in recent source (see docs/audit-scope.md).");
+      console.log("Immutables and metadata are already masked, so a failure here means the executable");
+      console.log("code differs: an older commit or different compiler settings. To identify an older");
+      console.log("deployment, probe for selectors that only exist in recent source (see docs/audit-scope.md).");
       process.exitCode = 1;
   }
 }

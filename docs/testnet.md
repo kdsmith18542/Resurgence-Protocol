@@ -183,7 +183,7 @@ RPC_URL=https://sepolia-rollup.arbitrum.io/rpc node scripts/auditLiveAuthority.j
 # Strict role scan against the fresh manifest
 ROLE_CHECK_SKIP_LOGS=1 ROLE_CHECK_STRICT=1 npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
 
-# Deployed proxies still point at the local artifacts (immutables/metadata can differ)
+# Deployed code matches this build (immutables masked; 8/8 on 2026-12-13)
 RPC_URL=https://sepolia-rollup.arbitrum.io/rpc node scripts/verifyDeployedBytecode.js
 
 # Subgraph head
