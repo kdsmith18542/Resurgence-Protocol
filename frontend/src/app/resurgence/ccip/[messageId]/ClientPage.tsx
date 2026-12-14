@@ -39,16 +39,16 @@ export function ClientPage() {
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
       {/* Breadcrumb */}
       <div className="text-sm text-gray-400 flex items-center gap-2">
-        <Link href="/resurgence/pools" className="hover:text-white transition-colors">Explorer</Link>
+        <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
         <span>/</span>
-        <span className="text-white font-medium">CCIP Message Details</span>
+        <span className="text-ink font-medium">CCIP Message Details</span>
       </div>
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
         <div>
           <span className="text-xs font-semibold text-blue-400 uppercase tracking-widest">Chainlink CCIP Cross-Chain Message</span>
-          <h1 className="text-xl font-bold text-white mt-1 break-all bg-gray-950 px-3 py-2 rounded-lg border border-gray-800 font-mono">
+          <h1 className="text-xl font-bold text-ink mt-1 break-all bg-gray-950 px-3 py-2 rounded-lg border border-gray-800 font-mono">
             {messageId || "0x558bb38488bc7a05b68a4107faa8db831f13f6fcc028f86e8ab009a"}
           </h1>
         </div>
@@ -59,16 +59,16 @@ export function ClientPage() {
 
       {/* Details Card */}
       <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
-        <h2 className="text-lg font-semibold text-white">Cross-Chain Execution Log</h2>
+        <h2 className="text-lg font-semibold text-ink">Cross-Chain Execution Log</h2>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-400">
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>Source Chain</span>
-            <span className="text-white font-semibold">Amoy Testnet (Polygon)</span>
+            <span className="text-ink font-semibold">Amoy Testnet (Polygon)</span>
           </div>
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>Destination Chain</span>
-            <span className="text-white font-semibold">Arbitrum Sepolia (Hub)</span>
+            <span className="text-ink font-semibold">Arbitrum Sepolia (Hub)</span>
           </div>
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>Transfer Amount</span>
@@ -76,15 +76,15 @@ export function ClientPage() {
           </div>
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>Relayed Fee Token</span>
-            <span className="text-white font-mono">LINK</span>
+            <span className="text-ink font-mono">LINK</span>
           </div>
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>CCIP Gas Limit</span>
-            <span className="text-white font-mono">{gasLimit.toLocaleString()}</span>
+            <span className="text-ink font-mono">{gasLimit.toLocaleString()}</span>
           </div>
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>Execution Gas Price</span>
-            <span className="text-white font-mono">{gasPrice} Gwei</span>
+            <span className="text-ink font-mono">{gasPrice} Gwei</span>
           </div>
         </div>
 

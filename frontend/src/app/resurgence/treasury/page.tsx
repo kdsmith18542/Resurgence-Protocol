@@ -60,14 +60,14 @@ export default function TreasuryPage() {
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
       {/* Breadcrumb */}
       <div className="text-sm text-gray-400 flex items-center gap-2">
-        <Link href="/resurgence/pools" className="hover:text-white transition-colors">Explorer</Link>
+        <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
         <span>/</span>
-        <span className="text-white font-medium">Treasury &amp; Fees</span>
+        <span className="text-ink font-medium">Treasury &amp; Fees</span>
       </div>
 
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Protocol Treasury</h1>
+        <h1 className="text-3xl font-bold text-ink mb-2">Protocol Treasury</h1>
         <p className="text-gray-400 text-sm">
           How the protocol fee works, and the treasury fees indexed by the subgraph.
         </p>
@@ -76,7 +76,7 @@ export default function TreasuryPage() {
       {/* Fee mechanics */}
       <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
         <div>
-          <h2 className="text-lg font-semibold text-white mb-2">Where treasury value comes from</h2>
+          <h2 className="text-lg font-semibold text-ink mb-2">Where treasury value comes from</h2>
           <p className="text-sm text-gray-400 leading-relaxed">
             Each dead-coin staking pool charges a protocol fee on claimed RESURGE rewards. The fee is minted to the
             pool&apos;s treasury address (normally the DAO timelock) at claim time, so it is paid out of rewards — never
@@ -95,22 +95,22 @@ export default function TreasuryPage() {
           {hasFeeData && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-                <p className="text-2xl font-bold text-white">{formatTokenAmount(totalFees)}</p>
+                <p className="text-2xl font-bold text-ink">{formatTokenAmount(totalFees)}</p>
                 <p className="text-xs text-gray-400 mt-1 leading-tight">Total protocol fees</p>
                 <p className="text-xs text-gray-600 mt-0.5">RESURGE</p>
               </div>
               <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-                <p className="text-2xl font-bold text-white">{totalFeeCount.toString()}</p>
+                <p className="text-2xl font-bold text-ink">{totalFeeCount.toString()}</p>
                 <p className="text-xs text-gray-400 mt-1 leading-tight">Indexed fee events</p>
                 <p className="text-xs text-gray-600 mt-0.5">ProtocolFeePaid</p>
               </div>
               <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-                <p className="text-2xl font-bold text-white">{treasuryCount}</p>
+                <p className="text-2xl font-bold text-ink">{treasuryCount}</p>
                 <p className="text-xs text-gray-400 mt-1 leading-tight">Treasury addresses</p>
                 <p className="text-xs text-gray-600 mt-0.5">receiving fees</p>
               </div>
               <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-                <p className="text-2xl font-bold text-white">{rateLabel}</p>
+                <p className="text-2xl font-bold text-ink">{rateLabel}</p>
                 <p className="text-xs text-gray-400 mt-1 leading-tight">Current protocol fee</p>
                 <p className="text-xs text-gray-600 mt-0.5">
                   {data?.config
@@ -124,7 +124,7 @@ export default function TreasuryPage() {
           {data && !hasFeeData && (
             <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
               <p className="text-xs uppercase tracking-wide text-gray-400">Current protocol fee</p>
-              <p className="text-2xl font-bold text-white mt-1">
+              <p className="text-2xl font-bold text-ink mt-1">
                 {data.config ? formatBpsPercent(BigInt(data.config.currentBps)) : formatBpsPercent(PROTOCOL_FEE_BPS_DEFAULT)}
               </p>
               {data.config ? (
@@ -143,7 +143,7 @@ export default function TreasuryPage() {
           {/* Fees by pool */}
           {hasFeeData && data!.pools.length > 0 && (
             <section>
-              <h2 className="text-xl font-semibold text-white mb-4">Fees by pool (top 10)</h2>
+              <h2 className="text-xl font-semibold text-ink mb-4">Fees by pool (top 10)</h2>
               <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
                 <table className="w-full text-sm">
                   <thead>
@@ -162,8 +162,8 @@ export default function TreasuryPage() {
                       >
                         <td className="px-4 py-3">
                           <Link
-                            href={`/resurgence/pools/${poolFee.pool.poolAddress}`}
-                            className="font-mono text-white text-xs hover:text-blue-400"
+                            href={`/pools/detail/?address=${poolFee.pool.poolAddress}`}
+                            className="font-mono text-ink text-xs hover:text-blue-400"
                           >
                             {truncateAddress(poolFee.pool.deadCoinToken)}
                           </Link>
@@ -172,7 +172,7 @@ export default function TreasuryPage() {
                           </p>
                         </td>
                         <td className="px-4 py-3 text-right text-gray-300">{poolFee.feeCount}</td>
-                        <td className="px-4 py-3 text-right text-white font-medium">
+                        <td className="px-4 py-3 text-right text-ink font-medium">
                           {formatTokenAmount(BigInt(poolFee.totalAmount || '0'))}
                         </td>
                         <td className="px-4 py-3 text-right text-gray-400 text-xs">
@@ -189,7 +189,7 @@ export default function TreasuryPage() {
           {/* Recent fee events */}
           {hasFeeData && data!.events.length > 0 && (
             <section>
-              <h2 className="text-xl font-semibold text-white mb-4">Recent protocol fees</h2>
+              <h2 className="text-xl font-semibold text-ink mb-4">Recent protocol fees</h2>
               <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
                 <table className="w-full text-sm">
                   <thead>
@@ -212,7 +212,7 @@ export default function TreasuryPage() {
                         </td>
                         <td className="px-4 py-3">
                           <Link
-                            href={`/resurgence/pools/${fee.pool.poolAddress}`}
+                            href={`/pools/detail/?address=${fee.pool.poolAddress}`}
                             className="font-mono text-gray-300 text-xs hover:text-blue-400"
                           >
                             {truncateAddress(fee.pool.deadCoinToken)}
@@ -221,7 +221,7 @@ export default function TreasuryPage() {
                         <td className="px-4 py-3 font-mono text-gray-300 text-xs">
                           {truncateAddress(fee.treasury)}
                         </td>
-                        <td className="px-4 py-3 text-right text-white font-medium">
+                        <td className="px-4 py-3 text-right text-ink font-medium">
                           {formatTokenAmount(BigInt(fee.amount || '0'))}
                         </td>
                         <td className="px-4 py-3 text-right font-mono text-gray-500 text-xs">
@@ -241,7 +241,7 @@ export default function TreasuryPage() {
           {/* Honest empty state */}
           {!hasFeeData && (
             <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-              <h2 className="text-lg font-semibold text-white mb-3">No indexed treasury fees yet</h2>
+              <h2 className="text-lg font-semibold text-ink mb-3">No indexed treasury fees yet</h2>
               <div className="bg-gray-900/50 rounded-lg p-5 border border-gray-700/60 text-center">
                 <p className="text-yellow-400 font-medium">No treasury totals available</p>
                 <p className="text-gray-400 text-sm mt-2 max-w-xl mx-auto leading-relaxed">
@@ -259,7 +259,7 @@ export default function TreasuryPage() {
 
           {/* What is available now */}
           <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-            <h2 className="text-lg font-semibold text-white mb-3">What you can check today</h2>
+            <h2 className="text-lg font-semibold text-ink mb-3">What you can check today</h2>
             <ul className="space-y-2 text-sm text-gray-400">
               <li>
                 <span className="text-gray-300 font-medium">Rewards distributed</span> — total RESURGE claimed is tracked in{' '}

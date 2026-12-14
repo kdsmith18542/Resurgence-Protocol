@@ -29,16 +29,16 @@ export default function DelegateVotes({ isOpen, onClose }: DelegateVotesProps) {
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={onClose}>
       <div className="bg-gray-800 rounded-2xl p-6 w-full max-w-md border border-gray-700" onClick={e => e.stopPropagation()}>
-        <h2 className="text-xl font-bold text-white mb-4">Delegate Voting Power</h2>
+        <h2 className="text-xl font-bold text-ink mb-4">Delegate Voting Power</h2>
 
         <div className="bg-gray-900 rounded-lg p-4 mb-4">
-          <p className="text-sm text-gray-400">Current Voting Power: <span className="text-white font-medium">{formatTokenAmount(votes || 0n)} RESURGE</span></p>
+          <p className="text-sm text-gray-400">Current Voting Power: <span className="text-ink font-medium">{formatTokenAmount(votes || 0n)} RESURGE</span></p>
           {delegatedTo && delegatedTo !== '0x0000000000000000000000000000000000000000' && (
-            <p className="text-sm text-gray-400 mt-1">Delegated To: <span className="text-white font-mono">{truncateAddress(delegatedTo)}</span></p>
+            <p className="text-sm text-gray-400 mt-1">Delegated To: <span className="text-ink font-mono">{truncateAddress(delegatedTo)}</span></p>
           )}
         </div>
 
-        <label className="flex items-center gap-2 text-white text-sm mb-4 cursor-pointer">
+        <label className="flex items-center gap-2 text-ink text-sm mb-4 cursor-pointer">
           <input type="checkbox" checked={delegateToSelf} onChange={e => { setDelegateToSelf(e.target.checked); setDelegateeAddress(''); }} className="rounded" />
           Delegate to myself
         </label>
@@ -50,7 +50,7 @@ export default function DelegateVotes({ isOpen, onClose }: DelegateVotesProps) {
               value={delegateeAddress}
               onChange={e => setDelegateeAddress(e.target.value)}
               placeholder="0x..."
-              className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500"
+              className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-ink text-sm outline-none focus:border-blue-500"
             />
           </div>
         )}
@@ -63,7 +63,7 @@ export default function DelegateVotes({ isOpen, onClose }: DelegateVotesProps) {
           {isPending ? 'Confirming...' : 'Delegate'}
         </button>
 
-        <button onClick={onClose} className="w-full text-gray-400 hover:text-white py-2 mt-2 text-sm transition-colors">Cancel</button>
+        <button onClick={onClose} className="w-full text-gray-400 hover:text-ink py-2 mt-2 text-sm transition-colors">Cancel</button>
       </div>
     </div>
   );

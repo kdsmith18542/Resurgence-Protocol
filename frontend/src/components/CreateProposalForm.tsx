@@ -28,7 +28,7 @@ export default function CreateProposalForm({ isOpen, onClose }: CreateProposalFo
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={onClose}>
       <div className="bg-gray-800 rounded-2xl p-6 w-full max-w-lg border border-gray-700 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <h2 className="text-xl font-bold text-white mb-4">Create Proposal</h2>
+        <h2 className="text-xl font-bold text-ink mb-4">Create Proposal</h2>
 
         <div className="space-y-4">
           <div>
@@ -37,7 +37,7 @@ export default function CreateProposalForm({ isOpen, onClose }: CreateProposalFo
               value={target}
               onChange={e => setTarget(e.target.value)}
               placeholder="0x..."
-              className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500"
+              className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-ink text-sm outline-none focus:border-blue-500"
             />
           </div>
 
@@ -47,7 +47,7 @@ export default function CreateProposalForm({ isOpen, onClose }: CreateProposalFo
               value={calldata}
               onChange={e => setCalldata(e.target.value)}
               placeholder="0x..."
-              className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500"
+              className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-ink text-sm outline-none focus:border-blue-500"
             />
           </div>
 
@@ -58,7 +58,7 @@ export default function CreateProposalForm({ isOpen, onClose }: CreateProposalFo
               onChange={e => setDescription(e.target.value)}
               placeholder="Describe your proposal..."
               rows={4}
-              className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-blue-500 resize-none"
+              className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-ink text-sm outline-none focus:border-blue-500 resize-none"
             />
           </div>
         </div>
@@ -71,7 +71,7 @@ export default function CreateProposalForm({ isOpen, onClose }: CreateProposalFo
           {isPending ? 'Confirming...' : 'Submit Proposal'}
         </button>
 
-        <button onClick={onClose} className="w-full text-gray-400 hover:text-white py-2 mt-2 text-sm transition-colors">Cancel</button>
+        <button onClick={onClose} className="w-full text-gray-400 hover:text-ink py-2 mt-2 text-sm transition-colors">Cancel</button>
       </div>
     </div>
   );

@@ -20,8 +20,8 @@ export default function EmergencyControls() {
     <>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg border transition-colors"
-        style={{ borderColor: 'rgb(239 68 68 / 0.5)', color: 'rgb(248 113 113)' }}
+        className="btn btn-secondary border-red-500/50 text-red-400"
+        
       >
         <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
         Admin
@@ -31,7 +31,7 @@ export default function EmergencyControls() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => setIsOpen(false)}>
           <div className="bg-gray-800 rounded-2xl p-6 w-full max-w-md border border-gray-700" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-white">Emergency Controls</h2>
+              <h2 className="text-lg font-bold text-ink">Emergency Controls</h2>
               <span className="text-xs text-red-400 bg-red-900/30 px-2 py-0.5 rounded-full">Admin Only</span>
             </div>
 
@@ -43,7 +43,7 @@ export default function EmergencyControls() {
               {contracts.map((c) => (
                 <div key={c.address} className="bg-gray-900 rounded-lg p-3 flex items-center justify-between">
                   <div>
-                    <p className="text-sm text-white font-medium">{c.name}</p>
+                    <p className="text-sm text-ink font-medium">{c.name}</p>
                     <p className="text-xs text-gray-500 font-mono">{truncateAddress(c.address)}</p>
                     <p className={`text-xs mt-1 ${c.paused ? 'text-red-400' : 'text-green-400'}`}>
                       {c.paused ? 'Paused' : 'Active'}
@@ -66,7 +66,7 @@ export default function EmergencyControls() {
               ))}
             </div>
 
-            <button onClick={() => setIsOpen(false)} className="w-full text-gray-400 hover:text-white py-2 mt-4 text-sm transition-colors">
+            <button onClick={() => setIsOpen(false)} className="w-full text-gray-400 hover:text-ink py-2 mt-4 text-sm transition-colors">
               Close
             </button>
           </div>

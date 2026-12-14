@@ -8,6 +8,7 @@ import { LoadingSpinner } from '@/components/StateComponents';
 import Link from 'next/link';
 import { fetchUser, fetchUserStakingHistory, fetchProtocolMetrics, fetchResurgeToken } from '@/lib/graphql';
 import { ABIS } from '@/lib/abis';
+import { requestWalletConnect } from '@/lib/walletPrompt';
 
 export default function DashboardPage() {
   const { address, isConnected } = useAccount();
@@ -23,15 +24,25 @@ export default function DashboardPage() {
   const [userUnavailable, setUserUnavailable] = useState(false);
   const [activityUnavailable, setActivityUnavailable] = useState(false);
 
+  // Protocol figures are public, so they load with or without a wallet.
   useEffect(() => {
-    if (!address) return;
+    (async () => {
+      const [metrics, tokenData] = await Promise.all([fetchProtocolMetrics(), fetchResurgeToken()]);
+      setProtocolMetrics(metrics);
+      setResurgeTokenData(tokenData);
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!address) {
+      setLoading(false);
+      return;
+    }
     (async () => {
       setLoading(true);
-      const [user, history, metrics, tokenData] = await Promise.all([
+      const [user, history] = await Promise.all([
         fetchUser(address),
         fetchUserStakingHistory(address, 8),
-        fetchProtocolMetrics(),
-        fetchResurgeToken(),
       ]);
       // undefined user / null history mean the indexer could not be reached.
       // A null user is a real empty account and must still read as zero.
@@ -39,20 +50,9 @@ export default function DashboardPage() {
       setActivityUnavailable(history === null);
       setUserData(user ?? null);
       setRecentActivity(history ?? []);
-      setProtocolMetrics(metrics);
-      setResurgeTokenData(tokenData);
       setLoading(false);
     })();
   }, [address]);
-
-  if (!isConnected) {
-    return (
-      <div className="text-center py-20">
-        <h1 className="text-3xl font-bold mb-4">Dashboard</h1>
-        <p className="text-gray-400">Connect your wallet to view your dashboard.</p>
-      </div>
-    );
-  }
 
   const handleClaimAll = async () => {
     if (!userData?.stakingPositions?.length) return;
@@ -67,10 +67,10 @@ export default function DashboardPage() {
     }
   };
 
-  if (loading) {
+  if (isConnected && loading) {
     return (
       <div>
-        <h1 className="text-3xl font-bold mb-6">Dashboard</h1>
+        <h1 className="text-3xl font-semibold mb-6">Portfolio</h1>
         <LoadingSpinner label="Loading your portfolio..." />
       </div>
     );
@@ -96,13 +96,26 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <h1 className="text-3xl font-bold mb-6">Dashboard</h1>
-
-      <div className="bg-gray-800 rounded-xl p-5 border border-gray-700 mb-6">
-        <p className="text-sm text-gray-400">Wallet</p>
-        <p className="text-white font-mono">{truncateAddress(address || '')}</p>
+      <div className="mb-6">
+        <h1 className="text-3xl font-semibold">Portfolio</h1>
+        <p className="mt-1 text-gray-400">
+          {isConnected
+            ? <>Your stakes and rewards for wallet <span className="font-mono text-ink">{truncateAddress(address || '')}</span>.</>
+            : 'Protocol figures are below. Connect a wallet to see your own stakes and rewards.'}
+        </p>
       </div>
 
+      {!isConnected && (
+        <div className="card mb-8 flex flex-wrap items-center justify-between gap-4 p-5">
+          <div>
+            <h2 className="text-base font-semibold">See your positions</h2>
+            <p className="text-sm text-gray-400">Connecting only reads your wallet. Nothing is sent until you approve it.</p>
+          </div>
+          <button type="button" onClick={requestWalletConnect} className="btn btn-primary">Connect wallet</button>
+        </div>
+      )}
+
+      {isConnected && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <StatCard label="RESURGE Balance" value={formatTokenAmount(balance || 0n)} sub={symbol as string} />
         <StatCard label="Voting Power" value={formatTokenAmount(votes || 0n)} sub="RESURGE" />
@@ -117,31 +130,32 @@ export default function DashboardPage() {
           sub={userUnavailable ? 'indexer unavailable' : 'RESURGE'}
         />
       </div>
+      )}
 
       {protocolMetrics && (
         <section className="mb-8">
-          <h2 className="text-lg font-semibold mb-4">Protocol Overview</h2>
+          <h2 className="text-lg font-semibold mb-4">Protocol overview</h2>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
             <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-              <p className="text-2xl font-bold text-white">{formatTokenAmount(BigInt(protocolMetrics.totalValueLocked || '0'))}</p>
+              <p className="text-2xl font-bold text-ink">{formatTokenAmount(BigInt(protocolMetrics.totalValueLocked || '0'))}</p>
               <p className="text-xs text-gray-400 mt-1">Staked (dead-coin units)</p>
               <p className="text-[10px] text-gray-600 mt-0.5">not USD &mdash; dead coins have no reliable price</p>
             </div>
             <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-              <p className="text-2xl font-bold text-white">{protocolMetrics.totalPools || '0'}</p>
+              <p className="text-2xl font-bold text-ink">{protocolMetrics.totalPools || '0'}</p>
               <p className="text-xs text-gray-400 mt-1">Active Pools</p>
             </div>
             <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-              <p className="text-2xl font-bold text-white">{protocolMetrics.totalStakers || '0'}</p>
+              <p className="text-2xl font-bold text-ink">{protocolMetrics.totalStakers || '0'}</p>
               <p className="text-xs text-gray-400 mt-1">Total Stakers</p>
             </div>
             <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-              <p className="text-2xl font-bold text-white">{formatTokenAmount(BigInt(resurgeTokenData?.totalRewardsDistributed || '0'))}</p>
+              <p className="text-2xl font-bold text-ink">{formatTokenAmount(BigInt(resurgeTokenData?.totalRewardsDistributed || '0'))}</p>
               <p className="text-xs text-gray-400 mt-1">Rewards Distributed</p>
             </div>
             <div className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-              <p className="text-2xl font-bold text-yellow-400">
-                {resurgePrice != null ? `$${resurgePrice.toFixed(4)}` : 'N/A'}
+              <p className="text-2xl font-bold text-ink">
+                {resurgePrice != null ? `$${resurgePrice.toFixed(4)}` : 'No market yet'}
               </p>
               <p className="text-xs text-gray-400 mt-1">RESURGE Price</p>
             </div>
@@ -149,10 +163,12 @@ export default function DashboardPage() {
         </section>
       )}
 
+      {isConnected && (
+      <>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
         <section className="bg-gray-800 rounded-xl p-5 border border-gray-700">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold">Your Positions</h2>
+            <h2 className="text-lg font-semibold">Your positions</h2>
             <Link href="/pools" className="text-sm text-blue-400 hover:text-blue-300">View All Pools</Link>
           </div>
           {userUnavailable ? (
@@ -164,10 +180,10 @@ export default function DashboardPage() {
               <Link key={pos.pool.id} href={`/pools/detail/?address=${pos.pool.poolAddress}`}
                 className="flex items-center justify-between py-3 border-b border-gray-700 last:border-0 hover:bg-gray-700/50 px-2 rounded transition-colors">
                 <div>
-                  <p className="text-white text-sm font-mono">{pos.pool.id.slice(0, 10)}...</p>
+                  <p className="text-ink text-sm font-mono">{pos.pool.id.slice(0, 10)}...</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-white text-sm">{formatTokenAmount(BigInt(pos.stakedAmount))}</p>
+                  <p className="text-ink text-sm">{formatTokenAmount(BigInt(pos.stakedAmount))}</p>
                   <p className="text-gray-400 text-xs">{formatTokenAmount(BigInt(pos.unclaimedRewards))} pending</p>
                 </div>
               </Link>
@@ -178,7 +194,7 @@ export default function DashboardPage() {
         </section>
 
         <section className="bg-gray-800 rounded-xl p-5 border border-gray-700">
-          <h2 className="text-lg font-semibold mb-4">Recent Activity</h2>
+          <h2 className="text-lg font-semibold mb-4">Recent activity</h2>
           {activityUnavailable ? (
             <p className="text-gray-400 text-sm">
               Activity unavailable &mdash; the indexer that serves staking history is unreachable.
@@ -199,21 +215,20 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Link href="/pools" className="bg-blue-600 hover:bg-blue-700 text-white text-center py-3 rounded-xl font-medium transition-colors">
-          Stake Tokens
-        </Link>
-        <Link href="/governance" className="bg-purple-600 hover:bg-purple-700 text-white text-center py-3 rounded-xl font-medium transition-colors">
-          Governance
-        </Link>
+      <section className="flex flex-wrap gap-3">
         <button
+          type="button"
           onClick={handleClaimAll}
           disabled={isClaimingAll || !userData?.stakingPositions?.some((p: any) => BigInt(p.unclaimedRewards || '0') > 0n)}
-          className="bg-gray-700 hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-center py-3 rounded-xl font-medium transition-colors"
+          className="btn btn-primary"
         >
-          {isClaimingAll ? 'Claiming...' : 'Claim All Rewards'}
+          {isClaimingAll ? 'Claiming...' : 'Claim all rewards'}
         </button>
+        <Link href="/pools/" className="btn btn-secondary">Stake tokens</Link>
+        <Link href="/governance/" className="btn btn-secondary">Governance</Link>
       </section>
+      </>
+      )}
     </div>
   );
 }

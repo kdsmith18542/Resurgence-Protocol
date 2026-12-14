@@ -143,7 +143,7 @@ export function ClientPage() {
     <div className="space-y-8 text-left max-w-6xl mx-auto py-6">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-white mb-2">User Profile</h1>
+        <h1 className="text-3xl font-bold text-ink mb-2">User Profile</h1>
         <p className="text-gray-400 font-mono text-sm break-all bg-gray-900/40 p-3 rounded-lg border border-gray-700/40">
           {address}
         </p>
@@ -153,7 +153,7 @@ export function ClientPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
           <p className="text-xs text-gray-400">Active Stakes</p>
-          <p className="text-2xl font-bold text-white mt-1">
+          <p className="text-2xl font-bold text-ink mt-1">
             {userUnavailable ? '—' : `${stakes.length} ${stakes.length === 1 ? 'Pool' : 'Pools'}`}
           </p>
           <p className="text-xs text-gray-500 mt-1">
@@ -180,7 +180,7 @@ export function ClientPage() {
 
       {/* Active Stakes */}
       <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-        <h2 className="text-lg font-semibold mb-4 text-white">Active Staking Positions</h2>
+        <h2 className="text-lg font-semibold mb-4 text-ink">Active Staking Positions</h2>
         {userUnavailable ? (
           <p className="text-gray-400 text-sm">
             Position data unavailable &mdash; the indexer is unreachable, so this is unknown, not empty.
@@ -201,15 +201,15 @@ export function ClientPage() {
               <tbody>
                 {stakes.map((s) => (
                   <tr key={s.poolAddress} className="border-b border-gray-700/60 hover:bg-gray-900/20">
-                    <td className="px-6 py-4 font-semibold text-white">
-                      <Link href={`/resurgence/pools/${s.poolAddress}`} className="hover:text-emerald-400 transition-colors font-mono text-xs">
+                    <td className="px-6 py-4 font-semibold text-ink">
+                      <Link href={`/pools/detail/?address=${s.poolAddress}`} className="hover:text-emerald-400 transition-colors font-mono text-xs">
                         {s.tokenName}
                       </Link>
                     </td>
-                    <td className="px-6 py-4 font-mono text-white">{formatTokenAmount(toBig(s.stakedAmount))}</td>
+                    <td className="px-6 py-4 font-mono text-ink">{formatTokenAmount(toBig(s.stakedAmount))}</td>
                     <td className="px-6 py-4 font-mono text-emerald-400">+{formatTokenAmount(toBig(s.unclaimedRewards))} RESURGE</td>
                     <td className="px-6 py-4">
-                      <Link href={`/resurgence/pools/${s.poolAddress}`} className="text-blue-400 hover:underline text-xs">
+                      <Link href={`/pools/detail/?address=${s.poolAddress}`} className="text-blue-400 hover:underline text-xs">
                         Manage
                       </Link>
                     </td>
@@ -225,7 +225,7 @@ export function ClientPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Voting History */}
         <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-          <h2 className="text-lg font-semibold mb-4 text-white">Governance Voting History</h2>
+          <h2 className="text-lg font-semibold mb-4 text-ink">Governance Voting History</h2>
           {votesUnavailable ? (
             <p className="text-gray-400 text-sm">
               Vote history unavailable &mdash; the indexer is unreachable. This is not an empty voting record.
@@ -237,7 +237,7 @@ export function ClientPage() {
               {votes.map((v) => (
                 <div key={v.proposalId} className="bg-gray-900/30 p-4 rounded-xl border border-gray-700/40">
                   <div className="flex justify-between items-start mb-2">
-                    <Link href={`/resurgence/governance/${v.proposalId}`} className="text-sm font-semibold text-white hover:text-blue-400 line-clamp-2">
+                    <Link href={`/governance/detail/?id=${v.proposalId}`} className="text-sm font-semibold text-ink hover:text-blue-400 line-clamp-2">
                       Prop #{v.proposalId}: {v.title}
                     </Link>
                     <span className={`ml-2 flex-shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ${v.support ? 'bg-green-500/10 text-green-400 border border-green-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}`}>
@@ -256,7 +256,7 @@ export function ClientPage() {
 
         {/* CCIP Bridge Relays */}
         <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-          <h2 className="text-lg font-semibold mb-4 text-white">CCIP Cross-Chain Relays</h2>
+          <h2 className="text-lg font-semibold mb-4 text-ink">CCIP Cross-Chain Relays</h2>
           {relaysUnavailable ? (
             <p className="text-gray-400 text-sm">
               Relay history unavailable &mdash; the indexer is unreachable. This is not an empty relay record.

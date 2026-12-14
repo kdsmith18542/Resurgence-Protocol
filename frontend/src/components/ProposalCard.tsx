@@ -37,7 +37,7 @@ export default function ProposalCard({ proposal, onVote, voting }: ProposalCardP
         </span>
       </div>
 
-      <p className="text-white text-sm mb-3 line-clamp-2">{proposal.description}</p>
+      <p className="text-ink text-sm mb-3 line-clamp-2">{proposal.description}</p>
 
       <div className="h-2 bg-gray-700 rounded-full mb-3 overflow-hidden">
         <div className="h-full bg-green-500 rounded-full" style={{ width: `${forPct}%` }} />
@@ -56,7 +56,7 @@ export default function ProposalCard({ proposal, onVote, voting }: ProposalCardP
           <button onClick={() => onVote(0)} disabled={voting} className="flex-1 bg-red-600 hover:bg-red-700 disabled:bg-gray-600 text-white py-1.5 rounded-lg text-xs font-medium transition-colors">
             Against
           </button>
-          <button onClick={() => onVote(2)} disabled={voting} className="flex-1 bg-gray-600 hover:bg-gray-500 disabled:bg-gray-600 text-white py-1.5 rounded-lg text-xs font-medium transition-colors">
+          <button onClick={() => onVote(2)} disabled={voting} className="flex-1 bg-gray-600 hover:bg-gray-500 disabled:bg-gray-600 text-ink py-1.5 rounded-lg text-xs font-medium transition-colors">
             Abstain
           </button>
         </div>

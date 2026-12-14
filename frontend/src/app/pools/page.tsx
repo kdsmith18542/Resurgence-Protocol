@@ -13,6 +13,8 @@ import { formatAPR } from '@/lib/utils';
 import { fetchPoolsWithUserPosition, getSubgraphUrl } from '@/lib/graphql';
 import { isSpokeChain, CHAIN_NAMES, getContractAddress } from '@/lib/contracts';
 import { stringToHex, pad } from 'viem';
+import { requestWalletConnect } from '@/lib/walletPrompt';
+import BeforeYouStake from '@/components/BeforeYouStake';
 
 export default function PoolsPage() {
   const { address, isConnected } = useAccount();
@@ -132,19 +134,18 @@ export default function PoolsPage() {
   const selectedDeadCoinAddress = (stakePool || unstakePool)?.deadCoinAddress as `0x${string}` | undefined;
   const { data: selectedBalance } = useErc20Balance(selectedDeadCoinAddress, address as `0x${string}`);
 
-  if (!isConnected) {
-    return (
-      <div className="text-center py-20">
-        <h1 className="text-3xl font-bold mb-4">Staking Pools</h1>
-        <p className="text-gray-400">Connect your wallet to view and interact with staking pools.</p>
-      </div>
-    );
-  }
+  const needWallet = (action: () => void) => () => {
+    if (!isConnected) {
+      requestWalletConnect();
+      return;
+    }
+    action();
+  };
 
   if (loading) {
     return (
       <div>
-        <h1 className="text-3xl font-bold mb-6">Staking Pools</h1>
+        <h1 className="text-3xl font-semibold mb-6">Stake dead tokens</h1>
         <LoadingSpinner label="Loading pools..." />
       </div>
     );
@@ -154,52 +155,46 @@ export default function PoolsPage() {
   // The list below already says "unavailable"; the summary cards must not contradict
   // it by presenting 0 as a measured count when the indexer never answered.
   const summaryUnknown = indexUnavailable && displayPools.length === 0;
+  const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-3xl font-bold">Staking Pools</h1>
-            <span className={`text-xs font-bold px-2 py-1 rounded-full ${isSpoke ? 'bg-purple-900 text-purple-300' : 'bg-blue-900 text-blue-300'}`}>
-              {isSpoke ? `SPOKE · ${chainName}` : `HUB · ${chainName}`}
-            </span>
-          </div>
-          <p className="text-gray-400 mt-1">
+          <p className="eyebrow mb-1">{isSpoke ? `Spoke · ${chainName}` : `Hub · ${chainName}`}</p>
+          <h1 className="text-3xl font-semibold">Stake dead tokens</h1>
+          <p className="mt-1 max-w-2xl text-gray-400">
             {isSpoke
-              ? `Stake dead tokens on ${chainName}. Rewards bridge to Arbitrum via CCIP.`
-              : 'Stake abandoned ERC-20 tokens and earn RESURGE rewards directly.'
-            }
+              ? `Stake dead tokens on ${chainName}. Rewards are paid on Arbitrum after a bridge claim.`
+              : 'Stake tokens from failed projects and earn RESURGE. You can unstake whenever you like.'}
           </p>
         </div>
-        {displayPools.length > 0 && (
-          <div className="text-right">
-            <p className="text-2xl font-bold text-blue-400">{totalTVL.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>
-            <p className="text-sm text-gray-400">Total Staked (token units)</p>
-            <p className="text-[10px] text-gray-600">not USD — dead coins have no reliable price</p>
-          </div>
-        )}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
-        <div className="bg-gray-800 rounded-xl p-4 border border-gray-700 text-center">
-          <p className="text-xl font-bold text-white">{summaryUnknown ? '—' : displayPools.length}</p>
-          <p className="text-xs text-gray-400 mt-1">Total Pools</p>
+      <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="card p-4">
+          <p className="text-xs text-gray-500">Pools</p>
+          <p className="mt-1 text-2xl font-semibold tabular">{summaryUnknown ? '—' : displayPools.length}</p>
         </div>
-        <div className="bg-gray-800 rounded-xl p-4 border border-gray-700 text-center">
-          <p className="text-xl font-bold text-white">{summaryUnknown ? '—' : displayPools.reduce((s, p) => s + p.stakerCount, 0)}</p>
-          <p className="text-xs text-gray-400 mt-1">Total Stakers</p>
+        <div className="card p-4">
+          <p className="text-xs text-gray-500">Stakers</p>
+          <p className="mt-1 text-2xl font-semibold tabular">{summaryUnknown ? '—' : displayPools.reduce((s, p) => s + p.stakerCount, 0)}</p>
         </div>
-        <div className="bg-gray-800 rounded-xl p-4 border border-gray-700 text-center">
-          <p className="text-xl font-bold text-green-400">{summaryUnknown ? '—' : displayPools.filter(p => p.stakedAmount > 0n).length}</p>
-          <p className="text-xs text-gray-400 mt-1">Your Pools</p>
+        <div className="card p-4">
+          <p className="text-xs text-gray-500">Tokens staked</p>
+          <p className="mt-1 text-2xl font-semibold tabular">{summaryUnknown ? '—' : fmt(totalTVL)}</p>
+          <p className="mt-0.5 text-xs text-gray-500">Token units, not dollars</p>
         </div>
-        <div className="bg-gray-800 rounded-xl p-4 border border-gray-700 text-center">
-          <p className="text-xl font-bold text-blue-400">{summaryUnknown ? '—' : displayPools.filter(p => p.apr > 0).length}</p>
-          <p className="text-xs text-gray-400 mt-1">Active Rewards</p>
+        <div className="card p-4">
+          <p className="text-xs text-gray-500">{isConnected ? 'Your pools' : 'RESURGE price'}</p>
+          <p className="mt-1 text-2xl font-semibold tabular">
+            {isConnected ? (summaryUnknown ? '—' : displayPools.filter(p => p.stakedAmount > 0n).length) : 'No market yet'}
+          </p>
         </div>
       </div>
 
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="min-w-0">
       {!subgraphAvailable ? (
         <div className="text-center py-12 bg-gray-800 rounded-xl border border-gray-700">
           <p className="text-yellow-400 font-medium">Subgraph not yet indexed for {chainName}</p>
@@ -226,19 +221,23 @@ export default function PoolsPage() {
           <p className="text-gray-500 text-sm mt-2">Pools will appear here once deployed and indexed by the subgraph.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="space-y-4">
           {displayPools.map((pool) => (
             <PoolCard
               key={pool.address}
               pool={pool}
               isSpoke={isSpoke}
-              onStake={() => setStakePool(pool)}
-              onUnstake={() => setUnstakePool(pool)}
-              onClaim={() => setClaimPool(pool)}
+              connected={isConnected}
+              onStake={needWallet(() => setStakePool(pool))}
+              onUnstake={needWallet(() => setUnstakePool(pool))}
+              onClaim={needWallet(() => setClaimPool(pool))}
             />
           ))}
         </div>
       )}
+      </div>
+      <BeforeYouStake />
+      </div>
 
       {stakePool && (
         <StakeModal
@@ -454,14 +453,14 @@ function NonEvmStakingPanel() {
   if (!nonEvmPoolAddress) return null;
 
   return (
-    <div className="mt-12 bg-gradient-to-br from-gray-800/80 to-gray-900/80 backdrop-blur-md border border-gray-700/60 rounded-2xl p-6 shadow-2xl relative overflow-hidden text-left">
+    <div className="mt-12 bg-gradient-to-br from-gray-800/80 to-gray-900/80 border border-gray-700/60 rounded-2xl p-6 relative overflow-hidden text-left">
       <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-700/60 pb-5 mb-6">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-bold text-white tracking-tight">Non-EVM Dormancy Rewards</h2>
+            <h2 className="text-2xl font-bold text-ink tracking-tight">Non-EVM Dormancy Rewards</h2>
             <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-green-500/20 to-emerald-500/20 text-green-400 border border-green-500/30 animate-pulse">
               1,000 RESURGE
             </span>
@@ -476,13 +475,13 @@ function NonEvmStakingPanel() {
             <span className="text-xs text-gray-400 font-medium pl-2">Mode:</span>
             <button
               onClick={() => setIsSimMode(false)}
-              className={`px-3 py-1 rounded text-xs font-semibold transition-all ${!isSimMode ? 'bg-blue-600 text-white shadow-lg' : 'text-gray-400 hover:text-white'}`}
+              className={`px-3 py-1 rounded text-xs font-semibold transition-all ${!isSimMode ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-ink'}`}
             >
               Live Node
             </button>
             <button
               onClick={() => setIsSimMode(true)}
-              className={`px-3 py-1 rounded text-xs font-semibold transition-all ${isSimMode ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-400 hover:text-white'}`}
+              className={`px-3 py-1 rounded text-xs font-semibold transition-all ${isSimMode ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-ink'}`}
             >
               Simulation
             </button>
@@ -499,7 +498,7 @@ function NonEvmStakingPanel() {
               <select
                 value={newWalletChain}
                 onChange={(e) => setNewWalletChain(e.target.value as any)}
-                className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all"
+                className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all"
               >
                 <option value="bitcoin">Bitcoin (BTC)</option>
                 <option value="dogecoin">Dogecoin (DOGE)</option>
@@ -513,14 +512,14 @@ function NonEvmStakingPanel() {
                 placeholder="e.g. 1A1zP1eP5QGefi2..."
                 value={newWalletAddress}
                 onChange={(e) => setNewWalletAddress(e.target.value)}
-                className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all"
+                className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-ink placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all"
               />
             </div>
 
             <button
               type="submit"
               disabled={!newWalletAddress || !address}
-              className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-800 disabled:text-gray-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition-all duration-200 transform hover:scale-[1.01] active:scale-[0.99] shadow-lg shadow-blue-600/10"
+              className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-800 disabled:text-gray-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition-all duration-200 transform hover:scale-[1.01] active:scale-[0.99] shadow-blue-600/10"
             >
               {address ? 'Register on EVM' : 'Connect Wallet to Register'}
             </button>
@@ -558,7 +557,7 @@ function NonEvmStakingPanel() {
                         </div>
                         <div>
                           <div className="flex items-center flex-wrap gap-1.5">
-                            <span className="font-semibold text-white text-sm capitalize">{wallet.chain}</span>
+                            <span className="font-semibold text-ink text-sm capitalize">{wallet.chain}</span>
                             {isOnChain === true && (
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-500/10 text-green-400 border border-green-500/20">
                                 ✓ On-Chain
@@ -618,7 +617,7 @@ function NonEvmStakingPanel() {
                           <button
                             disabled={isLoading}
                             onClick={() => triggerAttestation(wallet.chain, wallet.address)}
-                            className="bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 disabled:opacity-60 text-white text-xs font-semibold py-1.5 px-3.5 rounded-lg shadow-lg shadow-emerald-500/15 flex items-center gap-1.5 transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]"
+                            className="bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 disabled:opacity-60 text-white text-xs font-semibold py-1.5 px-3.5 rounded-lg shadow-emerald-500/15 flex items-center gap-1.5 transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]"
                           >
                             {isLoading ? 'Attesting…' : 'Claim 1,000 RESURGE'}
                           </button>

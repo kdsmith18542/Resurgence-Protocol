@@ -93,7 +93,7 @@ try {
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={onClose}>
       <div className="bg-gray-800 rounded-2xl p-6 w-full max-w-md border border-gray-700" onClick={e => e.stopPropagation()}>
-        <h2 className="text-xl font-bold text-white mb-4">Stake {tokenSymbol || 'Tokens'}</h2>
+        <h2 className="text-xl font-bold text-ink mb-4">Stake {tokenSymbol || 'Tokens'}</h2>
 
         <div className="bg-gray-900 rounded-lg p-4 mb-4">
           <div className="flex justify-between text-sm text-gray-400 mb-2">
@@ -106,7 +106,7 @@ try {
               value={amount}
               onChange={handleChange}
               placeholder="0.0"
-              className="flex-1 bg-transparent text-2xl text-white font-bold outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="flex-1 bg-transparent text-2xl text-ink font-bold outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
             <button onClick={handleMax} className="text-sm text-blue-400 hover:text-blue-300 font-medium">MAX</button>
           </div>
@@ -134,7 +134,7 @@ try {
           {isPending ? 'Confirming...' : needsApproval ? 'Approve' : 'Stake'}
         </button>
 
-        <button onClick={onClose} className="w-full text-gray-400 hover:text-white py-2 mt-2 text-sm transition-colors">Cancel</button>
+        <button onClick={onClose} className="w-full text-gray-400 hover:text-ink py-2 mt-2 text-sm transition-colors">Cancel</button>
       </div>
     </div>
   );

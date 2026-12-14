@@ -138,13 +138,13 @@ export default function LegacyClaimsPage() {
   return (
     <div className="space-y-8 text-left max-w-6xl mx-auto py-6">
       <div className="text-sm text-gray-400 flex items-center gap-2">
-        <Link href="/resurgence" className="hover:text-white transition-colors">Explorer</Link>
+        <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
         <span>/</span>
-        <span className="text-white font-medium">Legacy Claims</span>
+        <span className="text-ink font-medium">Legacy Claims</span>
       </div>
 
       <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Legacy Asset Claims</h1>
+        <h1 className="text-3xl font-bold text-ink mb-2">Legacy Asset Claims</h1>
         <p className="text-gray-400 text-sm">
           Track all legacy asset claims across supported chains. Includes transfer-backed, burn, signature, and zkVM proofs.
         </p>
@@ -167,7 +167,7 @@ export default function LegacyClaimsPage() {
           <select
             value={filterChain}
             onChange={(e) => setFilterChain(e.target.value)}
-            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-blue-500"
           >
             {chains.map((c) => (
               <option key={c} value={c}>{c === 'all' ? 'All Chains' : c}</option>
@@ -179,7 +179,7 @@ export default function LegacyClaimsPage() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-blue-500"
           >
             {statuses.map((s) => (
               <option key={s} value={s}>{s === 'all' ? 'All Statuses' : s}</option>
@@ -191,7 +191,7 @@ export default function LegacyClaimsPage() {
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
-            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-blue-500"
           >
             {types.map((t) => (
               <option key={t} value={t}>{t === 'all' ? 'All Types' : CLAIM_TYPE_LABELS[parseInt(t)] || t}</option>
@@ -204,7 +204,7 @@ export default function LegacyClaimsPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400">Total Claims</div>
-          <div className="text-2xl font-bold text-white">{indexUnavailable ? '—' : claims.length}</div>
+          <div className="text-2xl font-bold text-ink">{indexUnavailable ? '—' : claims.length}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400">Minted</div>
@@ -247,7 +247,7 @@ export default function LegacyClaimsPage() {
               const badge = CONFIDENCE_BADGES[claim.confidenceTier] || { label: 'Unknown', color: 'bg-gray-800 text-gray-400' };
               return (
                 <tr key={claim.id} className="border-b border-gray-700/60 hover:bg-gray-900/20">
-                  <td className="px-6 py-4 font-mono text-xs text-white">{claim.id.slice(0, 10)}...</td>
+                  <td className="px-6 py-4 font-mono text-xs text-ink">{claim.id.slice(0, 10)}...</td>
                   <td className="px-6 py-4 capitalize">{claim.sourceChainId}</td>
                   <td className="px-6 py-4 text-xs">{CLAIM_TYPE_LABELS[claim.claimType] || 'Unknown'}</td>
                   <td className="px-6 py-4">
@@ -286,7 +286,7 @@ export default function LegacyClaimsPage() {
         <Link href="/non-evm-claims" className="text-sm text-blue-400 hover:text-blue-300 transition-colors">
           → Submit a new legacy claim
         </Link>
-        <Link href="/resurgence/claims" className="text-sm text-gray-400 hover:text-white transition-colors">
+        <Link href="/resurgence/claims" className="text-sm text-gray-400 hover:text-ink transition-colors">
           View ERC-20 claim history
         </Link>
       </div>

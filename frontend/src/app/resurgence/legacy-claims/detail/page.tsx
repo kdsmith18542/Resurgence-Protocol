@@ -128,15 +128,15 @@ function LegacyClaimDetailContent() {
     return (
       <div className="max-w-4xl mx-auto py-6 space-y-4 text-left">
         <div className="text-sm text-gray-400 flex items-center gap-2">
-          <Link href="/resurgence" className="hover:text-white transition-colors">Explorer</Link>
+          <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
           <span>/</span>
-          <Link href="/resurgence/legacy-claims" className="hover:text-white transition-colors">Legacy Claims</Link>
+          <Link href="/resurgence/legacy-claims" className="hover:text-ink transition-colors">Legacy Claims</Link>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-8 border border-yellow-700/60 text-center">
           <div className="text-yellow-300 font-medium mb-2">Claim data unavailable</div>
           <p className="text-gray-400 text-sm max-w-xl mx-auto">
             The indexer that serves legacy claims could not be reached. This claim is
-            <strong className="text-white"> unknown</strong>, not missing &mdash; reload once indexing is back.
+            <strong className="text-ink"> unknown</strong>, not missing &mdash; reload once indexing is back.
           </p>
           <div className="font-mono text-xs text-gray-500 break-all mt-4">{claimId || '(no id provided)'}</div>
         </div>
@@ -148,15 +148,15 @@ function LegacyClaimDetailContent() {
     return (
       <div className="max-w-4xl mx-auto py-6 space-y-4 text-left">
         <div className="text-sm text-gray-400 flex items-center gap-2">
-          <Link href="/resurgence" className="hover:text-white transition-colors">Explorer</Link>
+          <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
           <span>/</span>
-          <Link href="/resurgence/legacy-claims" className="hover:text-white transition-colors">Legacy Claims</Link>
+          <Link href="/resurgence/legacy-claims" className="hover:text-ink transition-colors">Legacy Claims</Link>
           <span>/</span>
-          <span className="text-white font-medium">Not Found</span>
+          <span className="text-ink font-medium">Not Found</span>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-8 border border-gray-700 text-center">
           <div className="text-gray-400 mb-4">No claim found for ID:</div>
-          <div className="font-mono text-sm text-white break-all">{claimId || '(no id provided)'}</div>
+          <div className="font-mono text-sm text-ink break-all">{claimId || '(no id provided)'}</div>
           <Link href="/resurgence/legacy-claims" className="mt-6 inline-block text-blue-400 hover:text-blue-300 text-sm">
             ← Back to Legacy Claims
           </Link>
@@ -174,15 +174,15 @@ function LegacyClaimDetailContent() {
   return (
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
       <div className="text-sm text-gray-400 flex items-center gap-2">
-        <Link href="/resurgence" className="hover:text-white transition-colors">Explorer</Link>
+        <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
         <span>/</span>
-        <Link href="/resurgence/legacy-claims" className="hover:text-white transition-colors">Legacy Claims</Link>
+        <Link href="/resurgence/legacy-claims" className="hover:text-ink transition-colors">Legacy Claims</Link>
         <span>/</span>
-        <span className="text-white font-medium font-mono">{claim.id.slice(0, 12)}...</span>
+        <span className="text-ink font-medium font-mono">{claim.id.slice(0, 12)}...</span>
       </div>
 
       <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Claim Details</h1>
+        <h1 className="text-3xl font-bold text-ink mb-2">Claim Details</h1>
         <p className="text-gray-400 text-sm font-mono break-all">{claim.id}</p>
       </div>
 
@@ -190,11 +190,11 @@ function LegacyClaimDetailContent() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Source Chain</div>
-          <div className="text-lg font-semibold text-white capitalize">{chainName}</div>
+          <div className="text-lg font-semibold text-ink capitalize">{chainName}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Claim Type</div>
-          <div className="text-lg font-semibold text-white">{CLAIM_TYPE_LABELS[claim.claimType] || 'Unknown'}</div>
+          <div className="text-lg font-semibold text-ink">{CLAIM_TYPE_LABELS[claim.claimType] || 'Unknown'}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Confidence Tier</div>
@@ -213,25 +213,25 @@ function LegacyClaimDetailContent() {
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Dormancy Period</div>
-          <div className="text-lg font-semibold text-white">{dormancyStr}</div>
+          <div className="text-lg font-semibold text-ink">{dormancyStr}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">EVM Wallet</div>
-          <div className="text-sm font-mono text-white break-all">{claim.evmWallet.id}</div>
+          <div className="text-sm font-mono text-ink break-all">{claim.evmWallet.id}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
           <div className="text-xs text-gray-400 mb-1">Submitted</div>
-          <div className="text-sm text-white">{timeAgo(claim.submittedAt)}</div>
+          <div className="text-sm text-ink">{timeAgo(claim.submittedAt)}</div>
         </div>
         <div className="bg-gray-800/50 rounded-xl p-4 border border-gray-700 sm:col-span-2">
           <div className="text-xs text-gray-400 mb-1">Source Address Hash</div>
-          <div className="text-sm font-mono text-white break-all">{claim.sourceAddressHash}</div>
+          <div className="text-sm font-mono text-ink break-all">{claim.sourceAddressHash}</div>
         </div>
       </div>
 
       {/* Status Timeline */}
       <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-        <h2 className="text-xl font-bold text-white mb-6">Claim Lifecycle</h2>
+        <h2 className="text-xl font-bold text-ink mb-6">Claim Lifecycle</h2>
         <div className="space-y-4">
           {TIMELINE_STEPS.map((step, index) => {
             const stepNum = index + 1;
@@ -243,14 +243,14 @@ function LegacyClaimDetailContent() {
                   isComplete
                     ? 'bg-green-900/60 border border-green-700 text-green-300'
                     : isCurrent
-                    ? 'bg-blue-600 border border-blue-500 text-white shadow-[0_0_12px_rgba(37,99,235,0.4)]'
+                    ? 'bg-blue-600 border border-blue-500 text-white'
                     : 'bg-gray-800 border border-gray-700 text-gray-500'
                 }`}>
                   {isComplete ? '✓' : step.icon}
                 </div>
                 <div className="pt-1">
                   <div className={`text-sm font-medium ${
-                    isComplete ? 'text-green-400' : isCurrent ? 'text-white' : 'text-gray-500'
+                    isComplete ? 'text-green-400' : isCurrent ? 'text-ink' : 'text-gray-500'
                   }`}>
                     {step.label}
                   </div>
@@ -268,7 +268,7 @@ function LegacyClaimDetailContent() {
       <div className="flex flex-wrap gap-4">
         <Link
           href="/resurgence/legacy-claims"
-          className="bg-gray-800 hover:bg-gray-700 text-white text-sm px-5 py-3 rounded-xl font-medium border border-gray-700 transition-colors"
+          className="bg-gray-800 hover:bg-gray-700 text-ink text-sm px-5 py-3 rounded-xl font-medium border border-gray-700 transition-colors"
         >
           ← Back to Legacy Claims
         </Link>

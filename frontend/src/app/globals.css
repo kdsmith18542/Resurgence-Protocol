@@ -1,121 +1,338 @@
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Two themes share every page:
+ *   - Ledger: light pages with a side menu (the default)
+ *   - Night ledger: dark pages with a top menu
+ * <html data-theme="ledger|night" data-layout="side|top"> picks one. A small script in
+ * layout.tsx sets both before the first paint from the visitor's saved choice, so there is
+ * no flash, and lib/theme.ts changes them when the visitor switches.
+ */
+/* Ledger (light). Generated colour tokens: values are "R G B" so Tailwind's
+   opacity modifiers such as bg-gray-800/50 keep working. */
+:root,
+:root[data-theme='ledger'] {
+  color-scheme: light;
+  --c-ground: 246 247 249;
+  --c-surface: 255 255 255;
+  --c-inset: 243 245 248;
+  --c-line: 227 230 235;
+  --c-ink: 15 27 45;
+  --c-body: 51 64 79;
+  --c-muted: 95 107 122;
+  --c-link: 47 91 211;
+  --c-gray-50: 15 27 45;
+  --c-gray-100: 24 36 58;
+  --c-gray-200: 36 49 66;
+  --c-gray-300: 51 64 79;
+  --c-gray-400: 74 85 104;
+  --c-gray-500: 95 107 122;
+  --c-gray-600: 122 133 148;
+  --c-gray-700: 227 230 235;
+  --c-gray-800: 255 255 255;
+  --c-gray-900: 243 245 248;
+  --c-gray-950: 238 241 245;
+  --c-accent-50: 16 32 77;
+  --c-accent-100: 23 46 110;
+  --c-accent-200: 29 58 140;
+  --c-accent-300: 37 73 176;
+  --c-accent-400: 47 91 211;
+  --c-accent-500: 63 103 224;
+  --c-accent-600: 47 91 211;
+  --c-accent-700: 37 73 176;
+  --c-accent-800: 201 214 247;
+  --c-accent-900: 227 234 252;
+  --c-accent-950: 241 244 254;
+  --c-good-50: 5 46 22;
+  --c-good-100: 11 59 30;
+  --c-good-200: 20 83 45;
+  --c-good-300: 22 101 52;
+  --c-good-400: 21 128 61;
+  --c-good-500: 22 163 74;
+  --c-good-600: 21 128 61;
+  --c-good-700: 22 101 52;
+  --c-good-800: 187 247 208;
+  --c-good-900: 220 252 231;
+  --c-good-950: 240 253 244;
+  --c-bad-50: 69 10 10;
+  --c-bad-100: 95 18 18;
+  --c-bad-200: 127 29 29;
+  --c-bad-300: 153 27 27;
+  --c-bad-400: 185 28 28;
+  --c-bad-500: 220 38 38;
+  --c-bad-600: 220 38 38;
+  --c-bad-700: 185 28 28;
+  --c-bad-800: 254 202 202;
+  --c-bad-900: 254 226 226;
+  --c-bad-950: 254 242 242;
+  --c-caution-50: 69 26 3;
+  --c-caution-100: 92 42 11;
+  --c-caution-200: 120 53 15;
+  --c-caution-300: 146 64 14;
+  --c-caution-400: 180 83 9;
+  --c-caution-500: 217 119 6;
+  --c-caution-600: 180 83 9;
+  --c-caution-700: 146 64 14;
+  --c-caution-800: 253 230 138;
+  --c-caution-900: 254 243 199;
+  --c-caution-950: 255 251 235;
+  --shadow-card: 0 1px 2px rgb(15 27 45 / 0.05);
+}
+
+/* Night ledger (dark). */
+:root[data-theme='night'] {
+  color-scheme: dark;
+  --c-ground: 11 18 32;
+  --c-surface: 17 26 46;
+  --c-inset: 14 22 39;
+  --c-line: 34 48 74;
+  --c-ink: 232 237 245;
+  --c-body: 169 180 198;
+  --c-muted: 140 153 174;
+  --c-link: 157 180 255;
+  --c-gray-50: 244 247 251;
+  --c-gray-100: 232 237 245;
+  --c-gray-200: 220 227 238;
+  --c-gray-300: 201 210 224;
+  --c-gray-400: 169 180 198;
+  --c-gray-500: 140 153 174;
+  --c-gray-600: 111 125 149;
+  --c-gray-700: 34 48 74;
+  --c-gray-800: 17 26 46;
+  --c-gray-900: 14 22 39;
+  --c-gray-950: 11 18 32;
+  --c-accent-50: 238 243 255;
+  --c-accent-100: 220 230 255;
+  --c-accent-200: 188 205 255;
+  --c-accent-300: 179 198 255;
+  --c-accent-400: 157 180 255;
+  --c-accent-500: 91 127 240;
+  --c-accent-600: 59 108 240;
+  --c-accent-700: 47 91 211;
+  --c-accent-800: 34 64 143;
+  --c-accent-900: 23 43 94;
+  --c-accent-950: 15 28 61;
+  --c-good-50: 240 253 244;
+  --c-good-100: 220 252 231;
+  --c-good-200: 187 247 208;
+  --c-good-300: 134 239 172;
+  --c-good-400: 74 222 128;
+  --c-good-500: 34 197 94;
+  --c-good-600: 22 163 74;
+  --c-good-700: 21 128 61;
+  --c-good-800: 22 101 52;
+  --c-good-900: 20 83 45;
+  --c-good-950: 5 46 22;
+  --c-bad-50: 254 242 242;
+  --c-bad-100: 254 226 226;
+  --c-bad-200: 254 202 202;
+  --c-bad-300: 252 165 165;
+  --c-bad-400: 248 113 113;
+  --c-bad-500: 239 68 68;
+  --c-bad-600: 220 38 38;
+  --c-bad-700: 185 28 28;
+  --c-bad-800: 153 27 27;
+  --c-bad-900: 127 29 29;
+  --c-bad-950: 69 10 10;
+  --c-caution-50: 255 251 235;
+  --c-caution-100: 254 243 199;
+  --c-caution-200: 253 230 138;
+  --c-caution-300: 252 211 77;
+  --c-caution-400: 251 191 36;
+  --c-caution-500: 245 158 11;
+  --c-caution-600: 217 119 6;
+  --c-caution-700: 180 83 9;
+  --c-caution-800: 146 64 14;
+  --c-caution-900: 120 53 15;
+  --c-caution-950: 69 26 3;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
 :root {
-  --foreground-rgb: 240, 253, 244;
-  --background-rgb: 6, 13, 10;
-
-  --bg-deep: #060d0a;
-  --bg-card: rgba(10, 22, 16, 0.6);
-  --bg-card-hover: rgba(14, 30, 22, 0.85);
-  --border-color: rgba(255, 255, 255, 0.07);
-  --border-glow: rgba(16, 185, 129, 0.25);
-  --text-primary: #f0fdf4;
-  --text-secondary: #9ca3af;
-  --text-muted: #6b7280;
-
-  --accent-blue: #10b981;
-  --accent-purple: #059669;
-  --accent-cyan: #34d399;
-  --accent-green: #10b981;
-  --accent-orange: #f59e0b;
-  --accent-red: #ef4444;
-
-  --gradient-primary: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  --gradient-glow: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.12) 100%);
-  --gradient-glass: linear-gradient(135deg, rgba(16, 185, 129, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%);
-
-  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
-  --font-display: var(--font-syne), 'Syne', sans-serif;
-  --font-mono: 'Fira Code', monospace;
-
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.3);
-  --shadow-glow: 0 0 20px rgba(16, 185, 129, 0.18);
-
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  --font-sans: var(--font-inter), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: var(--font-space), var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, 'SFMono-Regular', monospace;
+  --sidebar-width: 15rem;
 }
 
-body {
-  color: rgb(var(--foreground-rgb));
-  background: rgb(var(--background-rgb));
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  html {
+    background: rgb(var(--c-ground));
+  }
+
+  body {
+    color: rgb(var(--c-ink));
+    background: rgb(var(--c-ground));
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: rgb(var(--c-ink));
+    letter-spacing: -0.01em;
+  }
+
+  h1 {
+    font-family: var(--font-display);
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-accent-500));
+    outline-offset: 2px;
+  }
+
+  input,
+  select,
+  textarea {
+    color: rgb(var(--c-ink));
+  }
+
+  ::placeholder {
+    color: rgb(var(--c-muted) / 0.8);
+  }
 }
 
-/* Subtle green ambient glow */
-body::before {
-  content: '';
-  position: fixed;
-  top: -10%;
-  left: 20%;
-  width: 600px;
-  height: 600px;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.08) 0%, rgba(0,0,0,0) 70%);
-  pointer-events: none;
-  z-index: 0;
+@layer components {
+  .card {
+    background: rgb(var(--c-surface));
+    border: 1px solid rgb(var(--c-line));
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-card);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.9rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .btn-primary {
+    background: rgb(var(--c-accent-600));
+    color: #fff;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: rgb(var(--c-accent-700));
+  }
+
+  .btn-secondary {
+    background: rgb(var(--c-surface));
+    color: rgb(var(--c-ink));
+    border: 1px solid rgb(var(--c-line));
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background: rgb(var(--c-inset));
+    border-color: rgb(var(--c-muted) / 0.5);
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 9999px;
+    padding: 0.125rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: rgb(var(--c-inset));
+    color: rgb(var(--c-body));
+    border: 1px solid rgb(var(--c-line));
+  }
+
+  .eyebrow {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgb(var(--c-muted));
+  }
+
+  /* Older class names, kept so pages that use them follow the theme too. */
+  .glass-panel {
+    background: rgb(var(--c-surface));
+    border: 1px solid rgb(var(--c-line));
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-card);
+  }
+
+  .glow-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+    padding: 0.6rem 1.1rem;
+    font-weight: 600;
+    background: rgb(var(--c-accent-600));
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .glow-btn:hover {
+    background: rgb(var(--c-accent-700));
+  }
+
+  .gradient-text {
+    color: rgb(var(--c-ink));
+  }
 }
 
-body::after {
-  content: '';
-  position: fixed;
-  bottom: 10%;
-  right: 10%;
-  width: 500px;
-  height: 500px;
-  background: radial-gradient(circle, rgba(5, 150, 105, 0.06) 0%, rgba(0,0,0,0) 70%);
-  pointer-events: none;
-  z-index: 0;
+/* App shell: which menu shows depends on the layout attribute and the screen width. */
+.shell-side,
+.shell-top-links {
+  display: none;
 }
 
-.gradient-text {
-  background: var(--gradient-primary);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
+@media (min-width: 1024px) {
+  :root[data-layout='side'] .shell-side {
+    display: flex;
+  }
+
+  :root[data-layout='side'] .shell-content {
+    padding-left: var(--sidebar-width);
+  }
+
+  :root[data-layout='side'] .shell-brand-top {
+    display: none;
+  }
+
+  :root[data-layout='top'] .shell-top-links {
+    display: flex;
+  }
+
+  .shell-bottom-tabs {
+    display: none;
+  }
 }
 
-.glass-panel {
-  background: var(--bg-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+@media (max-width: 1023px) {
+  .shell-content {
+    padding-bottom: 4.5rem;
+  }
 }
 
-.glass-panel:hover {
-  background: var(--bg-card-hover);
-  border-color: rgba(16, 185, 129, 0.15);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(16, 185, 129, 0.12);
-  transform: translateY(-2px);
-}
-
-.glow-btn {
-  background: var(--gradient-primary);
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: var(--radius-sm);
-  font-family: var(--font-display);
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
-  transition: all 0.2s ease;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.glow-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.55);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @layer utilities {
@@ -124,5 +341,8 @@ body::after {
   }
   .font-display {
     font-family: var(--font-display);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
   }
 }

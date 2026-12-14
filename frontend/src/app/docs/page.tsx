@@ -91,7 +91,7 @@ export default function DocsPage() {
           ].map(([label, value]) => (
             <div key={label} className="bg-gray-800 rounded-lg p-3 border border-gray-700">
               <p className="text-xs text-gray-400">{label}</p>
-              <p className="text-sm text-white font-medium">{value}</p>
+              <p className="text-sm text-ink font-medium">{value}</p>
             </div>
           ))}
         </div>
