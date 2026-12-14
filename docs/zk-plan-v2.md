@@ -90,8 +90,9 @@ These guarantee failure even with a valid proof and must be fixed in the same ch
 - **Checkpoint signer is separate from the claim submitter.** The verifier accepts an EOA or an
   EIP-1271 contract (Safe); testnet may run 1-of-1, production uses 2-of-3. The submitter key
   never signs checkpoints.
-- **Freshness:** production `maxCheckpointAge=10–15 min`, hard contract cap 1 hour; testnet
-  1 hour. `nonceLag=3` so an in-flight proof is not invalidated by the next checkpoint.
+- **Freshness:** production `maxCheckpointAge=10–15 min`, hard contract cap 1 hour; the testnet
+  canary was tightened to 600 s by governance on 2026-12-14 (originally 1 hour). `nonceLag=3`
+  so an in-flight proof is not invalidated by the next checkpoint.
 - **Production gate:** above the canary, zk claims require a challenge/delay or two independent
   indexers. The 500 RESURGE canary may skip the challenge; 262,800 may not.
 
@@ -191,9 +192,10 @@ checkpoint.nonce + nonceLag >= latestNonce[sourceChainId] // bounded window, not
 latestNonce[sourceChainId] = max(latestNonce[sourceChainId], checkpoint.nonce)
 ```
 
-- `maxCheckpointAge`: settable 5 minutes–1 hour. Production 10–15 minutes; testnet 1 hour.
-  Publish at least every 5–10 minutes in production. If proving takes longer than the age, the
-  proof is stale; optimize or accept a documented trade-off, do not silently extend the cap.
+- `maxCheckpointAge`: settable 5 minutes–1 hour. Production 10–15 minutes; testnet canary 600 s
+  (tightened from 1 hour by governance on 2026-12-14). Publish at least every 5–10 minutes in
+  production. If proving takes longer than the age, the proof is stale; optimize or accept a
+  documented trade-off, do not silently extend the cap.
 - `nonceLag`: settable 0–10, default 3. This prevents the next checkpoint from invalidating an
   in-flight proof while still rejecting old checkpoints. `nonceLag=0` is strict latest. Set it
   to at least `ceil(maxCheckpointAge / checkpointInterval)` so a proof that is still fresh by age
@@ -529,11 +531,11 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
    two-indexer gate on the 13-block canary and reports 6 gates open). Production still needs
    full-history backfill and independent full-node/provider evidence (or challenge window).
    Freshness operations landed on Dedi 2026-12-14: ChronoNode `checkpoint-publish` timer every
-   5 min (Safe-signed nonces 9–11; root cached in ~5 s/54 MB), `scripts/monitorOperations.js`
-   timer every 5 min (checkpoint freshness/signer/nonce + minted-supply invariants), and the
-   freshness governance proposal tightened the canary `maxCheckpointAge` from 3600 s to 600 s
-   (proposal `46282233…016786`, execute tx `0x7238ebb2…bd94e`; readiness now passes freshness and
-   reports 6 gates open).
+   5 min (Safe-signed nonces 9+; latest observed 24 by 23:41 UTC; root cached in ~5 s/54 MB),
+   `scripts/monitorOperations.js` timer every 5 min (checkpoint freshness/signer/nonce +
+   minted-supply invariants), and the freshness governance proposal tightened the canary
+   `maxCheckpointAge` from 3600 s to 600 s (proposal `46282233…016786`, execute tx
+   `0x7238ebb2…bd94e`; readiness now passes freshness and reports 6 gates open).
    `scripts/createBackfillEvidence.js` requires explicit complete/range confirmation; the
    full 6h local-RPC backfill still waits on Bitcoin Core IBD.
 

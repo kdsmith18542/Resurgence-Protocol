@@ -547,14 +547,16 @@ was built with bounded page concurrency and synced to Dedi before proving.
   `verifyDeployedBytecode` 8/8, `auditLiveAuthority` 0 failures/4 warnings,
   `checkAuditRefs` 19/19.
 - **Periodic checkpoint publisher + operations monitor (2026-12-14):** ChronoNode now has a
-  `checkpoint-publish` command (commit `f116cbb` plus SMT root cache `c5f4742`, binary sha256
+  `checkpoint-publish` command (commit `f116cbb`, SMT root cache `c5f4742`, and activity-index
+  batching/prevout fast path `898abce`; current Dedi binary sha256 `28b43821…6e6a`, superseding
   `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
   tip/root to BaaLS. On Dedi, `chrononode-resurge-checkpoint.service` + `.timer` run every 5 min
   with `--min-interval-seconds 240` and write
   `/var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json`. Live timer runs published
-  Safe-signed EIP-1271 checkpoints nonce 9/10/11 (130-byte blobs) for tip 980056 / root
-  `0x00231e32…44d91`; the cached SMT root is computed in ~5 s and 54 MB RSS instead of rebuilding
-  the node map (1.6 GB). The operations monitor `scripts/monitorOperations.js` is deployed at
+  Safe-signed EIP-1271 checkpoints from nonce 9 onward (130-byte blobs; latest observed nonce 24
+  at 23:41 UTC via the mock-v2 smoke test) for tip 980056 / root `0x00231e32…44d91`; the cached
+  SMT root is computed in ~5 s and 54 MB RSS instead of rebuilding the node map (1.6 GB). The
+  operations monitor `scripts/monitorOperations.js` is deployed at
   `/opt/resurgence-monitor` (`resurgence-monitor.timer`, every 5 min) and re-verifies the BaaLS
   checkpoint signature/signer, freshness vs the on-chain `maxCheckpointAge`, nonce window,
   `totalResurgeMinted`/`maxMintSupply` (cap warning 80%), the `totalSupply == premint + minted -

@@ -1,7 +1,8 @@
 # Post-quantum readiness plan
 
-> **This is a plan, not an implemented property.** Nothing in this repository enables post-quantum
-> TLS, post-quantum SSH, or a post-quantum signature verifier today.
+> **This is a plan for the application and key surfaces.** No application code in this repository
+> implements a post-quantum signature verifier today. Host-level hybrid PQ SSH and PQ TLS are live
+> on Dedi (see §3), and both APIs are loopback-bound behind Caddy.
 
 Covers the open item in `TODO.md:116` ("hybrid post-quantum TLS and SSH on the frontend and servers,
 swappable signature verifiers, a migration path for BaaLS attestations"). Current behaviour is cited
@@ -45,9 +46,11 @@ minutes later. Frontend RPC reads go to third-party endpoints from viem defaults
 address derived from it, and any EOA that has ever signed has published its public key. Ranked:
 
 1. **Admin/timelock keys** (#6). One key can upgrade a UUPS implementation, swap the verifier, or grant
-   itself `DORMANCY_ORACLE_ROLE`; no cap applies. It is also the current blocker for this plan:
-   `ResurgeToken` is governed by an orphaned 60-second timelock, not the hub timelock
-   (`docs/role-check.md:99-104`), so "the timelock can fix it" is not yet true for the token.
+   itself `DORMANCY_ORACLE_ROLE`; no cap applies. The fresh testnet hub closed the retired hub's
+   orphaned-timelock/deployer-role gaps (`docs/role-check.md`; `auditLiveAuthority` 0 failures) and
+   vested the premint, so "the timelock can fix it" now holds on the rehearsal deployment. The
+   production deployment must repeat those checks, and the `CANCELLER_ROLE`/proposer roles remain
+   privileged governance surfaces to audit.
 2. **The BaaLS EVMSubmitter key** (#1). Direct mint authority on the live path, capped but real; it also
    holds `RELAY_MINTER_ROLE` (`docs/role-check.md:85-86`).
 3. **SP1 path soundness** (#4). No key, but no epoch cap either (`contracts/RewardDistributor.sol:491-493`).
