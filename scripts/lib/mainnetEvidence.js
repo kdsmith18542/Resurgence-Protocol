@@ -27,7 +27,10 @@ function assertHex32(value, label) {
   return value.toLowerCase();
 }
 
-function validateBackfillEvidence(data, { expectedProgramId, expectedElfSha256, requiredChains } = {}) {
+function validateBackfillEvidence(
+  data,
+  { expectedProgramId, expectedElfSha256, requiredChains, requireFromGenesis = false } = {}
+) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("backfill evidence must be a JSON object");
   }
@@ -75,6 +78,12 @@ function validateBackfillEvidence(data, { expectedProgramId, expectedElfSha256, 
       `${chain}: indexed_height`
     );
     if (from > height) throw new Error(`${chain}: indexed_from_height > indexed_height`);
+    if (requireFromGenesis && from !== 0) {
+      throw new Error(
+        `${chain}: production thresholds require full-history backfill from genesis height 0 ` +
+          `(got indexed_from_height=${from})`
+      );
+    }
     if (raw.complete !== true) throw new Error(`${chain}: complete must be true`);
     const tipHash = assertHex32(raw.tip_hash ?? raw.tipHash, `${chain}: tip_hash`);
     const root = assertHex32(raw.activity_root ?? raw.activityRoot, `${chain}: activity_root`);

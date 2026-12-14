@@ -57,6 +57,21 @@ describe("Mainnet backfill evidence validation", function () {
     ).to.throw("missing complete coverage for dogecoin");
   });
 
+  it("requires genesis start height when production thresholds are enabled", function () {
+    const canary = {
+      ...VALID,
+      chains: [{ ...VALID.chains[0], indexed_from_height: 980044, indexed_height: 980056 }],
+    };
+    expect(validateBackfillEvidence(canary, opts).chains[0].indexed_from_height).to.equal(980044);
+    expect(() =>
+      validateBackfillEvidence(canary, { ...opts, requireFromGenesis: true })
+    ).to.throw("full-history backfill from genesis height 0");
+    expect(
+      validateBackfillEvidence(VALID, { ...opts, requireFromGenesis: true }).chains[0]
+        .indexed_from_height
+    ).to.equal(0);
+  });
+
   it("rejects wrong program/ELF, incomplete coverage, and malformed ranges", function () {
     expect(() =>
       validateBackfillEvidence({ ...VALID, guest_program_id: "0x" + "00".repeat(31) + "01" }, opts)

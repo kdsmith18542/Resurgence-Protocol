@@ -101,7 +101,7 @@ async function checkIndexerEvidence(domain, provider) {
   }
 }
 
-async function checkBackfillEvidence(manifest, requiredChains) {
+async function checkBackfillEvidence(manifest, requiredChains, { requireFromGenesis = false } = {}) {
   const file = nonEmptyFileEnv("BACKFILL_EVIDENCE");
   if (!file.ok) return { ok: false, reason: file.reason };
   let data;
@@ -115,6 +115,7 @@ async function checkBackfillEvidence(manifest, requiredChains) {
       expectedProgramId: manifest && manifest.programIdV2,
       expectedElfSha256: manifest && manifest.guestElfSha256,
       requiredChains,
+      requireFromGenesis,
     });
     const chains = result.chains
       .map((c) => `${c.source_chain_id} ${c.indexed_from_height}..${c.indexed_height}`)
@@ -173,6 +174,7 @@ async function main() {
   else fail(`challenge window / two independent indexers: ${idx.reason}`);
 
   let dogeMin = 0;
+  let productionThresholds = false;
   let submitter = null;
   if (manifest) {
     const v2 = manifest.sp1DormancyVerifierV2;
@@ -255,8 +257,9 @@ async function main() {
     // 3. Never let production thresholds or DOGE open on a canary deployment.
     const btcMin = Number(await verifier.minThresholdBlocks(BITCOIN).catch(() => 0));
     dogeMin = Number(await verifier.minThresholdBlocks(DOGECOIN).catch(() => 0));
+    productionThresholds = btcMin >= 262800 || dogeMin > 0;
     console.log(`      V2 verifier ${v2} owner=${owner} btcMin=${btcMin} dogeMin=${dogeMin} signer=${signer}`);
-    if (btcMin >= 262800 || dogeMin > 0) {
+    if (productionThresholds) {
       // If production thresholds are set, require the production gate evidence and audit.
       if (!audit.ok || !idx.ok) fail(`production thresholds (btc=${btcMin}, doge=${dogeMin}) are set without audit/indexer gates`);
       else pass(`production thresholds configured (btc=${btcMin}, doge=${dogeMin}) with gates evidenced`);
@@ -268,7 +271,9 @@ async function main() {
   // 4. Backfill/index coverage + guest ELF hash (gate 5).
   const requiredChains = ["bitcoin"];
   if (dogeMin > 0) requiredChains.push("dogecoin");
-  const backfill = await checkBackfillEvidence(manifest, requiredChains);
+  const backfill = await checkBackfillEvidence(manifest, requiredChains, {
+    requireFromGenesis: productionThresholds,
+  });
   if (backfill.ok) pass(`backfill/index coverage: ${backfill.summary}`);
   else fail(`backfill/index coverage + guest hash: ${backfill.reason}`);
 

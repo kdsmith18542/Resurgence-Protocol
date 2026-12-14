@@ -66,7 +66,10 @@
    `BACKFILL_EVIDENCE` with `guest_program_id`, `guest_elf_sha256` (must match the manifest's
    `guestElfSha256`, pinned to `88255a49…3bfb7e`), and `chains[]` entries containing
    `source_chain_id`, `indexed_from_height`, `indexed_height`, `tip_hash`, `activity_root`, and
-   `complete: true` (at least `bitcoin`, plus `dogecoin` once its threshold is enabled).
+   `complete: true` (at least `bitcoin`, plus `dogecoin` once its threshold is enabled). Once
+   production thresholds are configured, the readiness check requires every enabled chain's
+   backfill evidence to start at genesis height `0`; canary-level `indexed_from_height` evidence
+   is rejected in that state.
 6. **Tokenomics governance.** `maxBoostBps=10000`, native rate `0.25/s` bootstrap (or an explicit
    published budget vote), claim caps set explicitly, and a stop-rate/rate-review proposal
    scheduled. `checkMainnetReadiness.js` reads the native pool's `maxBoostBps` and
