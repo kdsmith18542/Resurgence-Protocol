@@ -292,6 +292,10 @@ the guest is anchored to real chain data.
   design before the threshold is raised. The anchoring model, guest input v2 and sparse address
   index are specified in [`zk-anchoring.md`](zk-anchoring.md) (background) and buildably in
   [`zk-plan-v2.md`](zk-plan-v2.md) (spec: checkpoint EIP-712, SMT rules, v2 public values,
-  host/contract/BaaLS diffs, must-fail vectors, canary gates).
+  host/contract/BaaLS diffs, must-fail vectors, canary gates). The current zk path also has two
+  concrete hash mismatches — BaaLS uses SHA-256 for `sourceAddressHash` while the controller
+  checks keccak, and BaaLS `proofHash` omits `thresholdBlocks` — plus a local reward formula that
+  can disagree with `zkRewardPerClaim`; the plan fixes all three and requires shared golden
+  vectors.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.

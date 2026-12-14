@@ -1,105 +1,56 @@
-# ZK dormancy anchoring and sparse proofs
+# ZK dormancy — background and threat model
 
-> **Background note (2026-12-14): this doc is the threat sketch. The buildable spec is
-> [`zk-plan-v2.md`](zk-plan-v2.md), referenced from `TODO.md` work-plan 6.**
->
-> The 32-bit guest at program ID `0x000820d4…63d3` is reproducible and commits the right
-> ABI-encoded public values, but it proves only arithmetic over prover-supplied data. This
-> document is the missing trust model and the migration steps.
+> **The buildable spec is [`zk-plan-v2.md`](zk-plan-v2.md).** This file explains why the v1
+> design is unsafe and why v2 uses one signed checkpoint plus a sparse address proof. It is not
+> an implementation guide; follow the plan for structs, hashes, and rollout.
 
-## 1. Why the current guest is unsafe on chain
+## 1. Why v1 cannot go on chain
 
-`crates/chrononode-zkvm-program/src/main.rs` verifies block heights and `prev_hash` linkage
-**only when `input.blocks` is non-empty**. An empty list skips every chain check, so the guest
-will happily prove 50,000 blocks of dormancy with no blocks at all. It also never checks
-proof-of-work and never ties a block hash to anything the verifier trusts.
+`crates/chrononode-zkvm-program/src/main.rs` checks block heights and `prev_hash` linkage only
+when `input.blocks` is non-empty. An empty list skips every chain check, so the guest proves
+50,000 blocks of dormancy with no blocks at all. It also never checks proof-of-work and never ties
+a block hash to anything the verifier trusts.
 
 `LegacyClaimRegistry.submitZkDormancyClaim` is permissionless. If the verifier carried the current
-program ID, anyone could generate a proof for a made-up address and mint `zkRewardPerClaim`
-(limited only by the controller's epoch caps). The stale program ID on the live verifier is
-therefore a safety feature, not a bug.
+program ID (`0x000820d4…63d3` or the older `0x003d5af2…1532`), anyone could generate a proof for a
+made-up address and mint `zkRewardPerClaim` (bounded only by epoch caps). The stale program ID on
+the live verifier is a safety feature.
 
-## 2. Trust anchors
+Separately, the current host fetches every block in `dormant_since..=current`. For `1Enjoy` that
+is ~472k blocks; a five-year Bitcoin window is ~262,800 headers plus every transaction. That is
+hours of proving and gigabytes of fetch, and Dogecoin's Scrypt PoW is not practical in SP1.
 
-Two BaaLS-attested checkpoints bound the window:
+## 2. Why not a full light client for v1
 
-| Checkpoint | Value | Why |
-|---|---|---|
-| Start | `(chain_id, dormant_since_block, start_hash, activity_root)` | Ties the window's first block and the address-activity root to the oracle |
-| Tip | `(chain_id, current_block, tip_hash)` | Ties the proven tip to the oracle |
+A trustless Bitcoin light client would need in-guest double-SHA256 header checks, retarget
+validation, and a chain-work rule; Dogecoin would need Scrypt. That is a multi-month project and
+still leaves the address-activity scan. The protocol already trusts BaaLS for the attested claim
+path, so v2 anchors to a signed checkpoint and uses zk for the dormancy computation instead of
+re-deriving chain history.
 
-BaaLS already signs claim attestations. The checkpoint uses the same submitter key and EIP-712
-domain, with `chain_id`, height, block hash and root in the signed struct. The verifier stores the
-latest checkpoint per chain (or accepts a signature with a monotonic height) and rejects a proof
-whose start/tip hash or activity root does not match.
+## 3. v2 model (summary)
 
-**Why a signature and not just PoW?** Bitcoin headers can be checked in-guest (double SHA-256 and
-the nBits target). Dogecoin uses Scrypt, which is not practical in the SP1 zkVM today. The oracle
-checkpoint covers both chains uniformly; the in-guest PoW check is added for Bitcoin as defence in
-depth, not as the only anchor.
+- One BaaLS ECDSA-signed checkpoint per source chain:
+  `(sourceChainId, tipHeight, tipHash, indexedFromHeight, indexedHeight, activityRoot,
+  checkpointTime, nonce)`, with `tipHeight == indexedHeight`, coverage checks, a 1-hour maximum
+  age, and a monotonic nonce.
+- ChronoNode maintains a per-chain sparse Merkle tree of
+  `canonicalAddress → (lastActivity, firstSeen)`.
+- The guest proves one 256-level inclusion proof against `activityRoot` and checks
+  `firstSeen != 0`, `firstSeen <= dormantSince`, `lastActivity <= dormantSince`.
+- The contract verifies the checkpoint signature, coverage, freshness, nonce, the SP1 proof, and
+  the v2 public values; the registry/controller enforce the fixed reward and epoch caps.
 
-## 3. Guest input v2
+Trust boundary: the signer is trusted for data availability and index completeness, the same
+class of trust as the attested path. zk proves the dormancy computation and binds the claimant to
+the signed root. A single signer is an explicit interim risk; a multisig and independent index
+verification are mainnet gates.
 
-```text
-GuestInput {
-  chain_id, address, dormant_since_block, current_block, threshold_blocks, recipient,
-  start_hash, tip_hash, activity_root,
-  blocks: Vec<BlockSummary>,          // must be non-empty
-  address_leaf: AddressActivity,      // (address_hash, last_activity_height)
-  address_proof: Vec<[u8; 32]>,       // sparse Merkle inclusion proof
-}
-```
+## 4. What is still deferred
 
-Guest checks, in order:
+- Bitcoin PoW verification in-guest (v2.1 defense-in-depth).
+- Dogecoin Scrypt verification (checkpoint-anchored by design).
+- Trustless header relay / light-client tips.
+- Cross-chain spoke proofs and mainnet thresholds (262,800 BTC / 2,103,840 DOGE).
 
-1. `blocks.len() > 0`, `blocks[0].height == dormant_since_block`,
-   `blocks[last].height == current_block`.
-2. Heights are contiguous and `blocks[i].prev_hash == blocks[i-1].block_hash`.
-3. `blocks[0].block_hash == start_hash` and `blocks[last].block_hash == tip_hash`.
-4. For Bitcoin, each `header_hex` hashes to `block_hash` and satisfies its `target_hex`.
-5. The address leaf is in the tree with root `activity_root`, and
-   `address_leaf.last_activity_height <= dormant_since_block`.
-6. Commit the same 288-byte `abi.encode(chain_id, address, dormant_since_block, current_block,
-   threshold_blocks, recipient)` blob as today, plus `start_hash`, `tip_hash` and
-   `activity_root` as separate public values.
-
-The contract must bind the extra public values to the attested checkpoints. Keeping the existing
-six-field blob unchanged lets the current verifier golden vector keep working while the new fields
-are added.
-
-## 4. Sparse address index
-
-Scanning every block and every transaction for five years is too large to prove directly. Instead,
-ChronoNode maintains an **address → last-activity height** sparse Merkle tree:
-
-- Key: `keccak256(chain_id || address)`.
-- Leaf: `(last_activity_height, first_seen_height)`; an address with no activity has an empty leaf.
-- Root: recomputed at each checkpoint and signed by BaaLS.
-- Proof: a standard sparse-Merkle inclusion proof for the claimant's key; a non-inclusion proof is
-  just a proof against an empty leaf.
-
-ChronoNode already scans blocks and stores transactions. The index is a derived store; it can be
-rebuilt from the archive. The guest verifies one proof, not the whole window, so the five-year
-threshold no longer scales with block count.
-
-## 5. Migration
-
-1. Add checkpoint storage and the signed-checkpoint verifier to the hub (new verifier deployment,
-   timelock-owned).
-2. Add the v2 guest and a golden vector with: valid 3-block chain, empty list (must fail), broken
-   linkage (must fail), wrong tip (must fail), wrong activity leaf (must fail).
-3. Rebuild the 32-bit ELF, derive the new program ID with `cargo prove vkey`, update
-   `SP1DormancyVerifier.dormancyProgramId` through governance.
-4. Re-enable the 10-block canary (`zkProofEnabled=true`) and run a real proof end to end.
-5. Only then raise `minThresholdBlocks(bitcoin)` from 10 to `262800` and document the mainnet
-   parameters.
-
-## 6. Open questions
-
-- Whether the first mainnet version should require Bitcoin PoW in-guest or rely on the oracle
-  checkpoint for both chains. The safe default is to require it for Bitcoin and document the Doge
-  exception.
-- Whether the activity tree should be per-chain or shared; per-chain keeps the root small and
-  matches the existing `chain_id`-keyed policies.
-- Checkpoint freshness: the verifier should reject a tip older than a governance-set maximum age
-  so an old proof cannot be replayed after a wallet becomes active again.
+See `zk-plan-v2.md` §9 for the must-pass vectors and §10 for the testnet rollout.
