@@ -1,6 +1,6 @@
 # Mainnet readiness gates
 
-> **Status: NOT READY for mainnet (9 gate(s) open on the testnet canary, 2026-12-14).** The
+> **Status: NOT READY for mainnet (8 gate(s) open on the testnet canary, 2026-12-14).** The
 > Arbitrum Sepolia hub is a testnet canary. This checklist is enforced by
 > `node scripts/checkMainnetReadiness.js`; the script fails closed while any gate is open. Mainnet
 > deployment remains prohibited until every item is evidenced and audited.
@@ -46,8 +46,10 @@
    assembled into the Safe EIP-1271 format; the verifier already accepts arbitrary-length
    EIP-1271 blobs, and BaaLS now supports a Safe signing mode (`BAALS_CHECKPOINT_SAFE_ADDRESS`
    plus at least two `BAALS_CHECKPOINT_SAFE_OWNER_KEYS`, emitting the sorted Safe signature
-   blob; `docs/ZK_CHECKPOINT_FEED.md` in the BaaLS repo). Deploying the actual 2-of-3 Safe and
-   wiring its address through governance remains an operational gate.
+   blob; `docs/ZK_CHECKPOINT_FEED.md` in the BaaLS repo). The testnet canary now rehearses this
+   with a real 2-of-3 Safe (`0x8F62d657bcE256aC5d383e226118F77cA9E4192F`) wired through
+   governance on 2026-12-14, so the mechanical check passes; production still requires
+   independently held owners, governance configuration, and the remaining gates.
 4. **Freshness tightened.** Production `maxCheckpointAge <= 900` seconds and `nonceLag >= 3`;
    checkpoint publisher runs at least every 5–10 minutes.
 5. **Backfill + complete index coverage.** ChronoNode activity index covers every address with
@@ -68,7 +70,10 @@
    another governance-controlled delegate, **not** the bootstrap signer; vote concentration is
    documented.
 8. **Attested path decision.** On-chain attestation/submitter work plan 3 is approved/implemented
-   or the attested path is left disabled on mainnet with governance sign-off.
+   or the attested path is left disabled on mainnet with governance sign-off. Provide the adopted
+   decision as `ATTESTATION_SIGNOFF`; the readiness check also verifies the BaaLS submitter does
+   not hold `DORMANCY_ORACLE_ROLE` on the registry/distributor or `RELAY_MINTER_ROLE` on the
+   distributor.
 9. **Operational checks.** `auditLiveAuthority.js` zero failures, `verifyDeployedBytecode.js`
    matches the audited commit, `checkUpgrades.js` green, `cargo audit` clean, monitoring/alerts
    on minted amounts and checkpoint freshness, Dedi binary/glibc compatibility verified, timelock
@@ -89,5 +94,6 @@ procedure.
 `AUDIT_REPORT`, `INDEXER_EVIDENCE` (generate with `scripts/collectIndexerEvidence.js`),
 `BACKFILL_EVIDENCE`, `ATTESTATION_SIGNOFF`; plus `SUBMITTER_ADDRESS`. Addresses default to the
 current Arbitrum Sepolia hub and can be overridden with `TOKEN_ADDRESS`, `VESTING_ADDRESS`,
-`NATIVE_POOL_ADDRESS`, `DORMANCY_CONTROLLER_ADDRESS`, and `TIMELOCK_ADDRESS`; the V2 verifier and
-guest hashes come from the newest `deployments/zk-verifier-v2-*.json` manifest.
+`REGISTRY_ADDRESS`, `DISTRIBUTOR_ADDRESS`, `NATIVE_POOL_ADDRESS`, `DORMANCY_CONTROLLER_ADDRESS`,
+and `TIMELOCK_ADDRESS`; the V2 verifier and guest hashes come from the newest
+`deployments/zk-verifier-v2-*.json` manifest.

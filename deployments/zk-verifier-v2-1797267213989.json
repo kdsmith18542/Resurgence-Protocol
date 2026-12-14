@@ -27,8 +27,23 @@
   "maxCheckpointAge": "3600",
   "nonceLag": "3",
   "authorizedCaller": "0x381866a63B43918B968ddF2F659abbe9c72919aB",
-  "checkpointSigner": "0x953d9Bbb499b1c63e8582c54fdF43286fB96D216",
+  "checkpointSigner": "0x8F62d657bcE256aC5d383e226118F77cA9E4192F",
   "pendingOwner": "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
   "ownerAfterDeploy": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
-  "notes": "Non-upgradeable testnet deployment. Ownership is settled with the timelock. The sp1Verifier was repaired via governance to the canonical SP1 v3.0.0 Groth16 verifier after the initial inherited address was found to have no code. zkProofEnabled is controlled by the separate canary proposal."
+  "notes": "Non-upgradeable testnet deployment. Ownership is settled with the timelock. The sp1Verifier was repaired via governance to the canonical SP1 v3.0.0 Groth16 verifier after the initial inherited address was found to have no code. zkProofEnabled is controlled by the separate canary proposal.",
+  "checkpointSignerAtDeploy": "0x953d9Bbb499b1c63e8582c54fdF43286fB96D216",
+  "checkpointSignerRotation": {
+    "safeAddress": "0x8F62d657bcE256aC5d383e226118F77cA9E4192F",
+    "previousSigner": "0x953d9Bbb499b1c63e8582c54fdF43286fB96D216",
+    "proposalId": "100658303175210902102608310018277491731358419590030355726065785381992982627504",
+    "proposeTx": "0x9bcea0d9c231c942b7e35fa789f3137a40b2df660e227ab68685097590fc26c6",
+    "voteTx": "0xed6ec25afc22601aad3cccc8f49509d4f71ee1110bb293981ae6cfdc7c529367",
+    "queueTx": "0x46da5a2acfd76f0297ff2551573a4b7071989ded84d57a4e63beea92261b9789",
+    "executeTx": "0x8d710556ab43faf11b465be95bf4b533f59cdd86892aa447677570704f468dfa",
+    "executedAt": "2026-12-14T21:35:00Z",
+    "safeDeploymentTx": "0xc08bab0762baba35d38e2f723fec54ae4370b3e5f256371f318f59122c28e439",
+    "threshold": 2,
+    "owners": 3,
+    "note": "Testnet rehearsal only: rotated checkpointSigner to a canonical Safe v1.4.1 2-of-3 with fresh testnet keys; production requires independently held owners and governance setup."
+  }
 }

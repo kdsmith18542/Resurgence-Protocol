@@ -323,15 +323,21 @@ recorded in the rollout section below.
 | `sp1Verifier` | `0xE780809121774D06aD9B0EEeC620fF4B3913Ced1` (canonical SP1 v3.0.0 Groth16) |
 | SP1 verifier fix | proposal `93801415…584314`; execute tx `0x1ec6cf05…449472` (2026-12-14) |
 | `dormancyProgramIdV2` | `0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6` |
-| EIP-712 checkpoint signer (separate EOA) | `0x953d9Bbb499b1c63e8582c54fdF43286fB96D216` |
+| EIP-712 checkpoint signer (2-of-3 Safe, replaced EOA) | `0x8F62d657bcE256aC5d383e226118F77cA9E4192F` |
 | authorized controller | `0x381866a63B43918B968ddF2F659abbe9c72919aB` |
 | bitcoin `minThresholdBlocks` / `maxCheckpointAge` / `nonceLag` | `10` / `3600 s` / `3` |
 | ownership | timelock `0xe404D4A415b956804383b0252C56C4aC8Fd7792B` (pending handoff then governance accepted) |
 | record | `deployments/zk-verifier-v2-1797267213989.json` |
 
-The checkpoint key is stored only in root-owned `/etc/baals/evm.env` (mode 0600) as
-`BAALS_CHECKPOINT_PRIVATE_KEY` with `BAALS_CHECKPOINT_VERIFIER` and `BAALS_CHECKPOINT_CHAIN_ID`;
-it is distinct from the rotated submitter key `0x01DD…B6Bc`.
+The checkpoint signer was initially a separate testnet EOA
+(`0x953d9Bbb499b1c63e8582c54fdF43286fB96D216`) with its key in root-owned `/etc/baals/evm.env`;
+on 2026-12-14 governance rotated `checkpointSigner` to the testnet 2-of-3 EIP-1271 Safe
+`0x8F62d657bcE256aC5d383e226118F77cA9E4192F` (see “EIP-1271 Safe checkpoint rehearsal” below).
+The Safe mode config (`BAALS_CHECKPOINT_SAFE_ADDRESS` + `BAALS_CHECKPOINT_SAFE_OWNER_KEYS`,
+keys from root-only `/etc/baals/checkpoint-safe-owners.json`) is in `/etc/baals/evm.env` mode
+0600; `BAALS_CHECKPOINT_PRIVATE_KEY` was removed and backed up in
+`/etc/baals/evm.env.pre-safe`. Checkpoint signer keys remain distinct from the rotated submitter
+key `0x01DD…B6Bc`.
 
 **SP1 verifier repair (2026-12-14).** The first V2 deployment inherited
 `sp1Verifier=0x3e7f60a7…4802` from the retired v1 verifier. That address has no code on
@@ -398,7 +404,7 @@ was relayed with a fresh BaaLS checkpoint (same tip/root) from the rotated BaaLS
 |---|---|
 | proof wallet / recipient | `112xYUtf1FjQPCdNds5BXVJjcuEMeU5CKW` → `0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E` |
 | proof window | `last_activity=first_seen=980044`, `current=980056`, `threshold=10` |
-| proof/checkpoint | v2 ELF `0x003a5fbe…f986d6`; checkpoint tip 980056 / nonce 4 (fresh signature from separate signer `0x953d…D216`) |
+| proof/checkpoint | v2 ELF `0x003a5fbe…f986d6`; proof used checkpoint tip 980056 / nonce 4 (EOA signer `0x953d…D216` at proof time; later rotated to Safe; live nonce 5 is Safe-signed) |
 | proof hashes | `sourceAddressHash=0x7536f252…a1ff`, `proofHashV2=0x4ed8302d…d3ec` |
 | prover | real SP1 Groth16, 4,908,121 cycles, public values 416 bytes, 256 siblings |
 | claim tx | `0x21fdcd401dad8dc0422f115c49f07d0ac174aeefb8933a939eac86d1edfbc19f` |
@@ -411,6 +417,44 @@ before the verifier repair, so the successful relay above used the same rotated 
 key through the permissionless entrypoint with a fresh checkpoint. The claim is version-2,
 first-valid-claim-wins, and does not move or custody the dormant BTC; the test wallet balance
 rose from 12,000 to 12,500 RESURGE.
+
+### EIP-1271 Safe checkpoint rehearsal (testnet, 2026-12-14)
+
+- **Safe:** canonical Safe v1.4.1 2-of-3 at
+  `0x8F62d657bcE256aC5d383e226118F77cA9E4192F`, deployed via SafeProxyFactory
+  `0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67` (singleton
+  `0x41675C099F32341bf84BFc5382aF534df5C7461a`, compatibility fallback handler
+  `0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99`) in tx
+  `0xc08bab0762baba35d38e2f723fec54ae4370b3e5f256371f318f59122c28e439` (block `337736296`).
+  Owners: `0xe3a0cB73B0cE0E3C6ce9024113E27DAf79868850`,
+  `0xfabF3b0eD9Fd87718f34dE9043de7B6b118353b3`, `0xeD9CD5781d8cf742503c9FEe3bc147775b0eD429`
+  (fresh testnet-only keys; not production owners). Record:
+  `deployments/checkpoint-safe-421614.json`; deploy script: `scripts/deployCheckpointSafe.js`.
+- **BaaLS/ChronoNode code:** BaaLS `bec02ce` adds Safe EIP-1271 mode (computes the Safe
+  `SafeMessage(bytes)` wrapper hash, signs with >=2 configured owner keys, sorts signatures by
+  owner address, returns a 130-byte Safe blob with `signer`=Safe address); `c340849` adds
+  read-only `GET /api/v1/oracle/checkpoint/latest/{chain}`. Deployed `baalsd` sha256
+  `f0e3df6dfdfa40164d22db765e36b8fa4ebed1574c22ba146199080fa57277f5`. ChronoNode `81159db`
+  accepts variable-length EIP-1271 checkpoint signatures (no longer hard-coded to 65 bytes);
+  rebuilt release binary installed on Dedi.
+- **Pre-wire verification:** a temporary BaaLS instance in Safe mode produced a 130-byte
+  signature for digest `0x881834e7…8c2a`, and an on-chain RPC `Safe.isValidSignature` check on
+  the deployed Safe returned the EIP-1271 magic `0x1626ba7e` (`verifyCheckpointSignature` in
+  `scripts/lib/indexerEvidence.js` reported `type=eip1271`, `ok=true`).
+- **Governance rotation:** proposal
+  `100658303175210902102608310018277491731358419590030355726065785381992982627504` — propose tx
+  `0x9bcea0d9c231c942b7e35fa789f3137a40b2df660e227ab68685097590fc26c6`, vote tx
+  `0xed6ec25afc22601aad3cccc8f49509d4f71ee1110bb293981ae6cfdc7c529367`, queue tx
+  `0x46da5a2acfd76f0297ff2551573a4b7071989ded84d57a4e63beea92261b9789`, execute tx
+  `0x8d710556ab43faf11b465be95bf4b533f59cdd86892aa447677570704f468dfa` (script
+  `scripts/proposeCheckpointSigner.js`). On-chain `checkpointSigner()` is now the Safe.
+- **Live post-wire check:** after updating `/etc/baals/evm.env` to Safe mode and restarting
+  `baalsd`, `POST /api/v1/oracle/checkpoint` returned nonce 5 with `signer`=Safe and a 130-byte
+  signature over digest `0x45f5336e7f50919c7b92a6a4de9d70590795a6cc45044868b4723c3c29172844`
+  (tip 980056, coverage 980044..980056, root
+  `0x00231e32…44d91`); RPC verification against the deployed Safe returned EIP-1271 `ok=true`.
+  `checkMainnetReadiness.js` now passes the EIP-1271 2-of-3 Safe signer check and still reports
+  **NOT READY (8 gate(s) open)**.
 
 **Service/runtime checks:** BaaLS and ChronoNode release binaries were built on the operator
 workstation (Ubuntu 24.04, glibc 2.39) and ran on Dedi (Ubuntu 26.04, glibc 2.43) after deploy:
@@ -427,8 +471,8 @@ was built with bounded page concurrency and synced to Dedi before proving.
   historical last-activity is provider-backfilled, not a full genesis archive.
 - The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk path is
   a **bounded testnet v2 canary**: BTC min threshold 10 blocks, fixed 500 RESURGE bounty,
-  `zkProofEnabled=true`, `zkProofVersion=2`, V2 verifier timelock-owned, separate EOA checkpoint
-  signer, 1h freshness, `nonceLag=3`; real Groth16 proof verified and `ClaimMinted` 500 to the
+  `zkProofEnabled=true`, `zkProofVersion=2`, V2 verifier timelock-owned, 2-of-3 EIP-1271 Safe
+  checkpoint signer, 1h freshness, `nonceLag=3`; real Groth16 proof verified and `ClaimMinted` 500 to the
   test wallet on 2026-12-14. The initial V2 deployment's inherited `sp1Verifier` had no code; it
   was repaired by governance and the proof re-relayed successfully. Production thresholds
   (`262,800` BTC / `2,628,000` DOGE)
@@ -456,11 +500,13 @@ was built with bounded page concurrency and synced to Dedi before proving.
   the live V2 verifier/domain and also checks: `BACKFILL_EVIDENCE` completeness plus guest
   program ID/ELF hash against the manifest (`guestElfSha256=88255a49…3bfb7e`); native pool
   `maxBoostBps`/rate and dormancy epoch/caps; timelock `getMinDelay() >= 2 days`; and a distinct,
-  non-exposed `SUBMITTER_ADDRESS`. Run on the canary: `NOT READY (9 gate(s) open)` — audit,
-  indexer evidence, EIP-1271 Safe signer, freshness (currently 3600s), submitter separation env,
-  backfill/ELF evidence, timelock delay (60s), vesting delegate, attestation signoff. Verification
-  that day: Hardhat `637 passing, 1 pending`, Foundry `69 passed`, `checkUpgrades` OK
-  (12 implementations, 3 manifests), `verifyDeployedBytecode` 8/8, `auditLiveAuthority`
-  0 failures/4 warnings, `checkAuditRefs` 19/19.
+  non-exposed `SUBMITTER_ADDRESS`, plus on-chain checks that the submitter holds no attested
+  oracle/relay roles. Run on the canary after the Safe rotation: `NOT READY (8 gate(s) open)` —
+  audit, indexer evidence, freshness (currently 3600s), submitter separation env/attested roles,
+  backfill/ELF evidence, timelock delay (60s), vesting delegate, attestation signoff; the
+  EIP-1271 2-of-3 Safe signer check passes. Verification that day: Hardhat `637 passing, 1 pending`,
+  Foundry `69 passed`, `checkUpgrades` OK (12 implementations, 3 manifests),
+  `verifyDeployedBytecode` 8/8, `auditLiveAuthority` 0 failures/4 warnings,
+  `checkAuditRefs` 19/19.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.

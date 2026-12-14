@@ -4,7 +4,8 @@
 > contracts, v2 guest/SMT, ChronoNode `index-activity`/`prove --zkvm sp1v2`, and BaaLS checkpoint
 > feed/submitter are deployed on Arbitrum Sepolia. The live testnet canary is BTC 10 blocks /
 > 500 RESURGE, `zkProofVersion(bitcoin)=2`, `zkProofEnabled=true`, timelock-owned V2 verifier,
-> separate checkpoint signer EOA, 1h freshness, nonceLag 3. A real SP1 Groth16 proof verified
+> 2-of-3 EIP-1271 Safe checkpoint signer (`0x8F62…192F`, rotated from a separate EOA on
+> 2026-12-14), 1h freshness, nonceLag 3. A real SP1 Groth16 proof verified
 > and emitted `ClaimMinted` 500 RESURGE to the test wallet on 2026-12-14 (tx
 > `0x21fdcd40…fbc19f`); the V2 verifier's inherited no-code SP1 verifier address was repaired
 > by governance first.
@@ -30,7 +31,9 @@
   distributor `0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8`,
   governance `0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3` (2/50 L1 blocks),
   timelock `0xe404D4A415b956804383b0252C56C4aC8Fd7792B`.
-- Checkpoint signer (separate testnet EOA): `0x953d9Bbb499b1c63e8582c54fdF43286fB96D216`;
+- Checkpoint signer: 2-of-3 EIP-1271 Safe
+  `0x8F62d657bcE256aC5d383e226118F77cA9E4192F` (testnet rehearsal; rotated by governance on
+  2026-12-14 from the deploy-time separate EOA `0x953d9Bbb499b1c63e8582c54fdF43286fB96D216`);
   authorized caller = controller. Program ID:
   `0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6` (v2 ELF).
 - Live zk policy (BTC canary): `minThresholdBlocks(bitcoin)=10`, `zkRewardPerClaim(bitcoin)=500`,
@@ -493,7 +496,9 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
 
 1. ChronoNode v2 (index + guest + host); 32-bit build; `cargo prove vkey`; update `VKEY`.
 2. BaaLS checkpoint endpoint + V2 submitter; deploy `baalsd` from merged master; health 200.
-   Test with an EOA checkpoint signer first, then a 2-of-3 Safe.
+   Test with an EOA checkpoint signer first, then a 2-of-3 Safe. **Done (testnet, 2026-12-14):**
+   Safe `0x8F62…192F` deployed and wired; BaaLS Safe mode returns a 130-byte EIP-1271 blob
+   verified through `Safe.isValidSignature`; live checkpoint nonce 5 is Safe-signed.
 3. Deploy V2 verifier; transfer ownership to timelock and have the timelock accept; authorize the
    controller; set checkpoint signer/age/nonce lag/program ID.
 4. UUPS-upgrade registry/controller (one governance batch); wire the distributor verifier to V2;

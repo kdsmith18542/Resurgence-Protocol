@@ -9,7 +9,7 @@
   "distributor": "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8",
   "verifierV2": "0x22C9ba523096F232ed5bC7130B240f461F90FD6E",
   "verifierDeploymentTx": "0x3f274ad38968ce78cc6064b1d4ddfa1da2d39dcce383205b9518e951185a6ee5",
-  "checkpointSigner": "0x953d9Bbb499b1c63e8582c54fdF43286fB96D216",
+  "checkpointSigner": "0x8F62d657bcE256aC5d383e226118F77cA9E4192F",
   "programIdV2": "0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6",
   "deployments": {
     "LegacyClaimRegistry": {
@@ -43,5 +43,20 @@
     "amount": "500000000000000000000",
     "proofHashV2": "0x4ed8302da1001fc1036396042a3cd6102e53bd8fc3fc3b75c061ba7138d3d3ec",
     "checkpointNonce": 4
+  },
+  "checkpointSignerAtDeploy": "0x953d9Bbb499b1c63e8582c54fdF43286fB96D216",
+  "checkpointSignerRotation": {
+    "safeAddress": "0x8F62d657bcE256aC5d383e226118F77cA9E4192F",
+    "previousSigner": "0x953d9Bbb499b1c63e8582c54fdF43286fB96D216",
+    "proposalId": "100658303175210902102608310018277491731358419590030355726065785381992982627504",
+    "proposeTx": "0x9bcea0d9c231c942b7e35fa789f3137a40b2df660e227ab68685097590fc26c6",
+    "voteTx": "0xed6ec25afc22601aad3cccc8f49509d4f71ee1110bb293981ae6cfdc7c529367",
+    "queueTx": "0x46da5a2acfd76f0297ff2551573a4b7071989ded84d57a4e63beea92261b9789",
+    "executeTx": "0x8d710556ab43faf11b465be95bf4b533f59cdd86892aa447677570704f468dfa",
+    "executedAt": "2026-12-14T21:35:00Z",
+    "safeDeploymentTx": "0xc08bab0762baba35d38e2f723fec54ae4370b3e5f256371f318f59122c28e439",
+    "threshold": 2,
+    "owners": 3,
+    "note": "Testnet rehearsal only: rotated checkpointSigner to a canonical Safe v1.4.1 2-of-3 with fresh testnet keys; production requires independently held owners and governance setup."
   }
 }

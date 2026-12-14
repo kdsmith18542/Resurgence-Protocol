@@ -15,8 +15,9 @@
  *   SUBMITTER_ADDRESS=0x...                     BaaLS claim submitter (must differ from checkpoint signer)
  *
  * Address overrides (defaults are the current Arbitrum Sepolia testnet hub):
- *   TOKEN_ADDRESS, VESTING_ADDRESS, NATIVE_POOL_ADDRESS, DORMANCY_CONTROLLER_ADDRESS,
- *   TIMELOCK_ADDRESS, GOVERNANCE_DELEGATE, EXPECTED_MAX_BOOST_BPS, EXPECTED_NATIVE_RATE_WEI
+ *   TOKEN_ADDRESS, VESTING_ADDRESS, REGISTRY_ADDRESS, DISTRIBUTOR_ADDRESS, NATIVE_POOL_ADDRESS,
+ *   DORMANCY_CONTROLLER_ADDRESS, TIMELOCK_ADDRESS, GOVERNANCE_DELEGATE,
+ *   EXPECTED_MAX_BOOST_BPS, EXPECTED_NATIVE_RATE_WEI
  *
  * The script reads the live hub and the newest zk-verifier-v2 manifest. It never sends transactions.
  */
@@ -32,6 +33,8 @@ const ROOT = path.resolve(__dirname, "..");
 const DEFAULTS = {
   token: "0x235dc81977E6293e0F4a5A57E7f52bE064c9397c",
   vesting: "0xC72576ba6f4B3032B9D5ed613026dDBd4781f291",
+  registry: "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E",
+  distributor: "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8",
   nativePool: "0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018",
   dormancyController: "0x381866a63B43918B968ddF2F659abbe9c72919aB",
   timelock: "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
@@ -39,6 +42,8 @@ const DEFAULTS = {
 const ADDRESSES = {
   token: process.env.TOKEN_ADDRESS || DEFAULTS.token,
   vesting: process.env.VESTING_ADDRESS || DEFAULTS.vesting,
+  registry: process.env.REGISTRY_ADDRESS || DEFAULTS.registry,
+  distributor: process.env.DISTRIBUTOR_ADDRESS || DEFAULTS.distributor,
   nativePool: process.env.NATIVE_POOL_ADDRESS || DEFAULTS.nativePool,
   dormancyController: process.env.DORMANCY_CONTROLLER_ADDRESS || DEFAULTS.dormancyController,
   timelock: process.env.TIMELOCK_ADDRESS || DEFAULTS.timelock,
@@ -168,6 +173,7 @@ async function main() {
   else fail(`challenge window / two independent indexers: ${idx.reason}`);
 
   let dogeMin = 0;
+  let submitter = null;
   if (manifest) {
     const v2 = manifest.sp1DormancyVerifierV2;
     const rag = [
@@ -231,16 +237,17 @@ async function main() {
     // Checkpoint signer and claim submitter must be separate keys/roles, and never the exposed key.
     const submitterRaw = process.env.SUBMITTER_ADDRESS;
     if (!submitterRaw) {
-      fail("SUBMITTER_ADDRESS not set; cannot verify checkpoint signer/submitter separation");
+      fail("SUBMITTER_ADDRESS not set; cannot verify checkpoint signer/submitter separation or attested-path roles");
     } else if (!ethers.isAddress(submitterRaw)) {
       fail(`SUBMITTER_ADDRESS is not a valid address: ${submitterRaw}`);
     } else {
-      const submitter = ethers.getAddress(submitterRaw);
-      if (submitter.toLowerCase() === EXPOSED_RETIRED_SUBMITTER.toLowerCase()) {
-        fail(`claim submitter ${submitter} is the exposed retired key; never reuse it`);
-      } else if (signer !== ethers.ZeroAddress && submitter.toLowerCase() === signer.toLowerCase()) {
-        fail(`claim submitter ${submitter} is the same key as the checkpoint signer`);
+      const submitterAddress = ethers.getAddress(submitterRaw);
+      if (submitterAddress.toLowerCase() === EXPOSED_RETIRED_SUBMITTER.toLowerCase()) {
+        fail(`claim submitter ${submitterAddress} is the exposed retired key; never reuse it`);
+      } else if (signer !== ethers.ZeroAddress && submitterAddress.toLowerCase() === signer.toLowerCase()) {
+        fail(`claim submitter ${submitterAddress} is the same key as the checkpoint signer`);
       } else {
+        submitter = submitterAddress;
         pass(`claim submitter ${submitter} is distinct from checkpoint signer ${signer}`);
       }
     }
@@ -352,7 +359,30 @@ async function main() {
     fail(`vesting votes delegate is ${vestDelegate} (bootstrap signer); mainnet requires governance multisig/timelock delegate`);
   }
 
-  // 8. Attested-path signoff evidence.
+  // 8. Attested-path signoff evidence + on-chain roles kept closed.
+  if (submitter) {
+    try {
+      const roleAbi = ["function hasRole(bytes32 role, address account) view returns (bool)"];
+      const registry = new ethers.Contract(ADDRESSES.registry, roleAbi, provider);
+      const distributor = new ethers.Contract(ADDRESSES.distributor, roleAbi, provider);
+      const oracleRole = ethers.keccak256(ethers.toUtf8Bytes("DORMANCY_ORACLE_ROLE"));
+      const relayRole = ethers.keccak256(ethers.toUtf8Bytes("RELAY_MINTER_ROLE"));
+      const [registryOracle, distributorOracle, distributorRelay] = await Promise.all([
+        registry.hasRole(oracleRole, submitter),
+        distributor.hasRole(oracleRole, submitter),
+        distributor.hasRole(relayRole, submitter),
+      ]);
+      if (registryOracle || distributorOracle || distributorRelay) {
+        fail(
+          `attested/relay roles still granted to submitter ${submitter} on-chain (registry.oracle=${registryOracle}, distributor.oracle=${distributorOracle}, distributor.relay=${distributorRelay})`
+        );
+      } else {
+        pass(`attested oracle/relay roles are not granted to submitter ${submitter} on-chain`);
+      }
+    } catch (e) {
+      fail(`attested-path role check failed: ${e.message}`);
+    }
+  }
   const signoff = nonEmptyFileEnv("ATTESTATION_SIGNOFF");
   if (signoff.ok) pass(`attested path decision supplied (${signoff.path})`);
   else fail(`on-chain attestation/submitter decision: ${signoff.reason}`);

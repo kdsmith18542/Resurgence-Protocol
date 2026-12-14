@@ -1,6 +1,6 @@
 # Resurgence Protocol — TODO
 
-## Status (2026-12-14): fresh Arbitrum Sepolia hub live and verified (8/8 bytecode match, 0 authority failures); round-1 upgrade, v2 checkpoint/SMT verifier and real non-mock Groth16 canary claim (500 RESURGE), and 990k vesting are live; testnet launch tokenomics (`maxBoostBps=10000`, native `0.25/s`) executed; Dedi Bitcoin Core full node is syncing for local-RPC Chrono backfill. Mainnet remains **NOT READY**: `scripts/checkMainnetReadiness.js` reports 9 open gates (audit, signed two-indexer/challenge evidence, EIP-1271 Safe signer, freshness <=900s, submitter separation, backfill/ELF evidence, timelock >=2d, vesting delegate, attestation signoff). External audit not yet engaged.
+## Status (2026-12-14): fresh Arbitrum Sepolia hub live and verified (8/8 bytecode match, 0 authority failures); round-1 upgrade, v2 checkpoint/SMT verifier and real non-mock Groth16 canary claim (500 RESURGE), and 990k vesting are live; testnet launch tokenomics (`maxBoostBps=10000`, native `0.25/s`) executed; Dedi Bitcoin Core full node is syncing for local-RPC Chrono backfill. Testnet checkpoint signer is now a 2-of-3 EIP-1271 Safe (`0x8F62…192F`) wired through governance (BaaLS Safe mode verified; live nonce 5 Safe-signed). Mainnet remains **NOT READY**: `scripts/checkMainnetReadiness.js` reports 8 open gates (audit, signed two-indexer/challenge evidence, freshness <=900s, submitter separation/attested roles, backfill/ELF evidence, timelock >=2d, vesting delegate, attestation signoff). External audit not yet engaged.
 
 ---
 
@@ -121,10 +121,12 @@ Order: in-repo contract changes first, so the audit sees frozen code; sibling-re
   `nonceLag=3`) + sparse last-activity SMT (depth 256, canonical wallet strings, 1–128 byte
   wallets, empty leaf always fails); one v2 `abi.encode` blob (keep v1 encoder for regression).
   [x] 32-bit Docker build (`sp1:v3.4.0`, `riscv32im`), program ID from `cargo prove vkey`, V2
-  verifier deployment (timelock-owned) with a **separate** checkpoint signer: EOA on testnet
-  (`0x953d…D216`), production EIP-1271 Safe 2-of-3 still open; the claim submitter key never
-  signs checkpoints. [ ] Production EIP-1271 2-of-3 Safe checkpoint signer (and external
-  signature flow; see `docs/mainnet-readiness.md`).
+  verifier deployment (timelock-owned) with a **separate** checkpoint signer: testnet initially
+  EOA (`0x953d…D216`), rotated 2026-12-14 to 2-of-3 Safe `0x8F62…192F`; the claim submitter key
+  never signs checkpoints. [x] EIP-1271 Safe support + testnet Safe rehearsal: BaaLS `bec02ce`
+  Safe signing mode (130-byte blob verified via `Safe.isValidSignature`), ChronoNode `81159db`
+  variable-length checkpoint signatures, Safe deploy/proposal scripts, live checkpoint nonce 5
+  Safe-signed. [ ] Production Safe with independently held owners/governance setup.
   [x] Controller/registry V2 code: `submitZkDormancyClaimV2`, `verifyZkProofV2`, extended
   `proofHashV2`, and `zkProofVersion` gating (0 off / 1 v1 / 2 v2); 9 wiring tests and
   `checkUpgrades.js` green; deployment/proposal executed 2026-12-14. [x] BaaLS checkpoint

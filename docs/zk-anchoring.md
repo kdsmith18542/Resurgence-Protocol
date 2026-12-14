@@ -26,8 +26,9 @@ hours of proving and gigabytes of fetch, and Dogecoin's Scrypt PoW is not practi
   `(sourceChainId, tipHeight, tipHash, indexedFromHeight, indexedHeight, activityRoot,
   checkpointTime, nonce)`, with `tipHeight == indexedHeight`, coverage checks, a 10–15 minute
   production maximum age (1 hour hard cap), and a bounded nonce window (`nonceLag=3`).
-- The checkpoint signer is **separate from the claim submitter**: an EOA on testnet or a 2-of-3
-  Safe (EIP-1271) on production. The submitter key never signs checkpoints.
+- The checkpoint signer is **separate from the claim submitter**: an EOA or a 2-of-3 Safe
+  (EIP-1271); the testnet canary now uses a 2-of-3 Safe (`0x8F62…192F`), and production requires
+  independently held Safe owners + governance. The submitter key never signs checkpoints.
 - ChronoNode maintains a per-chain sparse Merkle tree of
   `canonicalAddress → (lastActivity, firstSeen)`.
 - The guest proves one 256-level inclusion proof against `activityRoot` and checks
