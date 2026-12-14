@@ -8,7 +8,7 @@
 
 Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol also pays a fixed RESURGE **bounty** for proving that a non-EVM wallet has been dormant; the bounty is first-valid-claim-wins and does **not** transfer the dormant assets. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed through a time-locked DAO.
 
-> **Status:** Pre-audit. 628 Hardhat tests and 69 Foundry tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, and zk claims off pending the v2 anchoring plan.
+> **Status:** Pre-audit. 628 Hardhat tests and 69 Foundry tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, and zk claims off pending the v2 checkpoint/SMT deployment (verifier, registry and guest code are in the tree; the live hub still runs v1).
 
 ---
 
