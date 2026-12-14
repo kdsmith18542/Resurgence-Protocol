@@ -342,7 +342,7 @@ must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.
 | [`docs/formaltech.md`](docs/formaltech.md) | Historical formal design note (earlier global-emission architecture) |
 | [`docs/cross-chain.md`](docs/cross-chain.md) | Cross-chain architecture research (Phase E; no live receiver/spoke) |
 | [`docs/Legacy_Asset_Claim_Engine_Tech_Spec.md`](docs/Legacy_Asset_Claim_Engine_Tech_Spec.md) | Historical LACE design spec; current zk bounty plan is in `docs/zk-plan-v2.md` |
-| [`plan.md`](plan.md) | Historical development roadmap; current status is in `TODO.md` |
+| `plan.md` (local-only, not tracked) | Historical development roadmap; current status is in [`TODO.md`](TODO.md) |
 
 ---
 
