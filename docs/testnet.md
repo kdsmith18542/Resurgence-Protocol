@@ -542,7 +542,7 @@ was built with bounded page concurrency and synced to Dedi before proving.
   proposal (`46282233…016786`, txs `0xf80306aa…63588` propose / `0x9d035dd9…10fc` vote /
   `0x9e6e1702…90088` queue / `0x7238ebb2…bd94e` execute, block timestamp
   `2026-12-14T22:41:42Z`), `maxCheckpointAge()` reads back `600` s and readiness reports
-  `NOT READY (6 gate(s) open)`. Verification that day: Hardhat `645 passing, 1 pending`,
+  `NOT READY (6 gate(s) open)`. Verification that day: Hardhat `648 passing, 1 pending`,
   Foundry `69 passed`, `checkUpgrades` OK (12 implementations, 3 manifests),
   `verifyDeployedBytecode` 8/8, `auditLiveAuthority` 0 failures/4 warnings,
   `checkAuditRefs` 19/19.
@@ -553,10 +553,11 @@ was built with bounded page concurrency and synced to Dedi before proving.
   tip/root to BaaLS. On Dedi, `chrononode-resurge-checkpoint.service` + `.timer` run every 5 min
   with `--min-interval-seconds 240` and write
   `/var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json`. Live timer runs published
-  Safe-signed EIP-1271 checkpoints from nonce 9 onward (130-byte blobs; latest observed nonce 24
-  at 23:41 UTC via the mock-v2 smoke test) for tip 980056 / root `0x00231e32…44d91`; the cached
-  SMT root is computed in ~5 s and 54 MB RSS instead of rebuilding the node map (1.6 GB). The
-  operations monitor `scripts/monitorOperations.js` is deployed at
+  Safe-signed EIP-1271 checkpoints from nonce 9 onward (130-byte blobs; nonce 24 was issued by
+  the mock-v2 smoke test at 23:41 UTC, and the first timer run on the `898abce` binary published
+  nonce 25 at 23:48 UTC with the unchanged root) for tip 980056 / root `0x00231e32…44d91`; the
+  cached SMT root is computed in ~5 s and 54 MB RSS instead of rebuilding the node map (1.6 GB).
+  The operations monitor `scripts/monitorOperations.js` is deployed at
   `/opt/resurgence-monitor` (`resurgence-monitor.timer`, every 5 min) and re-verifies the BaaLS
   checkpoint signature/signer, freshness vs the on-chain `maxCheckpointAge`, nonce window,
   `totalResurgeMinted`/`maxMintSupply` (cap warning 80%), the `totalSupply == premint + minted -

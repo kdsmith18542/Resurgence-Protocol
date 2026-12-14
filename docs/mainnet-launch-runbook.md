@@ -50,9 +50,12 @@
 ## 3. Keep the attested path closed
 
 Adopt and record a governance decision (`docs/attestation-submitter-design.md` Option A) keeping
-oracle-signed type-5 claims disabled on mainnet, with zk v2 as the public path. Save the adopted
-resolution as the `ATTESTATION_SIGNOFF` evidence file; do not enable `DORMANCY_ORACLE_ROLE` for a
-single EOA on mainnet.
+oracle-signed type-5 claims disabled on mainnet, with zk v2 as the public path. Use
+`scripts/proposeAttestationResolution.js` (resolution text:
+`docs/attestation-signoff-resolution.md`; preflight requires `SUBMITTER_ADDRESS` and refuses
+attested/relay role holders and the retired exposed key). Save the adopted resolution with real
+proposal/vote/queue/execute tx hashes as the `ATTESTATION_SIGNOFF` evidence file; do not enable
+`DORMANCY_ORACLE_ROLE` or `RELAY_MINTER_ROLE` for a single EOA on mainnet.
 
 ## 4. Backfill, index, and independent checkpoints
 

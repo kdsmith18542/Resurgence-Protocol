@@ -66,9 +66,22 @@ attested path disabled on mainnet and make checkpoint-anchored zk v2 the only pu
 
 1. Freeze the audited commit and confirm production contract addresses. Verify on chain that
    `DORMANCY_ORACLE_ROLE` and `RELAY_MINTER_ROLE` are not held by the submitter or any EOA.
-2. Put the resolution to governance. Record the proposal id, vote result, and any executed
-   transaction on chain. If the governance action includes revoking roles, record those tx hashes
-   too and re-read the role holders.
+2. Put the resolution to governance. Proposal tooling is
+   `scripts/proposeAttestationResolution.js` (helper `scripts/lib/attestationResolution.js`,
+   local execution rehearsal in `test/AttestationResolution.test.js`):
+   - `STEP=propose|vote|queue|execute` uses the standard governance flow; `SUBMITTER_ADDRESS` is
+     required and preflight refuses if that address still holds `DORMANCY_ORACLE_ROLE` on the
+     registry/distributor, `RELAY_MINTER_ROLE` on the distributor, or is the exposed retired key
+     `0x2016…a447`.
+   - OpenZeppelin Governor rejects zero-target proposals, so the proposal carries a
+     zero-state-effect `ResurgenceToken.totalSupply()` view call as its record anchor; the exact
+     resolution text is in the proposal description alongside `RES-MAINNET-ATTESTATION-001`.
+   - Do not run it against the testnet canary while the attested path is intentionally enabled
+     (its submitter holds the roles and preflight will refuse); use it for the production
+     deployment after its own preflight checks pass. Mainnet requires
+     `ALLOW_MAINNET_GOVERNANCE=1`.
+   Record the proposal id, vote result, and executed transaction hashes on chain, and re-read the
+   role holders. If the governance action includes revoking roles, record those tx hashes too.
 3. Copy the adopted resolution text with the completed adoption record into the secure evidence
    location passed as `ATTESTATION_SIGNOFF` (for example
    `/secure/attestation-signoff-mainnet.txt`). Do not commit secrets or fake evidence.

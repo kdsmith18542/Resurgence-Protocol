@@ -531,7 +531,7 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
    two-indexer gate on the 13-block canary and reports 6 gates open). Production still needs
    full-history backfill and independent full-node/provider evidence (or challenge window).
    Freshness operations landed on Dedi 2026-12-14: ChronoNode `checkpoint-publish` timer every
-   5 min (Safe-signed nonces 9+; latest observed 24 by 23:41 UTC; root cached in ~5 s/54 MB),
+   5 min (Safe-signed nonces 9+; latest observed 25 at 23:48 UTC; root cached in ~5 s/54 MB),
    `scripts/monitorOperations.js` timer every 5 min (checkpoint freshness/signer/nonce +
    minted-supply invariants), and the freshness governance proposal tightened the canary
    `maxCheckpointAge` from 3600 s to 600 s (proposal `46282233…016786`, execute tx
