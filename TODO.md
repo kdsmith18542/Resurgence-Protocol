@@ -134,7 +134,17 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
 - Boost (finding 16): boost changes affect future accrual only — settle at the old boost first.
 - Verifier swap (finding 5): move the claimed-wallet registry into `DormancyRewardController`.
 - `NonEvmStakingPool` registration (finding 17): document now; add an ownership proof when an oracle starts reading `getStaker`.
-- Not decided here: binding the signature scheme into the EIP-712 digest (needs a coordinated BaaLS release).
+- EIP-712 signature-scheme binding: decided in the second round below.
+
+**Decided 2026-12-13, second round (implementation pending):**
+- zk anchoring: oracle checkpoint. The guest checks header proof-of-work and linkage and commits the tip block hash, and the contract compares it with a BaaLS-attested block hash.
+- zk on testnet now: a governance proposal sets `zkProofEnabled=false` until the guest is anchored.
+- Mainnet premint: vest it to the treasury in a timelock-owned vesting contract, disclosed in `docs/economics.md`.
+- BaaLS submitter on mainnet: keep one submitter key, have the registry verify the BaaLS attestation signature on chain, and keep tight epoch caps.
+- EIP-712 signature-scheme binding: change the format once, together with the post-quantum (ML-DSA) keys.
+- Sparse zk proofs: address index proof. ChronoNode commits a per-address activity Merkle root at each checkpoint, and the guest proves no entry exists after the last activity.
+- dedi listeners: bind `baalsd` (18080) and `chrononode-cli` (18100) to 127.0.0.1. **Done 2026-12-13.**
+- Spokes: redeploy one testnet spoke now to keep the relay and CCIP paths exercised before the audit.
 
 The remaining findings in [`docs/contract-reviews.md`](docs/contract-reviews.md) each need a product or
 economic decision, a change in a sibling repo, or work that is only worth doing once that decision is
@@ -156,7 +166,7 @@ made. Options and a recommendation for each:
   - [x] Ordered roadmap marked `[NOW]` / `[BEFORE MAINNET]` / `[POST-AUDIT]` / `[WATCH]`
   - [ ] `[NOW]` — fix the admin/authority gaps first (they dominate a quantum threat and are fixable today). The fresh hub closed the timelock and deployer-role gaps (0 audit failures); the premint gate above remains
   - [x] `[BEFORE MAINNET]` — **hybrid PQ SSH is already live**: the host runs OpenSSH 10.2p1 whose default `KexAlgorithms` leads with `mlkem768x25519-sha256`, and a default connection from an OpenSSH 9.6 client negotiates `sntrup761x25519-sha512@openssh.com`, so every deploy is hybrid today with no config change. Remaining is client currency: below 9.9 a client cannot use ML-KEM and falls back to `sntrup761` (still hybrid). Measured in [`docs/post-quantum.md`](docs/post-quantum.md) §3.0
-  - [x] `[BEFORE MAINNET]` — **PQ TLS is live.** Caddy was upgraded from 2.6.2 to 2.11.9 from the official Caddy apt repository; `openssl s_client` reports `Negotiated TLS1.3 group: X25519MLKEM768` on `resurge.cc`, `subgraph.resurge.cc` and `chrono.resurge.cc`, and an explicit classical `X25519` probe still completes. The old binary is backed up at `/usr/bin/caddy-2.6.2.bak`; revert and restart if a client regression appears. Remaining: monitor the negotiated group and rebind `baalsd`/`chrononode` to loopback as defense in depth (UFW already blocks their ports)
+  - [x] `[BEFORE MAINNET]` — **PQ TLS is live.** Caddy was upgraded from 2.6.2 to 2.11.9 from the official Caddy apt repository; `openssl s_client` reports `Negotiated TLS1.3 group: X25519MLKEM768` on `resurge.cc`, `subgraph.resurge.cc` and `chrono.resurge.cc`, and an explicit classical `X25519` probe still completes. The old binary is backed up at `/usr/bin/caddy-2.6.2.bak`; revert and restart if a client regression appears. Remaining: monitor the negotiated group. `baalsd`/`chrononode-api` were rebound to `127.0.0.1` on 2026-12-13 (see `docs/post-quantum.md`)
   - [x] `[BEFORE MAINNET]` — **BaaLS EVM key rotated after public exposure.** The old key `0x2016…a447` (in a public unit test) was renounced on the old hub and replaced by `0x01DD…B6Bc` on the fresh hub; see `docs/role-check.md` §Key rotation. The signature-scheme binding remains open below.
   - [ ] `[BEFORE MAINNET]` — put the signature scheme inside the EIP-712 digest so old and new attestations cannot be replayed against each other
   - [ ] `[POST-AUDIT]` — add a second verifier behind the existing timelock-set address and run a dual-verify window

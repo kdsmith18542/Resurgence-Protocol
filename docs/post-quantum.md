@@ -87,7 +87,7 @@ The commands above were run against `hashhard-dedi` (`40.160.34.83`, the host th
 | Caddy | `2.11.9` (official package, upgraded 2026-12-13) | **PQ-capable** — see §3.2 |
 | TLS offered by Caddy | `TLS_AES_128_GCM_SHA256`, negotiated group `X25519MLKEM768` | Hybrid PQ by default |
 | `X25519MLKEM768` offered to Caddy | **`Negotiated TLS1.3 group: X25519MLKEM768`** | PQ TLS is live on all Caddy sites |
-| Public listeners | `baalsd` on `0.0.0.0:18080`, `chrononode-cli` on `0.0.0.0:18100`; UFW blocks both from the internet | Bind loopback anyway — see the warning below |
+| Public listeners | `baalsd` on `127.0.0.1:18080`, `chrononode-cli` on `127.0.0.1:18100` (rebound 2026-12-13); UFW also blocks both | **Done** — reachable only through Caddy |
 
 Two conclusions change the plan:
 
@@ -101,10 +101,16 @@ Two conclusions change the plan:
   `resurge.cc`, `subgraph.resurge.cc` and `chrono.resurge.cc`, while an explicit `-groups X25519`
   fallback still completes — so old clients are not locked out. The Caddyfile was unchanged.
 
-**Still recommended, defense in depth:** `baalsd` and `chrononode-cli` bind `0.0.0.0:18080` and
-`0.0.0.0:18100`. UFW currently blocks both from the internet (verified by TCP connect from outside),
-but they should still be rebound to `127.0.0.1` so a future firewall change does not expose them
-directly. That is a service-unit change and needs a check that no consumer uses the public port.
+**Done 2026-12-13 — loopback binding.** Both APIs had `0.0.0.0` hard-coded. BaaLS (`feat/api-bind-host`)
+and ChronoNode (`feat/api-bind-host`) now read `BAALS_API_HOST` / `CHRONONODE_API_HOST` (an IP
+address; unset keeps `0.0.0.0`). On dedi, systemd drop-ins
+`/etc/systemd/system/{baalsd,chrononode-api}.service.d/bind-loopback.conf` set both to `127.0.0.1`.
+Every Caddy site already proxied to `127.0.0.1`, and no remote client held a connection to either port.
+After the restart, `ss` shows `127.0.0.1:18080` and `127.0.0.1:18100`. `baals.resurge.cc/health`,
+`chrono.resurge.cc/health`, `chrono.baals.network/health` and the explorer API return 200. Direct
+`40.160.34.83:18080`/`:18100` connections get no answer. The previous binaries are kept as
+`/usr/local/bin/{baalsd,chrononode-cli}.bak-20261213-bind`. To roll back, remove the drop-ins, restore
+the backups and restart.
 
 Record it in the ops runbook. If `ss` shows BaaLS on `18080` (`agents.md:127`) or the subgraph admin
 port reachable on a public interface rather than through Caddy or an SSH tunnel, fix that first — it
