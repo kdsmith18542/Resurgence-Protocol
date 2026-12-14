@@ -33,6 +33,14 @@
 
 ### 0.1 Blocking cross-implementation mismatches found in the current code
 
+> **Status 2026-12-14:** items 1–4 are fixed in BaaLS (`src/evm_submitter.rs` now uses keccak
+> `sourceAddressHash`, a threshold-inclusive packed v1 hash, canonical v2 `proofHashV2`, reads
+> `zkRewardPerClaim` via `eth_call`, and `src/checkpoint.rs` signs the EIP-712 checkpoint with a
+> separate secp256k1 key; vectors match ethers byte-for-byte). The HTTP checkpoint feed and the
+> submitter wiring to `submitZkDormancyClaimV2` are still pending. Item 5 is handled by the v2
+> guest/registry (`dormancySeconds=0`, `minDormancySeconds=0`); items 6–7 by the verifier and the
+> canonicalization helper.
+
 These guarantee failure even with a valid proof and must be fixed in the same change:
 
 1. **`sourceAddressHash` hash mismatch.** BaaLS `encode_submit_zk_dormancy` uses
@@ -188,6 +196,13 @@ Per chain, one tree:
   from the key. `h_0 = leaf`; for `i=0..255`,
   `h_{i+1} = keccak256(h_i || sibling_i)` if bit `i` is 0, else
   `keccak256(sibling_i || h_i)`. Root = `h_256`.
+- **Bit order (implementation note, 2026-12-14).** `siblings[0]` is the leaf-level sibling and
+  consumes the least-significant key bit (bit 255); step `i` consumes bit `255-i`. Level 0 of the
+  tree still splits on bit 0 (MSB). This is the only order consistent with a leaf-to-root proof and
+  an MSB-first key; the Rust reference implementation uses it and BaaLS must match. An earlier
+  draft's "bit i at step i" wording would verify the root-level split first and is wrong.
+- Empty subtree at depth `d` (d bits consumed) has hash `E[256-d]`; the proof carries that value
+  (not zero) for an absent sibling. The leaf-level absent sibling is `E[0] = 0`.
 - Sibling encoding: 32-byte values, 0x-prefixed lowercase hex in JSON, raw bytes in the guest.
 - Wallet string length: 1–128 bytes, validated in the guest, verifier, and registry. Reject
   empty/oversized input to avoid griefing and ambiguous encodings.
@@ -285,6 +300,14 @@ struct GuestInputV2 {
   last_activity: u64, first_seen: u64,
   address_proof: Vec<[u8; 32]>, // exactly 256 siblings
 }
+```
+
+The Rust/JSON transport in `chrononode-core/src/dormancy_v2.rs` encodes the siblings as `0x`-hex
+strings and decodes them to 32-byte values; the guest and host share that module, so the wire
+format cannot drift from the validation logic.
+
+```rust
+
 ```
 
 No `blocks`, no `start_hash`, no `is_left`. Checks in order:
@@ -387,12 +410,21 @@ for a compromised or mistaken indexer; a multisig alone does not prove completen
   `prove --zkvm sp1v2 --chain --address --recipient` fetches only the tip header + proof.
 - `crates/chrononode-core/src/zkvm.rs`: `GuestInputV2`,
   `generate_sp1_proof_onchain_v2`, `verify_sp1_proof_v2`; `CHRONONODE_SP1_ELF` points at v2.
-- 32-bit build: `cargo prove build --docker --tag v3.4.0`; program ID from
-  `cargo prove vkey --elf …`; record in `sp1-elf/VKEY`.
+- 32-bit build: use the v3.4.0 image's own `cargo prove` (the host binary is newer and passes a
+  riscv64 target that v3.4.0 does not have); program ID from `cargo prove vkey --elf …`; record in
+  `sp1-elf/VKEY-v2`. The 2026-12-14 build is
+  `program_id=0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6`,
+  `elf_sha256=88255a49…3bfb7e`, `riscv32im`. The v1 `0x000820d4…63d3` must never be used on chain.
 - Proof JSON includes `sourceAddressHash`, `proofHashV2`, canonical wallet, checkpoint fields,
   and the 256 siblings; the host refuses a full-window fetch for v2.
 
 ## 8. BaaLS changes
+
+**Landed 2026-12-14:** canonical hashes and reward read in `src/evm_submitter.rs`; exact v2
+calldata encoder (`encode_submit_zk_dormancy_v2`) verified against `test/vectors/zk-v2-calldata.json`;
+EIP-712 checkpoint digest/signer/recover in `src/checkpoint.rs` verified against the ethers vector
+(`digest 0xf8cc…b310`, signature `0x3ed9…1c1b`). Still pending: `POST /oracle/checkpoint`, the
+checkpoint queue/storage, and calling the v2 submitter from the EVMSubmitter loop.
 
 - New `POST /oracle/checkpoint` (loopback/authenticated, rate-limited): accepts
   `{source_chain_id, tip_height, tip_hash, indexed_from_height, indexed_height, activity_root}`,
