@@ -1,0 +1,116 @@
+# Mainnet launch runbook (blocked until gates pass)
+
+> **Status: NOT READY.** This is the ordered launch procedure for when the gates in
+> [`mainnet-readiness.md`](mainnet-readiness.md) are evidenced and the external audit is complete.
+> Deploy scripts refuse mainnet, and `scripts/checkMainnetReadiness.js` exits non-zero until every
+> gate has real evidence. Nothing in this runbook authorizes a mainnet deployment today.
+
+## 0. Preconditions (all required before any mainnet transaction)
+
+- External audit report accepted (`AUDIT_REPORT`), findings fixed or accepted in writing, and
+  `docs/audit-scope.md` updated with the audited commit + deployed evidence.
+- Production parameters reviewed from `scripts/minting/params.mainnet.js`: native rate
+  `0.25 RESURGE/s` bootstrap, `maxBoostBps=10000` (1x), explicit claim caps, and a scheduled
+  rate-review/stop-rate proposal. Keep non-staking claim paths off at launch until their gates are
+  evidenced.
+- Dedi/chrononode/BaaLS binaries built and verified against the deployment host (glibc/target
+  compatibility recorded).
+- Custody ready: separate deployer/bootstrap key, governance timelock signers, production
+  checkpoint Safe owners (2-of-3, independent keys not on the BaaLS host in production), and
+  BaaLS submitter key. Never reuse the exposed `0x2016…a447` key or a testnet Safe key.
+
+## 1. Deploy the hub and vesting
+
+1. Deploy the hub with the production timelock floor (2 days) enforced by
+   `scripts/lib/timelockDelay.js`; verify `getMinDelay() >= 172800`.
+2. Deploy `ResurgeVesting` for the 990,000 premint, timelock-owned; transfer authority to the
+   timelock/governance and revoke deployer roles.
+3. Vote the governance vesting delegate (`ResurgeVesting.delegate(governanceDelegate)`) to a
+   governance-controlled multisig/timelock — **not** the bootstrap signer. Record the proposal
+   and tx; verify `ResurgeToken.delegates(vesting)`.
+
+## 2. Deploy the production checkpoint Safe and wire BaaLS
+
+1. Deploy (or select) a Safe v1.4.1 2-of-3 with the compatibility fallback handler
+   (`0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99`) and owners held independently of the submitter.
+   Record the Safe address, owners, threshold, and deployment tx in `deployments/`.
+2. Configure BaaLS in Safe mode:
+   - `BAALS_CHECKPOINT_SAFE_ADDRESS=<Safe>`
+   - `BAALS_CHECKPOINT_SAFE_OWNER_KEYS=<at least two owner keys, never the submitter key>`
+   - `BAALS_CHECKPOINT_VERIFIER=<SP1DormancyVerifierV2>`
+   - `BAALS_CHECKPOINT_CHAIN_ID=42161`
+   - Remove `BAALS_CHECKPOINT_PRIVATE_KEY` from the service environment.
+3. Keep the claim submitter (`BAALS_EVM_PRIVATE_KEY`) a distinct key/role. Supply its address as
+   `SUBMITTER_ADDRESS` to the readiness check.
+4. Deploy `SP1DormancyVerifierV2` with the audited 32-bit v2 guest program ID, transfer ownership
+   to the timelock and have the timelock accept, set `checkpointSigner=Safe`,
+   `maxCheckpointAge<=900`, `nonceLag>=3`, and `sp1Verifier` code checked before use. Record the
+   program ID, ELF sha256, and verifier code evidence in the manifest.
+
+## 3. Keep the attested path closed
+
+Adopt and record a governance decision (`docs/attestation-submitter-design.md` Option A) keeping
+oracle-signed type-5 claims disabled on mainnet, with zk v2 as the public path. Save the adopted
+resolution as the `ATTESTATION_SIGNOFF` evidence file; do not enable `DORMANCY_ORACLE_ROLE` for a
+single EOA on mainnet.
+
+## 4. Backfill, index, and independent checkpoints
+
+1. Run ChronoNode against the synced local Bitcoin Core node: complete archive backfill from
+   `indexedFromHeight` through tip, `index-activity`, and one full 6h ingest cycle. Record coverage
+   and leaves.
+2. Produce `BACKFILL_EVIDENCE` JSON with `guest_program_id`, `guest_elf_sha256` matching the
+   manifest, and `chains[]` entries (`source_chain_id`, `indexed_from_height`, `indexed_height`,
+   `tip_hash`, `activity_root`, `complete: true`) for every chain whose threshold is enabled.
+3. Run a second independent indexer/operator with its own signer (or an audited challenge window
+   + bond if that path is chosen instead). Fetch each operator's signed
+   `POST /api/v1/oracle/checkpoint` response and build evidence:
+   ```bash
+   node scripts/collectIndexerEvidence.js \
+     --source operator-a=/path/or/url-a.json \
+     --source operator-b=/path/or/url-b.json \
+     --verifier <SP1DormancyVerifierV2> \
+     --chain-id 42161 \
+     --rpc <arbitrum-one-rpc> \
+     --expect-signer operator-a=<signerA> \
+     --expect-signer operator-b=<signerB> \
+     --out deployments/indexer-evidence-mainnet.json
+   ```
+   The collector rejects duplicate operator/signer pairs, mismatched
+   chain/tip/coverage/root, timestamp skew > 900s, and invalid EOA/EIP-1271 signatures.
+
+## 5. Readiness gate — must print ALL GATES EVIDENCED
+
+Set all evidence env vars and run from the protocol repo:
+
+```bash
+RPC_URL=<arbitrum-one-rpc> \
+AUDIT_REPORT=/secure/audit-report.txt \
+INDEXER_EVIDENCE=/secure/indexer-evidence-mainnet.json \
+BACKFILL_EVIDENCE=/secure/backfill-evidence.json \
+ATTESTATION_SIGNOFF=/secure/attestation-signoff.txt \
+SUBMITTER_ADDRESS=<distinct BaaLS submitter> \
+TOKEN_ADDRESS=<mainnet token> \
+VESTING_ADDRESS=<mainnet vesting> \
+NATIVE_POOL_ADDRESS=<mainnet native pool> \
+DORMANCY_CONTROLLER_ADDRESS=<mainnet dormancy controller> \
+TIMELOCK_ADDRESS=<mainnet timelock> \
+GOVERNANCE_DELEGATE=<governance multisig/timelock> \
+node scripts/checkMainnetReadiness.js
+```
+
+It must report `mainnet-readiness: ALL GATES EVIDENCED` (exit 0) before setting production
+thresholds. It re-verifies every indexer checkpoint signature under the live verifier domain and
+checks backfill/ELF hash, native boost/rate, dormancy caps, timelock delay, vesting delegate,
+submitter separation, Safe threshold/owners, freshness, and SP1 verifier code/program ID. Also
+record fresh `auditLiveAuthority.js`, `verifyDeployedBytecode.js`, `checkUpgrades.js`,
+`checkAuditRefs.js`, and `cargo audit` outputs.
+
+## 6. Enable production thresholds and monitor
+
+1. Only after the gate check is green, run the separate governance proposal to set production
+   thresholds (`262,800` BTC; `2,628,000` DOGE when enabled) and the published claim caps/reward
+   schedule. Keep `maxBoostBps=10000` and `0.25/s` unless a separate budget vote changes them.
+2. Monitor checkpoint freshness/publishing (~5–10 min), minted amounts per claim path, pool rates
+   vs. budget, and the scheduled rate-review/stop-rate proposal. Publish the live values and
+   update `docs/economics.md`, `docs/tokenomics-review.md`, and `docs/testnet.md` evidence.

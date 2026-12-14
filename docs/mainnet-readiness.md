@@ -80,6 +80,9 @@
 10. **No mainnet deployment before all gates.** Deploy scripts refuse mainnet; readiness script
     exits non-zero until evidence is supplied.
 
+See [`mainnet-launch-runbook.md`](mainnet-launch-runbook.md) for the ordered post-gate launch
+procedure.
+
 ## Evidence inputs and address overrides
 
 `node scripts/checkMainnetReadiness.js` is read-only and requires `RPC_URL`. Evidence files:
