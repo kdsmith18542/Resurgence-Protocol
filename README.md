@@ -314,7 +314,7 @@ The owner-signed `SignatureDormancyProof` (type 4) remains for owners who can si
 must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.md`](docs/economics.md)
 §4.5 and [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) §1.1.
 
-**Audit status:** Pre-audit. See [`docs/audit-scope.md`](docs/audit-scope.md) for the full submission package including in-scope contracts, critical invariants, and known issues. Tokenomics review: [`docs/tokenomics-review.md`](docs/tokenomics-review.md).
+**Audit status:** Pre-audit; engagement RFP ready at [`docs/audit-rfp.md`](docs/audit-rfp.md). See [`docs/audit-scope.md`](docs/audit-scope.md) for the full submission package including in-scope contracts, critical invariants, and known issues. Tokenomics review: [`docs/tokenomics-review.md`](docs/tokenomics-review.md).
 
 **Bug bounty:** Immunefi program to be launched after audit completes.
 
@@ -325,6 +325,7 @@ must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.
 | File | Contents |
 |---|---|
 | [`docs/audit-scope.md`](docs/audit-scope.md) | Audit submission: scope, architecture, invariants, known issues |
+| [`docs/audit-rfp.md`](docs/audit-rfp.md) | Audit RFP/engagement request: scope, deliverables, proposal requirements |
 | [`docs/role-check.md`](docs/role-check.md) | Live role-holder evidence, EOA findings and the mainnet role gate |
 | [`docs/testnet.md`](docs/testnet.md) | The current Arbitrum Sepolia testnet: addresses, endpoints, verification commands and known gaps |
 | [`docs/post-quantum.md`](docs/post-quantum.md) | Post-quantum readiness: signature inventory, hybrid TLS/SSH, swappable verifiers, attestation migration |

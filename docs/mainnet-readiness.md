@@ -22,7 +22,7 @@
 | Vesting delegate | Governance-controlled multisig, not the bootstrap signer | Testnet signer casts 98.8% of votes; mainnet must not inherit that |
 | Launch boost | `maxBoostBps=10000` (1x) until a budget explicitly reserves the 3x case (testnet executed 2026-12-14) | Avoids unbudgeted 94.6M/yr native worst case |
 | Native bootstrap rate | `0.25 RESURGE/s` (7.884M/yr at 1x) with a scheduled review/rate proposal (testnet executed 2026-12-14) | Do not ship the 1/s deploy default |
-| Attested oracle path | Keep closed on mainnet until on-chain attestation/submitter design is approved, or keep it capped/limited with explicit risk acceptance | Type-5 oracle EOA is a privileged mint path |
+| Attested oracle path | Option A selected 2026-12-14: keep type-5 attested/oracle claims disabled on mainnet; zk v2 is the only public path; BaaLS submitter is relayer-only. Governance adoption + `ATTESTATION_SIGNOFF` remain pending | Type-5 oracle EOA is a privileged mint path |
 
 ## Hard gates (all must pass)
 
@@ -77,11 +77,11 @@
 7. **Vesting delegation.** `ResurgeToken.delegates(ResurgeVesting)` is the governance multisig or
    another governance-controlled delegate, **not** the bootstrap signer; vote concentration is
    documented.
-8. **Attested path decision.** On-chain attestation/submitter work plan 3 is approved/implemented
-   or the attested path is left disabled on mainnet with governance sign-off. Provide the adopted
-   decision as `ATTESTATION_SIGNOFF`; the readiness check also verifies the BaaLS submitter does
-   not hold `DORMANCY_ORACLE_ROLE` on the registry/distributor or `RELAY_MINTER_ROLE` on the
-   distributor.
+8. **Attested path decision (Option A selected 2026-12-14).** Keep type-5 attested/oracle claims
+   disabled on mainnet; zk v2 is the only public claim path; the BaaLS submitter is relayer-only.
+   Provide the governance-adopted resolution (`docs/attestation-signoff-resolution.md`) as
+   `ATTESTATION_SIGNOFF`; the readiness check also verifies the BaaLS submitter does not hold
+   `DORMANCY_ORACLE_ROLE` on the registry/distributor or `RELAY_MINTER_ROLE` on the distributor.
 9. **Operational checks.** `auditLiveAuthority.js` zero failures, `verifyDeployedBytecode.js`
    matches the audited commit, `checkUpgrades.js` green, `cargo audit` clean, monitoring/alerts
    on minted amounts and checkpoint freshness (`scripts/monitorOperations.js` + the host

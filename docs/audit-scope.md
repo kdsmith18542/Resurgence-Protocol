@@ -3,9 +3,10 @@
 > For professional security auditors. This document defines the scope, architecture, minting paths,
 > known issues, and testing status for the Resurgence Protocol **pre-audit** package.
 >
-> **No audit has been performed yet.** This package is what an auditor would receive. Nothing here
-> asserts that a review happened, that findings were fixed, that CI is green, or that any contract is
-> deployed on a mainnet. Proxy manifests in `.openzeppelin/` cover testnets only.
+> **No external audit has been performed yet.** This package describes the current pre-audit
+> codebase, in-repo review dispositions, test results, and testnet deployment evidence; it is not
+> an audit opinion. Nothing here asserts a mainnet deployment. Proxy manifests in `.openzeppelin/`
+> cover testnets only. See [`audit-rfp.md`](audit-rfp.md) for the engagement request package.
 
 ## 1. Protocol Summary
 
@@ -80,7 +81,9 @@ review packet even though they are not Solidity. The testnet canary now signs ch
 canonical Safe v1.4.1 2-of-3 via EIP-1271 (`CompatibilityFallbackHandler`); BaaLS's SafeMessage
 hash/signature assembly and the verifier's EIP-1271 branch are part of that review, while the Safe
 contracts themselves are the standard third-party deployment. The live Arbitrum Sepolia hub is on testnet with a
-bounded 10-block BTC canary only; no mainnet deployment or audit has occurred. The zk claim model is
+bounded 10-block BTC canary only (`zkProofVersion(bitcoin)=2`, `zkProofEnabled=true`,
+`maxCheckpointAge=600`); the attested type-5 path is a testnet rehearsal only and is disabled on
+mainnet by project decision (Option A); no mainnet deployment or external audit has occurred. The zk claim model is
 a **dormancy bounty**, not an owner distribution (same file §1.1); see
 [`zk-plan-v2.md`](zk-plan-v2.md), [`mainnet-readiness.md`](mainnet-readiness.md), and
 `test/SP1DormancyVerifierV2.test.js`, `test/ZkV2Claim.test.js`, `test/vectors/zk-v2-vectors.json`.
@@ -167,10 +170,14 @@ cannot leave the burner except by burning.
 ### 4.3 Disabled at launch
 
 `mintForRelay`, `mintForBridge` and the direct `verifyAndMint` path are intended to stay off until
-the relay/bridge are audited and the zk path passes the v2 gates. Both public zk claim
-paths (`submitZkDormancyClaim` v1 and `submitZkDormancyClaimV2`) are off by policy/version until
-the checkpoint/SMT anchoring lands ([`zk-plan-v2.md`](zk-plan-v2.md)). `submitDormancyProof` is disabled in code. At launch, only
-`mintAndDistribute` through governance-authorized pools should be able to mint. Verify each of these on the deployed
+the relay/bridge are audited and the zk path passes the production gates. On the testnet canary,
+checkpoint-anchored `submitZkDormancyClaimV2` is enabled under `zkProofVersion(bitcoin)=2` with a
+10-block BTC threshold and 500 RESURGE reward; v1 stays unreachable under version 2. On mainnet,
+production thresholds and zk claims remain off until every readiness gate passes
+([`mainnet-readiness.md`](mainnet-readiness.md)), and the attested type-5 path stays disabled
+under Option A. `submitDormancyProof` is disabled in code. At launch, only
+`mintAndDistribute` through governance-authorized pools (plus the separately gated zk v2 bounty
+once its policy is enabled) should be able to mint. Verify each of these on the deployed
 addresses rather than trusting this table.
 
 ## 5. Key Invariants (Critical to Verify)
@@ -227,6 +234,15 @@ addresses rather than trusting this table.
     its distributor authorization (`StakingPoolManager.sol:246`, `:272`), and
     `deauthorizeRetiredPool` refuses to revoke authorization while `rewardRatePerSecond != 0` or
     `totalStakedSupply != 0` (`:283`)
+30. v2 checkpoint verification binds the configured EIP-712/EIP-1271 signer, chain id, verifier
+    domain, coverage (`indexedFromHeight`/`indexedHeight`), tip height/hash, activity root,
+    checkpoint time, and monotonic nonce; freshness (`maxCheckpointAge`), `nonceLag`,
+    `tipHeight == indexedHeight`, and non-zero tip/root fail closed
+31. v2 `sourceAddressHash`, `proofHashV2`, SMT proof (256 siblings, canonical wallet strings,
+    1–128-byte wallets, empty leaf fails), last-activity/first-seen constraints, and the fixed
+    `zkRewardPerClaim` binding match across Solidity, the SP1 guest, ChronoNode, and BaaLS
+32. The launch policy keeps `DORMANCY_ORACLE_ROLE` and `RELAY_MINTER_ROLE` ungranted on mainnet,
+    type-5 attested claims disabled, and the BaaLS submitter non-authoritative (relayer only)
 
 ## 6. Known Issues / Acknowledged Risks
 
@@ -250,8 +266,8 @@ addresses rather than trusting this table.
 
 ## 7. Test Coverage
 
-Counts below are derived from the `test/` directory listing. **No pass/fail count is claimed here**;
-the suite has not been run for this package.
+Counts below are derived from the `test/` directory listing; the latest local pass counts and
+live verification outputs are recorded in §9.
 
 - **44** JavaScript files under `test/`, of which **40** match `*.test.js` (Hardhat + Mocha + Chai;
   the other four are legacy helper/entry scripts)
@@ -386,4 +402,5 @@ Re-run after any deploy or upgrade: `RPC_URL=<arbitrum-sepolia-rpc> node scripts
 
 - GitHub: https://github.com/kdsmith18542/Resurgence-Protocol
 - Email: grywrm1337@gmail.com
-- Security disclosures: `SECURITY.md` to be created before launch
+- Engagement request: [`audit-rfp.md`](audit-rfp.md)
+- Security disclosures: see [`SECURITY.md`](../SECURITY.md)

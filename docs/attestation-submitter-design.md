@@ -1,9 +1,11 @@
 # Attested claim path — mainnet design note (work plan 3)
 
-> **Status: proposal / not audited. Mainnet gate is closed.** On the fresh testnet the attested
-> path is enabled behind `DORMANCY_ORACLE_ROLE` held by BaaLS submitter `0x01DD…B6Bc` and the
-> claim controller's epoch caps. That single EOA is a privileged mint authority and must not be
-> carried to mainnet unchanged.
+> **Status: PROJECT DECISION — OPTION A SELECTED (2026-12-14); GOVERNANCE ADOPTION PENDING.**
+> This note is a design record, not audited. Mainnet gate 8 remains closed until governance adopts
+> the resolution in [`attestation-signoff-resolution.md`](attestation-signoff-resolution.md). On
+> the fresh testnet the attested path is enabled behind `DORMANCY_ORACLE_ROLE` held by BaaLS
+> submitter `0x01DD…B6Bc` and the claim controller's epoch caps. That single EOA is a privileged
+> mint authority and must not be carried to mainnet unchanged.
 
 ## What exists today
 
@@ -19,7 +21,7 @@
 
 ## Mainnet options
 
-### Option A — zk v2 is the only public claim path (recommended default)
+### Option A — zk v2 is the only public claim path (selected 2026-12-14)
 
 Keep `submitLegacyClaim` oracle-signed types (except owner-signed type 4 if governance enables it)
 disabled on mainnet. Use `SP1DormancyVerifierV2` with:
