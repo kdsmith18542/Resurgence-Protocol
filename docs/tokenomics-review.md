@@ -8,19 +8,20 @@
 
 | Item | Live value |
 |---|---|
-| `totalSupply()` | **1,002,000 RESURGE** |
+| `totalSupply()` | **1,002,500 RESURGE** |
 | Token cap (`cap()`) | 1,000,000,000 RESURGE |
 | Bootstrap premint | **1,000,000 RESURGE** (0.1% of cap) |
 | — `ResurgeVesting` (4y linear, 1y cliff, timelock-owned) | 990,000 |
-| — test wallet `0x9922…EB1E` | 10,000 |
-| Distributor-minted (attested canary) | 2,000 |
+| — test wallet `0x9922…EB1E` premint | 10,000 |
+| Distributor-minted (attested + v2 zk canary) | 2,500 |
 | `maxMintSupply` (distributor) | 500,000,000 |
-| Remaining distributor budget | 499,998,000 |
+| Remaining distributor budget | 499,997,500 |
 | Burned | 0 |
+| Current test wallet balance | 12,500 (10,000 premint + 2,500 claims) |
 
 The premint is the only supply minted outside `RewardDistributor`; it happened before the minter
 role was handed over. The 990,000 vesting tokens delegate their votes to the bootstrap signer on
-testnet, so the signer controls **990,000 of 1,002,000 votes (98.8%)**. That is a testnet
+testnet, so the signer controls **990,000 of 1,002,500 votes (98.8%)**. That is a testnet
 convenience, not a mainnet model: the mainnet vesting must delegate to a governance-controlled
 multisig or timelock.
 
@@ -28,10 +29,10 @@ multisig or timelock.
 
 | Path | Live state | Live cap / rate |
 |---|---|---|
-| `ResurgeStakingPool` native | rate 1 RESURGE/s, 0 staked | no epoch cap; 31.536M/yr at 1× if fully staked |
+| `ResurgeStakingPool` native | rate 0.25 RESURGE/s, `maxBoostBps=10000` (1x), 0 staked | no epoch cap; 7.884M/yr at 1× if fully staked; launch policy executed 2026-12-14 |
 | `DeadCoinStakingPool` (DEADTEST) | rate 0.001 RESURGE/s, 100 staked | no epoch cap; 10% fee to timelock treasury |
 | `DormancyRewardController` (attested) | policy enabled | **10,000/wallet, 20,000/chain, 50,000 global per 1-day epoch** |
-| `DormancyRewardController` (zk) | `zkProofEnabled=false` | reward 500, max claim 2,000, min threshold 10 |
+| `DormancyRewardController` (zk v2 canary) | `zkProofEnabled=true` (BTC only) | reward 500, max claim 2,000, max epoch 10,000, min threshold 10 |
 | `RewardDistributor.verifyAndMint` | role unheld, reward 0 | no epoch cap; keep unheld |
 | Relay / bridge | off | limits 0 / no receiver |
 
@@ -56,31 +57,32 @@ contract defaults and the mainnet proposal.
 
 ## 4. Findings
 
-### 4.1 Boost is unbudgeted (medium)
+### 4.1 Boost is unbudgeted (medium — resolved on testnet 2026-12-14)
 
-`maxBoostBps` is 30,000 (3×); the native pool's 31.536M/yr at 1× can mint **94.608M/yr at 3×**.
+`maxBoostBps` was 30,000 (3×); the native pool's 31.536M/yr at 1× could mint **94.608M/yr at 3×**.
 The Year-1 table is 111.5M at base boost; the worst case is **174.608M (34.9% of the 500M
-distributor budget)**, not the "20% headroom" the doc implies. Governance can lower the cap to
-10,000 with `setMaxBoost(10000)`.
+distributor budget)**, not the "20% headroom" the doc implies. Governance executed
+`setMaxBoost(10000)` on 2026-12-14 (proposal `49739925…214156`, execute tx
+`0xc46c33c7…ee6b5`), capping launch boost at 1x until a separate budget vote reserves the 3× case.
 
-**Recommendation:** either launch with `maxBoostBps=10000` until a budget explicitly reserves the
-3× case, or publish the 174.6M worst case as the Year-1 maximum. Do not describe 111.5M as the
-maximum.
+**Recommendation:** keep the 1x cap for launch; if 3× is ever enabled, publish the 174.6M worst
+case as the Year-1 maximum and budget it explicitly. Do not describe 111.5M as the 3× maximum.
 
-### 4.2 Native rate: 1/s default vs 0.25/s bootstrap (medium)
+### 4.2 Native rate: 1/s default vs 0.25/s bootstrap (medium — resolved on testnet 2026-12-14)
 
 The deploy script defaults to 1 RESURGE/s; the bootstrap plan says 0.25/s for the first 14 days.
 The Year-1 table assumes 1/s all year. If the rate is 0.25/s for 14 days and then 1/s, the native
-total is 30.6288M (not 31.536M); if it stays 0.25/s, it is 7.884M. The live testnet 1/s is a
-rehearsal rate with zero stake.
+total is 30.6288M (not 31.536M); if it stays 0.25/s, it is 7.884M. The same governance batch set
+the live testnet native rate to **0.25 RESURGE/s** (`rewardRatePerSecond =
+250000000000000000` wei/s) with zero stake.
 
-**Recommendation:** ship mainnet at 0.25/s for the bootstrap and make the Year-1 table state the
-rate path explicitly. Do not use the 1/s deploy default for mainnet.
+**Recommendation:** carry `0.25/s` into mainnet bootstrap, publish the 14-day review/rate-path
+vote, and never ship the 1/s deploy default as the bootstrap rate.
 
 ### 4.3 Premint and governance centralization (high for mainnet, accepted on testnet)
 
-The live hub is not "no pre-mine": 1M was minted at deployment, 990k is vested, 10k is with the
-test wallet, and the signer controls 98.8% of votes. The code is sound, but the README and
+The live hub is not "no pre-mine": 1M was minted at deployment, 990k is vested, 10k went to the
+test wallet (which now holds 12.5k after claims), and the signer controls 98.8% of votes. The code is sound, but the README and
 economics docs must disclose it; the mainnet vesting delegate must be a governance-controlled
 multisig, not the bootstrap signer.
 
@@ -109,10 +111,11 @@ mitigations. Do not ship a single oracle EOA on mainnet without that work and th
 ### 4.7 The staking-pool path has no epoch cap (structural)
 
 `mintAndDistribute` through an authorized pool is the largest unbounded path: the pool's
-`rewardRatePerSecond` has no end time and no on-chain budget, and the native pool's 3× boost is
-part of the same stream. The live native rate is 1/s with 0 staked; the bootstrap proposal is
-0.25/s. Governance must set a rate/duration, add the stop-rate proposal, and monitor cumulative
-mint per pool. The published Year-1 budget is a commitment, not a contract guarantee.
+`rewardRatePerSecond` has no end time and no on-chain budget; the 1x cap removes the 3× multiplier
+risk for now, but the rate itself still has no expiry. The live testnet is 0.25/s with 0 staked
+after the 2026-12-14 vote. Governance must still add a scheduled stop-rate/rate-review proposal
+and monitor cumulative mint per pool. The published Year-1 budget is a commitment, not a contract
+guarantee.
 
 ### 4.8 Exposed-key drift (critical, fixed)
 
@@ -123,10 +126,13 @@ old key as retired. Never run an old-key grant/check against the fresh hub.
 ## 5. Verdict
 
 The **supply and mint architecture is sound**: two ceilings, no burn-created mint room, an
-issuance-neutral fee, per-epoch claim caps, and one claim per source wallet. The **emission plan is
-not yet sound as published** because the boost multiplier and the 1/s-vs-0.25/s native rate are
-inconsistent with the Year-1 table. The **premint is disclosed and vested**, but testnet governance
-is centralized by design and mainnet must move the vesting delegation to a multisig.
+issuance-neutral fee, per-epoch claim caps, and one claim per source wallet. The boost/rate drift
+is fixed on the testnet rehearsal by governance: `maxBoostBps=10000` (1x) and native rate
+`0.25 RESURGE/s`, executed 2026-12-14 (tx `0xc46c33c7…ee6b5`). The Year-1 table still needs the
+mainnet rate-path vote (bootstrap 0.25/s then explicit review) and a scheduled stop/rate proposal
+because `rewardRatePerSecond` has no on-chain expiry. The **premint is disclosed and vested**, but
+testnet governance is centralized by design and mainnet must move the vesting delegation to a
+multisig.
 
 Before mainnet: resolve 4.1 and 4.2 by governance, disclose the premint in the README, keep the
 zk bounty behind the v2 checkpoint/challenge gates, land the on-chain attestation/submitter work
@@ -135,10 +141,12 @@ does not exist.
 
 ## 6. Recommended actions
 
-1. Governance vote: `setMaxBoost(10000)` for launch, or approve a 3× reserve in the Year-1 budget.
-2. Set the mainnet native rate to 0.25/s for the bootstrap; update the Year-1 table for the rate path.
+1. ~~Governance vote: `setMaxBoost(10000)` for launch~~ — executed on testnet 2026-12-14
+   (`0xc46c33c7…ee6b5`); a 3× reserve stays a separate future budget vote.
+2. ~~Set the testnet native rate to 0.25/s for the bootstrap~~ — executed in the same batch;
+   carry 0.25/s to mainnet bootstrap and update the Year-1 table for the rate path.
 3. Mainnet vesting delegate: governance multisig/timelock, not the bootstrap signer.
-4. Keep zk off until `docs/zk-plan-v2.md` gates pass; cap the canary at the live 50k/day.
+4. Keep the v2 zk canary bounded at BTC 10 blocks / 500 RESURGE / live caps (50k/day global); keep 262,800 and 2,628,000 DOGE off until the audit + challenge/independent-indexer gates in `docs/mainnet-readiness.md` pass.
 5. Publish the live-vs-proposed tables in `docs/economics.md` and `docs/minting-parameters.md`.
 6. Keep the exposed key out of every script/doc; use only `0x01DD…B6Bc` or env.
 7. Before mainnet, replace the single attested-oracle EOA with the on-chain attestation/submitter

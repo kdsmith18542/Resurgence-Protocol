@@ -1,10 +1,12 @@
 # Resurgence Legacy Asset Claim Engine — Technical Specification
 
 > **Current implementation status (2026-12-14).** The LACE registry/controller is deployed on
-> Arbitrum Sepolia; attested claims are on, zk claims are **off**. The zk path is a
+> Arbitrum Sepolia; attested claims are on and a **bounded zk v2 testnet canary** is on for Bitcoin
+> only (10-block threshold, 500 RESURGE fixed bounty, timelock-owned `SP1DormancyVerifierV2`).
+> DOGE and production thresholds remain off. The zk path is a
 > **checkpoint-anchored dormancy bounty**, not a trustless owner distribution: first valid claim
 > wins, fixed `zkRewardPerClaim`, no custody of the dormant assets. The public zk path is
-> `LegacyClaimRegistry.submitZkDormancyClaim` → `DormancyRewardController` → verifier; the direct
+> `LegacyClaimRegistry.submitZkDormancyClaimV2` → `DormancyRewardController` → verifier; the direct
 > `RewardDistributor.verifyAndMint` path is role-unheld/deprecated. `dormancySeconds` and
 > `confidenceTier` are not security inputs; the block threshold is. See
 > [`zk-plan-v2.md`](zk-plan-v2.md), [`economics.md`](economics.md) §4.5 and

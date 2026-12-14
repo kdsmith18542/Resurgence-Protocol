@@ -13,14 +13,14 @@
 
 | Item | Live value |
 |---|---|
-| `totalSupply()` / cap | 1,002,000 / 1,000,000,000 RESURGE |
-| Bootstrap premint | 1,000,000 (990,000 in `ResurgeVesting`, 10,000 test wallet) |
-| Distributor minted / max | 2,000 / 500,000,000 |
-| Native pool | 1 RESURGE/s, 0 staked |
+| `totalSupply()` / cap | 1,002,500 / 1,000,000,000 RESURGE |
+| Bootstrap premint | 1,000,000 (990,000 in `ResurgeVesting`, 10,000 test wallet premint) |
+| Distributor minted / max | 2,500 / 500,000,000 |
+| Native pool | 0.25 RESURGE/s, 0 staked, `maxBoostBps=10000` (1x cap; launch policy executed 2026-12-14) |
 | Dead-coin pool (DEADTEST) | 0.001 RESURGE/s, 100 staked, 10% fee |
 | Claim controller caps | 10,000/wallet, 20,000/chain, 50,000 global per 1-day epoch |
-| zk canary | reward 500, max claim 2,000, min threshold 10, `zkProofEnabled=false` |
-| Governance votes | 990,000 delegated to the bootstrap signer (98.8% of 1,002,000) |
+| zk canary | v2 checkpoint/SMT verifier; BTC reward 500, max claim 2,000, max epoch 10,000, min threshold 10, `zkProofEnabled=true` (testnet canary); real Groth16 proof/`ClaimMinted` 500 verified 2026-12-14 |
+| Governance votes | 990,000 delegated to the bootstrap signer (98.8% of 1,002,500) |
 
 The contract defaults are 100k/1M/1M per 7-day epoch; the live testnet was configured tighter.
 The live values are not the mainnet proposal. See [`tokenomics-review.md`](tokenomics-review.md)
@@ -36,7 +36,8 @@ at `scripts/deployResurgenceProtocol.js:58`) and revokes the deployer's `MINTER_
 and `TIMELOCK_ROLE` (`:190-195`). Every **reward** mint goes through one of the five
 `RewardDistributor` entry points below. The one exception is the **1,000,000 bootstrap premint**,
 minted directly by the deployer before the minter role was handed over; it is disclosed in §4.4.
-Live supply is 1,002,000 = 1,000,000 premint + 2,000 distributor mints.
+Live supply is 1,002,500 = 1,000,000 premint + 2,500 distributor mints (the last 500 is the v2
+Bitcoin canary claim recorded in [`testnet.md`](testnet.md)).
 
 | # | Entry point | Caller gate | Amount | Per-tx cap | Per-period cap |
 |---|---|---|---|---|---|
@@ -82,11 +83,13 @@ USD or TVL limit; the caller supplies `_amount` and authority is the only gate
 (`RewardDistributor.sol:237`). A pool derives it from `rewardRatePerSecond` and `totalStakedSupply`
 (`DeadCoinStakingPool.sol:158`), so a high rate with thin stake mints a whole accrual in one claim.
 `ResurgeStakingPool` is authorized at deploy with 1 RESURGE/s (`scripts/deployResurgenceProtocol.js:91`,
-`:108`) = 31,536,000 RESURGE/year at 1×; the live testnet also reads 1/s. The bootstrap proposal is
-0.25/s (§4.2). Per-user boost is up to 30,000 bps (`ResurgeStakingPool.sol:143`), with a
+`:108`) = 31,536,000 RESURGE/year at 1×. The deploy default is a rehearsal value: governance executed
+the launch policy on 2026-12-14 (proposal `49739925…214156`, execute tx
+`0xc46c33c7…ee6b5`), setting `rewardRatePerSecond = 0.25 RESURGE/s` (7,884,000/yr at 1×) and
+`maxBoostBps = 10000` (1x cap). Per-user boost is bounded by `maxBoostBps` and a
 `MAX_BOOST_BPS_CEILING` of 100,000 bps (10x) as a hard ceiling governance cannot exceed; boosted
-rewards are minted in full at claim (`:292`), so the native stream can be up to 3× when
-`maxBoostBps=30000`. See the boost reserve in §2.3 and §2.5.
+rewards are minted in full at claim (`:292`), so the native stream is capped at 1× until governance
+votes an explicit 3× reserve/budget and raises `maxBoostBps`. See the boost reserve in §2.3 and §2.5.
 
 **2. `mintForBridge` — second.** [CODE] Only `maxMintSupply` is enforced in the distributor
 (`:347-348`). The only rate limit anywhere is `CrossChainReceiver.maxBridgeMintPerMessage`, default
@@ -161,10 +164,13 @@ dead-coin rows and placeholder names are recommendations.
 The table is at **base boost** and assumes 1 RESURGE/s for the full year. Two corrections:
 
 - If Phase 0 runs at 0.25/s for 14 days and then 1/s, the native total is 30.6288M (Year-1 total
-  110.6288M); if it stays 0.25/s, the native total is 7.884M.
+  110.6288M); if it stays 0.25/s, the native total is 7.884M. **The live testnet now runs 0.25/s
+  with `maxBoostBps=10000`** (2026-12-14 governance execution); the 1/s deploy default is not the
+  launch rate.
 - At the 3× boost cap the native pool can mint 94.608M, so the worst case is **174.608M
   (34.9% of maxMint)**, not 111.5M. Either launch with `maxBoostBps=10000` until a budget reserves
-  the 3× case, or publish 174.6M as the maximum. Do not describe 111.5M as the maximum.
+  the 3× case, or publish 174.6M as the maximum. Do not describe 111.5M as the maximum. The testnet
+  launch uses the 1× cap; a 3× launch requires a separate budget vote.
 
 ### 2.4 How a budget maps to `setRewardRate`
 
@@ -291,7 +297,7 @@ rehearsal moved the full 990,000 into `ResurgeVesting` at
 `0xC72576ba6f4B3032B9D5ed613026dDBd4781f291` and delegated its votes back to the bootstrap signer
 so the fast-cycle testnet governance keeps working (fund tx
 `0x82b7cd1f4238d26bc131fa69923e95360cf9620ffe7a11ddd10c4457da1f3671`). That gives the signer
-990,000 of 1,002,000 votes (98.8%) — a testnet convenience, not a mainnet model. The mainnet
+990,000 of 1,002,500 votes (98.8%) — a testnet convenience, not a mainnet model. The mainnet
 deployment repeats this with the production treasury as beneficiary and a governance-controlled
 multisig/timelock as delegate.
 
@@ -384,7 +390,8 @@ and any USD net figure: there is no USD price feed in the claim path.
   applied only when `dynamicRateEnabled` is true) both draw on `maxMintSupply` outside any published
   pool budget (`StakingPoolManager.sol:120`, `:397`). Decision needed: launch with
   `maxBoostBps=10000`, or publish the 3× reserve (174.6M worst-case Year 1). The live testnet max
-  boost is 30,000 bps; the oracle multiplier is off.
+  boost is now 10,000 bps (1x) and native rate 0.25/s after the 2026-12-14 governance execution; the
+  oracle multiplier is off. A 3× launch requires a separate budget vote.
 - **[OPEN] No link between fee revenue and buyback size.** The desk's $50 per-buy cap and hourly interval
   (`scripts/exitDesk/params.arbitrum.js:59-60`) bound the burn; nothing ties it to emission or to RESURGE
   price, and buys cannot run until a market and a written price source exist.

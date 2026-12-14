@@ -1,0 +1,61 @@
+# Mainnet readiness gates
+
+> **Status: NOT READY for mainnet.** The Arbitrum Sepolia hub is a testnet canary. This checklist
+> is enforced by `node scripts/checkMainnetReadiness.js`; the script fails closed while any gate is
+> open. Mainnet deployment remains prohibited until every item is evidenced and audited.
+
+## Decisions locked for mainnet
+
+| Area | Decision | Why |
+|---|---|---|
+| Claim model | Dormancy bounty — first valid claim wins; fixed RESURGE reward; claimant never receives dormant assets | Matches the abandoned-wallet premise; owner-signed path remains type 4 |
+| Proof model | Checkpoint-anchored SMT v2 (`SP1DormancyVerifierV2`), oracle-anchored not trustless | Sparse proof scales to five-year windows; signer trust is explicit |
+| Freshness | `maxCheckpointAge` 600–900 s (10–15 min), hard cap 3600 s | Bounds old-root replay; publishes checkpoint at least every 5–10 min |
+| Nonce window | `nonceLag=3` (at least age / checkpoint interval) | In-flight proofs survive the next checkpoint |
+| Checkpoint signer | Timelock-owned EIP-1271 Safe, 2-of-3, distinct from BaaLS submitter | Multisig removes single-EOA checkpoint forgery |
+| Claim submitter | Separate key/role from checkpoint signer; no shared key material | Rotating or compromising one does not compromise the other |
+| Production gate above canary | 24–72 h challenge window with bond **or** two independent indexers producing matching tip/root checkpoints | Mitigates a compromised/mistaken indexer; required before threshold 262,800 |
+| BTC threshold | `262,800` blocks (~5 years) only after the production gate, backfill, and audit | Standardized five-year window |
+| DOGE threshold | `2,628,000` blocks (~5 years); legacy `2,103,840` / `26,280` are stale | Standardized five-year window; Scrypt is not proven in-guest |
+| CCIP / spokes | Off until a separate spoke deployment, audit, and relay limits proposal | Fresh hub is hub-only |
+| Vesting delegate | Governance-controlled multisig, not the bootstrap signer | Testnet signer casts 98.8% of votes; mainnet must not inherit that |
+| Launch boost | `maxBoostBps=10000` (1x) until a budget explicitly reserves the 3x case (testnet executed 2026-12-14) | Avoids unbudgeted 94.6M/yr native worst case |
+| Native bootstrap rate | `0.25 RESURGE/s` (7.884M/yr at 1x) with a scheduled review/rate proposal (testnet executed 2026-12-14) | Do not ship the 1/s deploy default |
+| Attested oracle path | Keep closed on mainnet until on-chain attestation/submitter design is approved, or keep it capped/limited with explicit risk acceptance | Type-5 oracle EOA is a privileged mint path |
+
+## Hard gates (all must pass)
+
+1. **External security audit complete.** Solidity v2, SMT/guest, BaaLS checkpoint/submitter, and
+   ChronoNode indexing reviewed; findings fixed or accepted in writing. Provide `AUDIT_REPORT` path
+   and update `docs/audit-scope.md`.
+2. **Challenge window or two independent indexers.** Either an audited on-chain challenge/delay
+   path with a 24–72 h window + bond, or two independent operators producing signed checkpoints
+   with identical chain/tip/root for the production index. Provide evidence JSON via
+   `INDEXER_EVIDENCE` (at least two entries with distinct `operator` and `signer`, matching
+   `source_chain_id`, `tip_height`, `tip_hash`, `activity_root`).
+3. **EIP-1271 Safe checkpoint signer.** `SP1DormancyVerifierV2.checkpointSigner` must be a
+   contract with `getThreshold() >= 2` and `getOwners().length >= 3`, owned/configured by the
+   governance multisig, not an EOA.
+4. **Freshness tightened.** Production `maxCheckpointAge <= 900` seconds and `nonceLag >= 3`;
+   checkpoint publisher runs at least every 5–10 minutes.
+5. **Backfill + complete index coverage.** ChronoNode activity index covers every address with
+   activity from `indexedFromHeight` through the tip; provider backfill evidence for old history
+   is recorded; bytecode/hash of the deployed guest matches `sp1-elf/VKEY-v2`.
+6. **Tokenomics governance.** `maxBoostBps=10000`, native rate `0.25/s` bootstrap (or an explicit
+   published budget vote), claim caps set explicitly, and a stop-rate/rate-review proposal
+   scheduled. `docs/economics.md` and `docs/tokenomics-review.md` quote the live/proposed values
+   without drift.
+7. **Vesting delegation.** `ResurgeToken.delegates(ResurgeVesting)` is the governance multisig or
+   another governance-controlled delegate, **not** the bootstrap signer; vote concentration is
+   documented.
+8. **Attested path decision.** On-chain attestation/submitter work plan 3 is approved/implemented
+   or the attested path is left disabled on mainnet with governance sign-off.
+9. **Operational checks.** `auditLiveAuthority.js` zero failures, `verifyDeployedBytecode.js`
+   matches the audited commit, `checkUpgrades.js` green, `cargo audit` clean, monitoring/alerts
+   on minted amounts and checkpoint freshness, Dedi binary/glibc compatibility verified, and the
+   configured `sp1Verifier` address has deployed code with the on-chain v2 program ID matching the
+   audited manifest. (`checkMainnetReadiness.js` now fails closed on a no-code SP1 verifier; the
+   first testnet V2 deployment inherited such an address from the retired v1 deployment and was
+   repaired through `scripts/fixZkV2Sp1Verifier.js`.)
+10. **No mainnet deployment before all gates.** Deploy scripts refuse mainnet; readiness script
+    exits non-zero until evidence is supplied.

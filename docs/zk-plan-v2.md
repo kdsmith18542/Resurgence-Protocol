@@ -1,9 +1,16 @@
 # ZK dormancy claims v2 — buildable plan (checkpoint-anchored sparse proofs)
 
-> **Status: contracts implemented 2026-12-14; guest/host/BaaLS still pending. zk stays off
-> until this lands.** The Solidity slice (`SP1DormancyVerifierV2`, registry v2 entrypoint,
-> controller `verifyZkProofV2`, `zkProofVersion` gating) and the canonical JS/Solidity golden
-> vectors are in the tree; see §6 and §9. The live hub still runs v1 and has zk off.
+> **Status (2026-12-14): testnet v2 canary live and exercised end-to-end.** The Solidity v2
+> contracts, v2 guest/SMT, ChronoNode `index-activity`/`prove --zkvm sp1v2`, and BaaLS checkpoint
+> feed/submitter are deployed on Arbitrum Sepolia. The live testnet canary is BTC 10 blocks /
+> 500 RESURGE, `zkProofVersion(bitcoin)=2`, `zkProofEnabled=true`, timelock-owned V2 verifier,
+> separate checkpoint signer EOA, 1h freshness, nonceLag 3. A real SP1 Groth16 proof verified
+> and emitted `ClaimMinted` 500 RESURGE to the test wallet on 2026-12-14 (tx
+> `0x21fdcd40…fbc19f`); the V2 verifier's inherited no-code SP1 verifier address was repaired
+> by governance first.
+> **DOGE and production thresholds (`262,800` BTC / `2,628,000` DOGE) remain off** until the
+> audit and challenge/two-indexer gates in [`mainnet-readiness.md`](mainnet-readiness.md) pass.
+> See `docs/testnet.md` for deployment, fix, proof, and claim transaction evidence.
 >
 > - Background: [`zk-anchoring.md`](zk-anchoring.md).
 > - This file is the source of truth: exact structs, hashes, SMT rules, guest checks,
@@ -12,34 +19,41 @@
 
 ## 0. Current state and review findings (2026-12-14)
 
-- Hub: registry `0x6fa40E3c126cF2D4d10a4ce46c9093378539303E`,
-  controller `0x381866a63B43918B968ddF2F659abbe9c72919aB`,
-  V1 verifier `0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F`,
+- Hub: registry `0x6fa40E3c126cF2D4d10a4ce46c9093378539303E` (impl
+  `0xd7cfc0269266D1F02DE6361f986946a2186b203B`),
+  controller `0x381866a63B43918B968ddF2F659abbe9c72919aB` (impl
+  `0xEAb2eFEdF0496Cab21B6875975BE704569cF9439`),
+  V1 verifier `0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F` (retired from active path),
+  V2 verifier `0x22C9ba523096F232ed5bC7130B240f461F90FD6E` (owner = timelock,
+  `sp1Verifier = 0xE780809121774D06aD9B0EEeC620fF4B3913Ced1` canonical SP1 v3.0.0 Groth16;
+  repaired by governance tx `0x1ec6cf05…9472`),
   distributor `0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8`,
   governance `0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3` (2/50 L1 blocks),
   timelock `0xe404D4A415b956804383b0252C56C4aC8Fd7792B`.
-- zk policy: `minThresholdBlocks(bitcoin)=10`, `zkRewardPerClaim(bitcoin)=500`,
-  `zkProofEnabled=false` since 2026-12-13 (tx `0xca9ab0cc…040e4`). Production intent is
-  ~262,800 BTC blocks (~5y) and ~2,628,000 DOGE blocks (~5y); do not set those until v2 lands.
-- Guest v1 commits one 288-byte `abi.encode(chainId, walletAddress, dormantSince, current,
-  threshold, recipient)` (keccak `0xac0bd8…68ca00`) but only checks heights/linkage when
-  `blocks` is non-empty; empty list skips everything; no PoW, no trusted header. The 32-bit
-  rebuild (`0x000820d4…63d3`, `sp1:v3.4.0`, `riscv32im`) is reproducible but **must not go on
-  chain**.
-- Host `cmd_prove_zkvm` fetches every block `dormant_since..=current`; this does not scale to
-  262,800 blocks and is not needed under v2.
-- BaaLS already has `submit_sp1_attestation`; the public path is
-  `LegacyClaimRegistry.submitZkDormancyClaim` → controller → verifier → mint.
+- Checkpoint signer (separate testnet EOA): `0x953d9Bbb499b1c63e8582c54fdF43286fB96D216`;
+  authorized caller = controller. Program ID:
+  `0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6` (v2 ELF).
+- Live zk policy (BTC canary): `minThresholdBlocks(bitcoin)=10`, `zkRewardPerClaim(bitcoin)=500`,
+  `zkProofVersion(bitcoin)=2`, `zkProofEnabled=true`, `minDormancySeconds=0`,
+  `maxCheckpointAge=3600`, `nonceLag=3`; DOGE remains off. Production intent is `262,800` BTC
+  blocks (~5y) and `2,628,000` DOGE blocks (~5y); do not set those until the mainnet gates pass.
+- Guest v1 (`0x003d5af2…1532`, `0x000820d4…63d3`) is historical and **must not go on chain**;
+  the 32-bit v2 ELF is `sha256=88255a49…3bfb7e` and commits the v2 public-values blob
+  (416 bytes for a ≤64-byte wallet, up to 480 at the 128-byte limit) in 4,908,121 cycles.
+- ChronoNode v2 supersedes the full-window v1 fetch: the persistent SMT index covers the
+  archive and `prove --zkvm sp1v2` fetches only the tip block hash + checkpoint, emitting the
+  256-sibling proof. BaaLS dispatches `submitZkDormancyClaimV2` when `zk_proof_version == 2`.
 
 ### 0.1 Blocking cross-implementation mismatches found in the current code
 
-> **Status 2026-12-14:** items 1–4 are fixed in BaaLS (`src/evm_submitter.rs` now uses keccak
-> `sourceAddressHash`, a threshold-inclusive packed v1 hash, canonical v2 `proofHashV2`, reads
-> `zkRewardPerClaim` via `eth_call`, and `src/checkpoint.rs` signs the EIP-712 checkpoint with a
-> separate secp256k1 key; vectors match ethers byte-for-byte). The HTTP checkpoint feed and the
-> submitter wiring to `submitZkDormancyClaimV2` are still pending. Item 5 is handled by the v2
-> guest/registry (`dormancySeconds=0`, `minDormancySeconds=0`); items 6–7 by the verifier and the
-> canonicalization helper.
+> **Status 2026-12-14:** items 1–4 are fixed and live-path wired in BaaLS (`src/evm_submitter.rs`
+> uses keccak `sourceAddressHash`, a threshold-inclusive packed v1 hash, canonical v2
+> `proofHashV2`, reads `zkRewardPerClaim` via `eth_call`, builds `submitZkDormancyClaimV2` calldata
+> and dispatches by `zk_proof_version`; `src/checkpoint.rs` signs/recover-checks the EIP-712
+> checkpoint with a separate secp256k1 key; the HTTP checkpoint feed is implemented and configured).
+> Vectors match ethers byte-for-byte. Item 5 is handled by the v2 guest/registry
+> (`dormancySeconds=0`, `minDormancySeconds=0`); items 6–7 by the verifier and canonicalization
+> helper.
 
 These guarantee failure even with a valid proof and must be fixed in the same change:
 
@@ -402,12 +416,18 @@ for a compromised or mistaken indexer; a multisig alone does not prove completen
 
 ## 7. ChronoNode changes
 
+**Landed 2026-12-14 (commit `4c8ace9` + `10109f6`):**
+
 - `crates/chrononode-core/src/activity_index.rs` (new): incremental SMT; `root(chain)`,
   `prove(chain, canonicalWallet)`, `coverage(chain) -> (indexedFrom, indexedHeight)`.
-  Persist in a derived store; rebuild from the archive; backfill older addresses.
+  The CLI persists leaves/coverage at `<data_dir>/<chain>/activity_index.json` with atomic writes
+  (`activity_index_store.rs`); `index-activity` resumes from `indexed_height + 1` and supports
+  `--refresh --reset --from` to rebuild from provider blocks (capturing `vin.prevout` owners).
 - `canonicalize_address(chain, s)` shared by host/BaaLS/claims.
-- `crates/chrononode-cli`: `index-activity --chain --out`, and
-  `prove --zkvm sp1v2 --chain --address --recipient` fetches only the tip header + proof.
+- `crates/chrononode-cli`: `index-activity --chain [--from --to --refresh --reset]`, and
+  `prove --zkvm sp1v2 --chain --address --recipient` fetches only the tip block hash, requests the
+  EIP-712 signed checkpoint from BaaLS, validates/embeds it, writes canonical hashes + 256
+  siblings into the proof JSON, and supports `--submit` to POST `/api/v1/oracle/attest`.
 - `crates/chrononode-core/src/zkvm.rs`: `GuestInputV2`,
   `generate_sp1_proof_onchain_v2`, `verify_sp1_proof_v2`; `CHRONONODE_SP1_ELF` points at v2.
 - 32-bit build: use the v3.4.0 image's own `cargo prove` (the host binary is newer and passes a
@@ -420,13 +440,16 @@ for a compromised or mistaken indexer; a multisig alone does not prove completen
 
 ## 8. BaaLS changes
 
-**Landed 2026-12-14:** canonical hashes and reward read in `src/evm_submitter.rs`; exact v2
-calldata encoder (`encode_submit_zk_dormancy_v2`) verified against `test/vectors/zk-v2-calldata.json`;
-EIP-712 checkpoint digest/signer/recover in `src/checkpoint.rs` verified against the ethers vector
-(`digest 0xf8cc…b310`, signature `0x3ed9…1c1b`). `POST /api/v1/oracle/checkpoint` is also
-landed (loopback-only, monotonic nonce, persisted feed, separate key, fails closed without the
-verifier/domain env). Still pending: calling the v2 submitter from the EVMSubmitter loop and the
-live deployment/proposal.
+**Landed and wired 2026-12-14 (commit `6eb177d`):** canonical hashes and reward read in
+`src/evm_submitter.rs`; exact v2 calldata encoder (`encode_submit_zk_dormancy_v2`) verified against
+`test/vectors/zk-v2-calldata.json`; EIP-712 checkpoint digest/signer/recover in `src/checkpoint.rs`
+verified against the ethers vector (`digest 0xf8cc…b310`, signature `0x3ed9…1c1b`).
+`POST /api/v1/oracle/checkpoint` is landed (loopback-only, monotonic nonce, persisted feed, separate
+key, fails closed without the verifier/domain env). The EVMSubmitter loop now dispatches by
+`zk_proof_version == 2` to `build_sp1_v2_calldata` + `submitZkDormancyClaimV2` (3M gas), validates
+v2 attestations structurally at `/oracle/attest`, and preserves the checkpoint/signature fields.
+Deployed on Dedi with the separate checkpoint key in `/etc/baals/evm.env`; timelock-owned V2
+verifier and live testnet canary recorded in `docs/testnet.md`.
 
 - New `POST /oracle/checkpoint` (loopback/authenticated, rate-limited): accepts
   `{source_chain_id, tip_height, tip_hash, indexed_from_height, indexed_height, activity_root}`,
@@ -459,8 +482,11 @@ live deployment/proposal.
   address, wrong tip/root, second block-range for the same wallet (controller and distributor),
   epoch caps, `zkProofVersion` gating, `minDormancySeconds>0` rejected for v2.
   `checkUpgrades` green.
-- E2E Sepolia: non-mock `prove v2` (10-block) → BaaLS submit → `ClaimMinted`; balances,
-  `isWalletClaimed`, subgraph indexing.
+- E2E Sepolia: **passed 2026-12-14** — non-mock Groth16 `prove v2` (4,908,121 cycles, tip
+  980056, threshold 10, 256 siblings) → BaaLS attestation + checkpoint signature → first relay
+  failed on inherited no-code SP1 verifier → governance fix `0x1ec6cf05…9472` → fresh checkpoint
+  nonce 4 → `ClaimMinted` 500 via `0x21fdcd40…fbc19f` (gas 904,400); `isWalletClaimed=true`,
+  supply 1,002,500, test wallet 12,500. Subgraph indexing of this tx is not yet checked.
 - Live: `auditLiveAuthority.js` 0 failures; `verifyDeployedBytecode.js`; `cargo audit` clean.
 
 ## 10. Rollout order (testnet)
@@ -475,9 +501,13 @@ live deployment/proposal.
 5. Governance: `minThresholdBlocks(bitcoin)=10`, `zkRewardPerClaim=500`,
    `zkProofEnabled=true`, `minDormancySeconds=0`.
 6. UI/docs/terms: label “Dormancy bounty — first valid claim wins”; no dormant-asset custody.
-7. Real V2 proof + claim; record all txs, `ClaimMinted`, implementations in `docs/testnet.md`.
-8. Monitor one full 6h ingest cycle; only then consider 262,800 (separate proposal, challenge
-   window/independent indexers, audit/backfill gates).
+7. **Done 2026-12-14:** real V2 proof + claim; all txs, verifier fix, `ClaimMinted`, and
+   implementations are recorded in `docs/testnet.md`. (BaaLS automatic first relay reverted on
+   the inherited no-code SP1 verifier; after governance repair, the same proof/checkpoint was
+   relayed by the BaaLS submitter key with a fresh checkpoint.)
+8. **Open:** monitor one full 6h ingest cycle (public Esplora rate limits block a complete
+   archive on Dedi; a dedicated provider/node/API key is required); only then consider 262,800
+   (separate proposal, challenge window/independent indexers, audit/backfill gates).
 
 Rollback: `zkProofEnabled=false` (one proposal); rotate the V2 program ID/signer; no proxy
 rollback needed because V1 remains but is version-gated.
@@ -488,6 +518,7 @@ rollback needed because V1 remains but is version-gated.
 |---|---|---|
 | Invented address, empty leaf | Guest + contract require `firstSeen!=0`; empty leaf fails | None if tested |
 | Checkpoint forgery | Separate EOA/EIP-1271 Safe signer; EIP-712 bound to V2 verifier + hub chain | Single signer on testnet; Safe on production |
+| Misconfigured SP1 verifier (no code) | Deployment script code-check + `checkMainnetReadiness` code-check; testnet repaired by governance | Initial testnet V2 inherited a no-code v1 address and failed closed until fixed |
 | Old-checkpoint replay after re-activation | `nonceLag`, 10–15 min `maxCheckpointAge`, `tipHeight==indexedHeight`, epoch caps | Signer withholding a newer checkpoint; monitor feed |
 | Partial/stale index | `indexedFromHeight <= dormantSince`, `indexedHeight >= current`, `tipHeight==indexedHeight`; production challenge/independent indexers | Signer lies about coverage; challenge/Safe + audit |
 | Prover lies about activity given honest root | SMT proof is guest-verified; contract binds root/tip/leaf fields | None |
@@ -504,14 +535,25 @@ cargo prove build --docker --tag v3.4.0
 file target/elf-compilation/riscv32im-succinct-zkvm-elf/release/chrononode-zkvm-program
 cargo prove vkey --elf target/elf-compilation/riscv32im-succinct-zkvm-elf/release/chrononode-zkvm-program
 
-# v2 canary proof (non-mock)
+# v2 activity index + canary proof (non-mock)
+CHRONONODE_DATA_DIR=/var/lib/chrononode-zk chrononode-cli index-activity \
+  --chain bitcoin --from 980044 --to 980056 --refresh --reset
 CHRONONODE_DATA_DIR=/var/lib/chrononode-zk \
-CHRONONODE_SP1_ELF=/var/lib/chrononode-zk/chrononode-zkvm-program \
-  chrononode-cli prove --chain bitcoin --address 1Enjoy1C4bYBr3tN4sMKxvvJDqG8NkdR4Z \
-  --recipient 0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E --zkvm sp1v2 --out /tmp/zk-v2.json
+CHRONONODE_SP1_ELF_V2=/var/lib/chrononode-zk/chrononode-dormancy-v2 \
+SP1_PROVER=local \
+  chrononode-cli prove --chain bitcoin --address 112xYUtf1FjQPCdNds5BXVJjcuEMeU5CKW \
+  --recipient 0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E --zkvm sp1v2 \
+  --out /var/lib/chrononode-zk/zk-v2-proof.json --submit
+
+# after deployment: repair SP1 verifier (testnet only), refresh checkpoint, relay proof
+STEP=propose|vote|queue|execute npx hardhat run scripts/fixZkV2Sp1Verifier.js --network arbitrumSepolia
+ZK_PROOF_PATH=/var/lib/chrononode-zk/zk-v2-proof.json \
+ZK_CHECKPOINT_JSON=/path/to/fresh-checkpoint.json \
+  npx hardhat run scripts/submitZkV2Claim.js --network arbitrumSepolia
 
 node scripts/auditLiveAuthority.js
 npx hardhat run scripts/checkUpgrades.js
+node scripts/checkMainnetReadiness.js
 ```
 
 ## 13. Definition of done

@@ -8,7 +8,7 @@
 
 Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol also pays a fixed RESURGE **bounty** for proving that a non-EVM wallet has been dormant; the bounty is first-valid-claim-wins and does **not** transfer the dormant assets. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed through a time-locked DAO.
 
-> **Status:** Pre-audit. 628 Hardhat tests and 69 Foundry tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, and zk claims off pending the v2 checkpoint/SMT deployment (verifier, registry and guest code are in the tree; the live hub still runs v1).
+> **Status:** Pre-audit. 628 Hardhat tests and 69 Foundry tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, launch tokenomics at 1x boost / 0.25 RESURGE/s bootstrap, and a bounded v2 zk testnet canary (BTC 10 blocks, 500 RESURGE, checkpoint/SMT-anchored). DOGE and production thresholds (`262,800` BTC / `2,628,000` DOGE) remain off pending the external audit and challenge/two-independent-indexer gates in [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md).
 
 ---
 
@@ -333,6 +333,8 @@ must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.
 | [`docs/economics.md`](docs/economics.md) | Live testnet snapshot, emission schedule proposal, pool admission rules, launch bootstrap, fee disclosure |
 | [`docs/tokenomics-review.md`](docs/tokenomics-review.md) | Tokenomics soundness review: live supply/emissions, boost and native-rate findings, premint/governance gates |
 | [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) | Buildable zk v2 plan: checkpoint/SMT anchoring, bounty model, signer split, rollout gates |
+| [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md) | Fail-closed mainnet gates: audit, challenge/two indexers, EIP-1271 Safe, thresholds, tokenomics, vesting |
+| [`docs/attestation-submitter-design.md`](docs/attestation-submitter-design.md) | Work-plan-3 design note for the attested claim path and separate submitter |
 | [`docs/zk-anchoring.md`](docs/zk-anchoring.md) | Background: why v1 zk is unsafe and why v2 uses a signed checkpoint |
 | [`docs/exit-desk.md`](docs/exit-desk.md) | Exit desk design, safety properties and deployment order |
 | [`docs/exit-desk-review.md`](docs/exit-desk-review.md) | Independent exit desk review: findings, dispositions, what was verified |

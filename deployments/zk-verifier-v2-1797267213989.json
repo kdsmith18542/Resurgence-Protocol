@@ -1,0 +1,32 @@
+{
+  "network": "arbitrumSepolia",
+  "chainId": 421614,
+  "deployedAt": "2026-12-14T16:53:33.410Z",
+  "deployer": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+  "sp1DormancyVerifierV2": "0x22C9ba523096F232ed5bC7130B240f461F90FD6E",
+  "deploymentTx": "0x3f274ad38968ce78cc6064b1d4ddfa1da2d39dcce383205b9518e951185a6ee5",
+  "authorizedCallerTx": "0xb45836e84c6be92fb42953be851df4161c6b2d35acdce041ac0725f7c7055de9",
+  "checkpointSignerTx": "0x92baeb41a59b56a650cd3e5d5183d43d4756ff0b0da9fb6ecbac75dd1b4ae488",
+  "ownershipTransferTx": "0x3f436170532a2d06ef54573b33cb94e81b02e52f053cba11a8c98e141eb3439d",
+  "sp1Verifier": "0xE780809121774D06aD9B0EEeC620fF4B3913Ced1",
+  "sp1VerifierFix": {
+    "reason": "The initial deployment inherited 0x3e7f60a7DeB1f0B0645e0d0E92c8c35BCD4b4802 from the retired v1 verifier; that address has no code on Arbitrum Sepolia, so the first canary relay reverted with 'call to non-contract address'.",
+    "previousSp1Verifier": "0x3e7f60a7DeB1f0B0645e0d0E92c8c35BCD4b4802",
+    "newSp1Verifier": "0xE780809121774D06aD9B0EEeC620fF4B3913Ced1",
+    "proposalId": "93801415547121302606788128375381076431997421087957815072375410434129552584314",
+    "proposeTx": "0x2a446c11c90ba9fdff940aa047d0cb8c5911045bb9b080f342044bd4e839e325",
+    "voteTx": "0x976ec679852b2fe226443e8c5ea573d8b5e3263f9cbf27e81580bf713d0c8ef3",
+    "queueTx": "0xd77fd5d5b5d135d009f54bf79f6776d90f6d48f360e185880a08720834e312db",
+    "executeTx": "0x1ec6cf05f154acda69791fafce5e907c4b628506c14d686d25ee24f6ff449472",
+    "executedAt": "2026-12-14T19:14:24.000Z"
+  },
+  "programIdV2": "0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6",
+  "bitcoinMinThresholdBlocks": "10",
+  "maxCheckpointAge": "3600",
+  "nonceLag": "3",
+  "authorizedCaller": "0x381866a63B43918B968ddF2F659abbe9c72919aB",
+  "checkpointSigner": "0x953d9Bbb499b1c63e8582c54fdF43286fB96D216",
+  "pendingOwner": "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+  "ownerAfterDeploy": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+  "notes": "Non-upgradeable testnet deployment. Ownership is settled with the timelock. The sp1Verifier was repaired via governance to the canonical SP1 v3.0.0 Groth16 verifier after the initial inherited address was found to have no code. zkProofEnabled is controlled by the separate canary proposal."
+}

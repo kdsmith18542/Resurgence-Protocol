@@ -10,6 +10,7 @@ export const CONTRACTS: Record<number, {
   LegacyClaimRegistry?: string;
   DormancyRewardController?: string;
   SP1DormancyVerifier?: string;
+  SP1DormancyVerifierV2?: string;
   ResurgeVesting?: string;
   ResurgeStakingPool?: string;
 }> = {
@@ -70,6 +71,7 @@ export const CONTRACTS: Record<number, {
     LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '0x6fa40E3c126cF2D4d10a4ce46c9093378539303E',
     DormancyRewardController: process.env.NEXT_PUBLIC_DORMANCY_REWARD_CONTROLLER_ADDRESS || '0x381866a63B43918B968ddF2F659abbe9c72919aB',
     SP1DormancyVerifier: process.env.NEXT_PUBLIC_SP1_DORMANCY_VERIFIER_ADDRESS || '0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F',
+    SP1DormancyVerifierV2: process.env.NEXT_PUBLIC_SP1_DORMANCY_VERIFIER_V2_ADDRESS || '0x22C9ba523096F232ed5bC7130B240f461F90FD6E',
     ResurgeVesting: process.env.NEXT_PUBLIC_RESURGE_VESTING_ADDRESS || '0xC72576ba6f4B3032B9D5ed613026dDBd4781f291',
     ResurgeStakingPool: process.env.NEXT_PUBLIC_RESURGE_STAKING_POOL_ADDRESS || '0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018',
   },

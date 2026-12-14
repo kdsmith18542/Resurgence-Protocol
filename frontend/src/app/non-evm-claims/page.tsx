@@ -268,11 +268,12 @@ export default function NonEvmClaimsPage() {
     <div className="max-w-4xl mx-auto">
       <div className="text-center mb-8">
         <h1 className="text-3xl font-semibold mb-2">
-          Claim for dormant coins
+          Dormancy bounty — first valid claim wins
         </h1>
         <p className="text-gray-400 max-w-xl mx-auto text-sm sm:text-base">
-          Hold Bitcoin or Dogecoin that has not moved in years? Prove it, and RESURGE is paid to your Ethereum-style
-          wallet. Your coins stay where they are.
+          Anyone can submit a valid proof that a Bitcoin or Dogecoin wallet has been dormant. The first
+          valid claim receives a fixed RESURGE bounty. Claiming never transfers the dormant coins, their
+          custody, or ownership — those stay where they are.
         </p>
         {isDemo && (
           <div className="mt-4 inline-block bg-amber-500/15 border border-amber-500/60 text-amber-300 text-xs font-bold tracking-widest uppercase px-4 py-2 rounded-xl" role="alert">
@@ -373,7 +374,7 @@ export default function NonEvmClaimsPage() {
                 <div>
                   <h3 className="text-lg font-bold text-ink mb-2 group-hover:text-cyan-400 transition-colors">Signature / zkVM</h3>
                   <p className="text-xs text-gray-400 leading-relaxed mb-6">
-                    Verify ownership of dormant addresses on frozen chains off-chain via signature challenge or SP1 zkVM dormancy proofs.
+                    Prove a frozen-chain address has been dormant via an owner-signed challenge (type 4) or a v2 checkpoint/SMT zkVM dormancy proof. The bounty pays RESURGE; it never transfers the dormant coins.
                   </p>
                 </div>
                 <button
@@ -736,7 +737,7 @@ export default function NonEvmClaimsPage() {
                   'Address submitted',
                   'zkVM guest simulator initialized',
                   'Generating SP1 Groth16 proof',
-                  'Verifying proof via SP1DormancyVerifier on Arbitrum Sepolia',
+                  'Verifying checkpoint/SMT proof via SP1DormancyVerifierV2 on Arbitrum Sepolia',
                   'BaaLS attestation stored',
                   'EVM submitter relay sent',
                   'RESURGE minted successfully'

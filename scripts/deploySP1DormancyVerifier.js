@@ -1,4 +1,5 @@
-// Deploys the real SP1DormancyVerifier and records its address.
+// LEGACY: deploys the retired v1 SP1DormancyVerifier. New deployments must use
+// scripts/deployZkVerifierV2.js. Kept for historical reproducibility and tests.
 // Run AFTER building chrononode-zkvm-program ELF.
 //
 // Usage:
@@ -10,8 +11,9 @@ const { ethers } = require("hardhat");
 const fs = require("fs");
 const path = require("path");
 
-// Succinct Labs SP1 Groth16 on-chain verifier (Arbitrum Sepolia)
-const SUCCINCT_SP1_VERIFIER = "0x3e7f60a7DeB1f0B0645e0d0E92c8c35BCD4b4802";
+// Canonical Succinct Labs SP1 v3.0.0 Groth16 on-chain verifier (Arbitrum Sepolia, chain 421614).
+// The earlier value 0x3e7f60a7…4802 had no code on this chain; see scripts/fixZkV2Sp1Verifier.js.
+const SUCCINCT_SP1_VERIFIER = "0xE780809121774D06aD9B0EEeC620fF4B3913Ced1";
 
 // SHA256 of chrononode-zkvm-program ELF (run: sha256sum <elf path>)
 // Computed from: crates/chrononode-zkvm-program/target/elf-compilation/riscv64im-succinct-zkvm-elf/release/chrononode-zkvm-program

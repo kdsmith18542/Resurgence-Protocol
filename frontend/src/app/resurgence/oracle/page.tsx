@@ -7,6 +7,7 @@ export default function OracleStatusPage() {
   const registry = CONTRACTS[HUB_CHAIN_ID]?.LegacyClaimRegistry || '';
   const controller = CONTRACTS[HUB_CHAIN_ID]?.DormancyRewardController || '';
   const verifier = CONTRACTS[HUB_CHAIN_ID]?.SP1DormancyVerifier || '';
+  const verifierV2 = CONTRACTS[HUB_CHAIN_ID]?.SP1DormancyVerifierV2 || '';
 
   return (
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
@@ -49,12 +50,16 @@ export default function OracleStatusPage() {
               <span className="text-ink font-mono text-xs">{controller ? `${controller.slice(0, 8)}…${controller.slice(-4)}` : '—'}</span>
             </div>
             <div className="flex justify-between gap-4 border-b border-gray-700/60 pb-1">
-              <span>zk verifier (v1)</span>
+              <span>zk verifier (v2, active)</span>
+              <span className="text-ink font-mono text-xs">{verifierV2 ? `${verifierV2.slice(0, 8)}…${verifierV2.slice(-4)}` : '—'}</span>
+            </div>
+            <div className="flex justify-between gap-4 border-b border-gray-700/60 pb-1">
+              <span>zk verifier (v1, retired)</span>
               <span className="text-ink font-mono text-xs">{verifier ? `${verifier.slice(0, 8)}…${verifier.slice(-4)}` : '—'}</span>
             </div>
             <div className="flex justify-between gap-4">
               <span>zk claim path</span>
-              <span className="text-ink font-semibold">Off (v2 pending)</span>
+              <span className="text-ink font-semibold">Testnet canary (BTC 10 blocks, 500 RESURGE)</span>
             </div>
           </div>
         </div>

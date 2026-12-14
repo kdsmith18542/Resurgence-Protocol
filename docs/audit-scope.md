@@ -71,13 +71,16 @@ The Mocks are listed so the auditor can confirm no mock reaches a production pat
 `MockSP1DormancyVerifier` accepts every proof and must never be set as `sp1DormancyVerifier` on a
 live chain; `MockSP1Groth16Verifier` accepts only registered triples.
 
-The v2 checkpoint/SMT **Solidity** path is implemented and in scope: `SP1DormancyVerifierV2`,
+The v2 checkpoint/SMT **Solidity** path is in scope: `SP1DormancyVerifierV2`,
 `LegacyClaimRegistry.submitZkDormancyClaimV2`, `DormancyRewardController.verifyZkProofV2`, and the
-`zkProofVersion` gate. The ChronoNode guest/SMT and the BaaLS checkpoint endpoint are still pending;
-they are not Solidity and are reviewed separately. The live hub still runs v1 with zk off. The zk
-claim model is a **dormancy bounty**, not an owner distribution (same file §1.1); see
-[`zk-plan-v2.md`](zk-plan-v2.md) and `test/SP1DormancyVerifierV2.test.js`,
-`test/ZkV2Claim.test.js`, `test/vectors/zk-v2-vectors.json`.
+`zkProofVersion` gate. The ChronoNode guest/SMT/indexer and the BaaLS checkpoint endpoint/submitter
+are implemented and tested in their repositories (`chrononode-core` SMT/dormancy_v2 + CLI activity
+index, BaaLS `src/checkpoint.rs` + EVMSubmitter v2 path) and should be included in the external
+review packet even though they are not Solidity. The live Arbitrum Sepolia hub is on testnet with a
+bounded 10-block BTC canary only; no mainnet deployment or audit has occurred. The zk claim model is
+a **dormancy bounty**, not an owner distribution (same file §1.1); see
+[`zk-plan-v2.md`](zk-plan-v2.md), [`mainnet-readiness.md`](mainnet-readiness.md), and
+`test/SP1DormancyVerifierV2.test.js`, `test/ZkV2Claim.test.js`, `test/vectors/zk-v2-vectors.json`.
 
 ### Out of Scope
 

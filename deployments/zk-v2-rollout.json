@@ -1,0 +1,47 @@
+{
+  "schema": "resurgence:zk-v2-rollout:v1",
+  "generated_at_utc": "2026-12-14T16:55:07.317Z",
+  "git_commit": "d4d2d2db092aeb41bd6348b0d15356f756facbd7",
+  "chain_id": 421614,
+  "signer": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+  "governance": "0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3",
+  "timelock": "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+  "distributor": "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8",
+  "verifierV2": "0x22C9ba523096F232ed5bC7130B240f461F90FD6E",
+  "verifierDeploymentTx": "0x3f274ad38968ce78cc6064b1d4ddfa1da2d39dcce383205b9518e951185a6ee5",
+  "checkpointSigner": "0x953d9Bbb499b1c63e8582c54fdF43286fB96D216",
+  "programIdV2": "0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6",
+  "deployments": {
+    "LegacyClaimRegistry": {
+      "proxy": "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E",
+      "implementation": "0xd7cfc0269266D1F02DE6361f986946a2186b203B",
+      "tx": "0x94f52a76438dd69f240507718894124773c99e34c83b8e343d7cc6ff28c2fd99"
+    },
+    "DormancyRewardController": {
+      "proxy": "0x381866a63B43918B968ddF2F659abbe9c72919aB",
+      "implementation": "0xEAb2eFEdF0496Cab21B6875975BE704569cF9439",
+      "tx": "0x505ba6aa3e5393571758440e1ee3ceae80558f1ce52933f3713463642c079c1e"
+    }
+  },
+  "zkRewardPerClaim": "500000000000000000000",
+  "note": "Proposal upgrades registry/controller, wires distributor verifier to V2, sets zkProofVersion(bitcoin)=2, and accepts V2 verifier ownership from the timelock. zkProofEnabled remains unchanged (off).",
+  "sp1Verifier": "0xE780809121774D06aD9B0EEeC620fF4B3913Ced1",
+  "sp1VerifierFix": {
+    "proposalId": "93801415547121302606788128375381076431997421087957815072375410434129552584314",
+    "proposeTx": "0x2a446c11c90ba9fdff940aa047d0cb8c5911045bb9b080f342044bd4e839e325",
+    "voteTx": "0x976ec679852b2fe226443e8c5ea573d8b5e3263f9cbf27e81580bf713d0c8ef3",
+    "queueTx": "0xd77fd5d5b5d135d009f54bf79f6776d90f6d48f360e185880a08720834e312db",
+    "executeTx": "0x1ec6cf05f154acda69791fafce5e907c4b628506c14d686d25ee24f6ff449472",
+    "note": "Replaced inherited no-code SP1 verifier 0x3e7f60a7DeB1f0B0645e0d0E92c8c35BCD4b4802 with canonical SP1 v3.0.0 Groth16 verifier."
+  },
+  "canaryClaim": {
+    "tx": "0x21fdcd401dad8dc0422f115c49f07d0ac174aeefb8933a939eac86d1edfbc19f",
+    "block": 337714391,
+    "claimId": "0x186c9b440158a51a546716464f032a739375b0ccddf82f9a49a203aab33eab58",
+    "wallet": "112xYUtf1FjQPCdNds5BXVJjcuEMeU5CKW",
+    "recipient": "0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E",
+    "amount": "500000000000000000000",
+    "proofHashV2": "0x4ed8302da1001fc1036396042a3cd6102e53bd8fc3fc3b75c061ba7138d3d3ec",
+    "checkpointNonce": 4
+  }
+}

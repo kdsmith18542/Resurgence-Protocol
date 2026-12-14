@@ -22,10 +22,11 @@ program must send. It does not touch contracts, the zk program, or the frontend.
 | `maxRewardGlobalPerEpoch` | 50,000 RESURGE |
 | Relay limits | 0 / 0 / 0 (off) |
 | `sp1RewardAmount` | 0 (direct path off) |
+| Native pool | 0.25 RESURGE/s, `maxBoostBps=10000` (1x launch cap) |
 | `zkRewardPerClaim(bitcoin)` / `(dogecoin)` | 500 / 0 |
 | `minThresholdBlocks(bitcoin)` / `(dogecoin)` | 10 / 0 |
-| Claim paths | attested **on**, zk **off**, relay/bridge/direct SP1 **off** |
-| Verifier program ID | old `0x003d5af2…1532`; zk off, do not use |
+| Claim paths | attested **on**, zk v2 **testnet canary on** (BTC 10 blocks, 500 bounty), relay/bridge/direct SP1 **off** |
+| Verifier program ID | `SP1DormancyVerifierV2` `0x22C9…FD6E`, SP1 verifier `0xE780…3Ced1`, program `0x003a5fbe…f986d6`, BTC threshold 10, freshness 3600s, nonceLag 3; real canary `ClaimMinted` 500 verified 2026-12-14; v1 verifier retired from the path |
 
 The live caps are tighter than the contract defaults (100k/1M/1M per 7 days) and are testnet
 rehearsal values, not the mainnet proposal. The zk path is a **dormancy bounty** (first valid claim
@@ -40,13 +41,15 @@ wins, no owner proof); see [`economics.md`](economics.md) §4.5.
 | Bridge | `mintForBridge` (`:345`) | `authorizedBridges[msg.sender]` (`:346`) | none in this contract; the receiver caps per message | **Off**: no authorized receiver |
 | SP1 direct | `verifyAndMint` (`:503`) | `SP1_VERIFIER_ROLE` (`:513`), verifier set (`:514`), proof accepted (`:520-528`) | **none** — the NatSpec says so (`:490-493`); amount is fixed at `sp1RewardAmount` (`:530-534`) | **Off**: role unheld, reward 0 |
 | Legacy dormancy | `submitDormancyProof` (`:478`) | `DORMANCY_ORACLE_ROLE` (`:486`) | body is `revert RewardDistributor_LegacyPathDeactivated()` (`:487`) | **Deactivated in code** |
-| zk dormancy claim | `LegacyClaimRegistry.submitZkDormancyClaim` (`LegacyClaimRegistry.sol:383`) | claim type must be `ZkDormancyProof` (`:403`), `zkRewardPerClaim != 0` (`:404-406`), policy `zkProofEnabled` (`:609-611`), verifier `authorizedCallers` (`SP1Verifier.sol:138`), `minThresholdBlocks != 0` (`:157-158`) | epoch caps in `DormancyRewardController.mintReward` (`:291-299`) | **Off**: reward 0 and default policy disabled (`LegacyClaimRegistry.sol:589`) |
-| Oracle-attested claim | `LegacyClaimRegistry.submitLegacyClaim` (`:271`) | `DORMANCY_ORACLE_ROLE` (`:274`) | epoch caps via `mintReward` | **Off**: default policy disabled (`:589`) |
+| zk dormancy claim | `LegacyClaimRegistry.submitZkDormancyClaimV2` (`LegacyClaimRegistry.sol`) | claim type must be `ZkDormancyProof`, `zkRewardPerClaim != 0`, policy `zkProofEnabled`, `zkProofVersion(chain) == 2`, `SP1DormancyVerifierV2.authorizedCallers[controller]`, `minThresholdBlocks != 0` | epoch caps in `DormancyRewardController.mintReward` | **Live testnet canary** (BTC 10 blocks, 500 RESURGE, V2 verifier, timelock-owned); **mainnet off** until audit + challenge/independent-indexer gates |
+| Oracle-attested claim | `LegacyClaimRegistry.submitLegacyClaim` (`:271`) | `DORMANCY_ORACLE_ROLE` (`:274`) | epoch caps via `mintReward` | **Live testnet canary on** (BaaLS role); mainnet launch plan **off** |
 
 Two things follow from the table. First, the only path with no epoch or period cap and a caller-supplied
 amount is the staking-pool path, which this document does not change. Second, the zk claim path has four
-independent off switches, and the launch plan turns all four off. The live testnet currently has the
-attested path on and the zk path off; do not confuse the staged canary values with a live claim path.
+independent off switches, and the mainnet launch plan keeps all four off until the audit/challenge
+gates pass. The live testnet currently has the attested path and the bounded zk v2 canary on
+(`zkProofVersion=2`, BTC min threshold 10, 500 RESURGE fixed bounty, `zkProofEnabled=true`);
+the staged production values are not live.
 
 ## (b) The numbers
 
@@ -108,8 +111,18 @@ because that role can mint without any epoch cap.
 
 ## (d) zk-program hand-off
 
-The external SP1 guest program (the `chrononode-zkvm-program`, not in this repo) must emit exactly one
-committed public-values byte string, equal to the ABI encoding of this tuple:
+> **v2 supersedes this section’s v1 layout.** The live testnet canary uses `SP1DormancyVerifierV2`
+> and the checkpoint/SMT guest (`0x003a5fbe…f986d6`, ELF sha256 `88255a49…3bfb7e`). Its committed
+> public values are `expectedPublicValuesV2(sourceChainId, walletAddress, dormantSince, current,
+> threshold, recipient, tipHash, activityRoot, lastActivity, firstSeen)` (ABI-encoded dynamic string:
+> 416 bytes for a wallet ≤64 bytes, up to 480 bytes at the 128-byte canonical limit) and its claim
+> hash is `computeProofHashV2` over the same fields including `tipHash`/`activityRoot`; source
+> address hash is `keccak256(bytes(canonicalWallet))`. See [`zk-plan-v2.md`](zk-plan-v2.md) §4 and
+> `test/vectors/zk-v2-vectors.json`. The v1 layout below documents the retired verifier and must
+> not be used for new proofs.
+
+The legacy v1 external SP1 guest program (the `chrononode-zkvm-program`, not in this repo) emitted
+exactly one committed public-values byte string, equal to the ABI encoding of this tuple:
 
 ```
 abi.encode(bytes32 chainId, string walletAddress, uint64 dormantSinceBlock,
@@ -165,22 +178,24 @@ abi.encode(bytes32 chainId, string walletAddress, uint64 dormantSinceBlock,
   (`SP1Verifier.sol:11`, `:35`). SP1's vkey is derived by the SP1 tooling; take the value from the build
   output rather than hashing the ELF by hand.
 
-## (e) The testnet switch-off rule
+## (e) Testnet switch state and the mainnet rule
 
-Until the program in §d ships and the relay has its own review, **keep `zkDormancy`, `relay`, `bridge` and
-`sp1Direct` off on testnet**. The contracts already fail closed; the rule is about not re-opening them by
-accident:
+On the live Arbitrum Sepolia rehearsal, the bounded **zk v2 canary** is on (BTC only, 10-block
+threshold, 500 RESURGE fixed bounty, `zkProofVersion(bitcoin)=2`, V2 verifier timelock-owned,
+`maxRewardPerClaim=2,000`, `maxRewardPerEpoch=10,000`). The rule for mainnet is:
+**keep `relay`, `bridge`, and `sp1Direct` off, and keep zk/attested paths off on mainnet until
+[`mainnet-readiness.md`](mainnet-readiness.md) gates pass**:
 
 - Relay: all three limits 0 (`RewardDistributor.sol:290-292`) and no `RELAY_MINTER_ROLE` holder.
-- SP1 direct: no `SP1_VERIFIER_ROLE` holder and `sp1RewardAmount == 0` (`:513-514`). The live
-  testnet has the old verifier address set for the zk path, but the direct path is off because the
-  role is unheld and the amount is 0.
+- SP1 direct: no `SP1_VERIFIER_ROLE` holder and `sp1RewardAmount == 0` (`:513-514`).
 - Bridge: `authorizedBridges` empty (`:346`).
-- zk claims: the policy's `zkProofEnabled` is false (`:589`, `:609-611`). The canary values
-  `zkRewardPerClaim(bitcoin)=500` and `minThresholdBlocks(bitcoin)=10` are staged but the policy flag
-  is the switch; do not treat a nonzero staged value as enabled. The program ID on the live verifier
-  is still the old 64-bit-era value and no proof verifies.
+- zk claims: testnet BTC canary is enabled; DOGE remains `zkProofEnabled=false` /
+  `minThresholdBlocks(dogecoin)=0`. Production thresholds (`262,800` BTC / `2,628,000` DOGE) stay
+  off until the challenge/two-independent-indexer, backfill, and external audit gates pass.
 - Legacy dormancy: `submitDormancyProof` reverts unconditionally (`RewardDistributor.sol:487`).
+
+The v1 verifier remains deployed only as a historical contract; `zkProofVersion=2` routes claims
+to V2 and the old v1 program IDs are never used on chain.
 
 Verify with reads only (`npx hardhat console --network arbitrumSepolia`, then paste):
 
@@ -198,10 +213,12 @@ console.log("SP1_VERIFIER_ROLE held?", (await rd.getRoleMemberCount(await rd.SP1
 ```
 
 For the **proposal** values, every number is 0, `sp1DormancyVerifier` is unset, `enabled`/`zkProofEnabled`
-are false, and no role is held. The **live testnet** is different: caps 10k/20k/50k per day, zk
-values 500/10, the verifier address is set, the attested policy is enabled, and the zk policy is
-false. Use the live table above; `scripts/checkRoles.js` rebuilds role holders from
-`RoleGranted`/`RoleRevoked` and is the better check for the role rows.
+are false, and no role is held. The **live testnet** is different: caps 10k/20k/50k per day,
+`zkRewardPerClaim(bitcoin)=500`, `minThresholdBlocks(bitcoin)=10`, distributor verifier is
+`SP1DormancyVerifierV2` `0x22C9…FD6E`, the attested policy is enabled, and the BTC zk policy is
+enabled for the bounded canary while DOGE stays off. Use the live table above;
+`scripts/checkRoles.js` rebuilds role holders from `RoleGranted`/`RoleRevoked` and is the better
+check for the role rows.
 
 ## (f) Where the code does not match the docs or TODO
 
@@ -216,17 +233,18 @@ false. Use the live table above; `scripts/checkRoles.js` rebuilds role holders f
 3. **The 5-year example was wrong by 20× — fixed.** The NatSpec now says 262,800 blocks ≈ 5 years
    (`DormancyRewardController.sol:241`); the mainnet params use 262,800 and 2,628,000 DOGE.
 4. **`submitLegacyClaim` no longer mints a `ZkDormancyProof` claim.** Fixed: the oracle path now
-   refuses that claim type with `LegacyClaimRegistry_ZkClaimRequiresProof`
-   (`LegacyClaimRegistry.sol:284`); zk claims must arrive through `submitZkDormancyClaim`, which
-   checks `zkRewardPerClaim` and calls the verifier. The policy flag remains a second gate.
+   refuses that claim type with `LegacyClaimRegistry_ZkClaimRequiresProof`; zk claims must arrive
+   through the versioned entrypoint (`submitZkDormancyClaimV2` for the live v2 canary), which
+   checks `zkRewardPerClaim`, `zkProofVersion`, and calls the verifier. The policy flag remains a
+   second gate.
 5. **`setEpochDuration` is bounded.** Fixed: it now requires 1 hour–365 days
    (`DormancyRewardController.sol:319-322`), so a zero or absurd duration can no longer reset the
    epoch on every call and silently disable the caps.
 6. **The confidence multiplier is not applied when minting.** `calculateAndVerifyReward` scales by
    `getConfidenceMultiplier` (`DormancyRewardController.sol:172-177`, `:183-217`), but `mintReward` mints
-   `claim.rewardAmount` unchanged (`:304`) and `submitZkDormancyClaim` only checks it equals the per-chain
-   fixed amount (`LegacyClaimRegistry.sol:404-406`, `:442`). Per-chain `zkRewardPerClaim` is therefore the
-   whole reward; multipliers only matter to off-chain quoting.
+   `claim.rewardAmount` unchanged (`:304`) and the zk entrypoint only checks it equals the per-chain
+   fixed amount. Per-chain `zkRewardPerClaim` is therefore the whole reward; multipliers only matter
+   to off-chain quoting.
 7. **The chain-ID encoding is inconsistent across repo scripts.** `scripts/proposeLaceConfig.js:20` and
    `scripts/checkRegistryState.js:9` use right-padded ASCII; `scripts/liveNonEvmProof.js:21` uses
    `keccak256("bitcoin")`. On chain, `encodeBytes32String` is what the tests and the LACE scripts use, so

@@ -29,7 +29,8 @@ deployments are historical. Everything below was verified from the host and the 
 | NonEvmStakingPool (proxy) | `0x82EC59470C18b2293A6F6Ea4A296626Cd07435EC` |
 | LegacyClaimRegistry | `0x6fa40E3c126cF2D4d10a4ce46c9093378539303E` |
 | DormancyRewardController | `0x381866a63B43918B968ddF2F659abbe9c72919aB` |
-| SP1DormancyVerifier (real) | `0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F` |
+| SP1DormancyVerifier (v1, retired from active path) | `0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F` |
+| SP1DormancyVerifierV2 | `0x22C9ba523096F232ed5bC7130B240f461F90FD6E` |
 | DEADTEST demo token | `0x4567E150eb6dE906Fd3e33850f9f6CcB8e5b0666` |
 | DEADTEST staking pool | `0xc3FD7768A43cE0d28E018534Dc0B705D7F172314` |
 | BaaLS EVM submitter (rotated) | `0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc` |
@@ -38,7 +39,7 @@ The original deployer EOA `0x42060A5Fc138ee019BC3F777B51c6490A1b881f0` is **reti
 no privileged role, **0 RESURGE**, **0 votes**, and only `0.00000042` ETH dust. Its bootstrap
 premint was moved to a fresh signer, `0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911`, which holds
 **990,000 RESURGE** and delegates to itself. The test wallet
-`0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E` holds 10,800 RESURGE (10,000 premint + 800 claim
+`0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E` holds 12,500 RESURGE (10,000 premint + 2,500 claim
 rewards) and 10,000 DEADTEST. The test wallet must delegate to itself before it has voting power.
 
 The bootstrap rotation was executed on 2026-12-13:
@@ -198,6 +199,9 @@ echo | openssl s_client -connect resurge.cc:443 -servername resurge.cc \
 
 ## ZK canary status
 
+> Historical log from v1 / pre-rollout. For the current live v2 testnet canary and its evidence,
+> see **zk v2 rollout + launch tokenomics (2026-12-14)** below.
+
 The v2 plan (2026-12-14) decides the claim model is a **dormancy bounty**: the first valid claim
 wins, there is no source-key ownership proof, the reward is the fixed RESURGE bounty, and the
 claimant never receives the dormant wallet or its assets. The UI/terms must label it
@@ -253,10 +257,10 @@ read `zk=false`; caps and the attested claim types are unchanged. For example: r
 a non-empty window, check header proof-of-work, and commit the tip block hash so the contract can
 compare it with an oracle-attested checkpoint.
 
-### zk v2 implementation landed, not deployed (2026-12-14)
+### zk v2 implementation landed (2026-12-14)
 
-The Solidity and off-chain halves are now in the tree; the live hub is deliberately untouched and
-still runs the v1 verifier with `zkProofEnabled=false`.
+The Solidity and off-chain halves landed in the tree first; the live rollout follows in the next
+section (this subsection is the pre-rollout implementation record).
 
 - **Contracts:** `SP1DormancyVerifierV2.sol` (EIP-712 checkpoint, EOA/EIP-1271 signer,
   `maxCheckpointAge` 5m–1h, `nonceLag`, coverage/freshness, `proofHashV2` replay guard),
@@ -265,18 +269,17 @@ still runs the v1 verifier with `zkProofEnabled=false`.
   and 69 Foundry pass; `checkUpgrades` and `checkAuditRefs` green.
 - **Guest:** `chrononode-dormancy-v2` is a separate 32-bit RISC-V ELF,
   `program_id=0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6`,
-  `sha256=88255a49…3bfb7e`. Executing the real ELF commits the 416-byte v2 blob in 4,908,287
-  cycles, byte-identical to the host encoder.
+  `sha256=88255a49…3bfb7e`. Executing the real ELF commits the v2 public-values blob (416 bytes
+  for the canary wallet) in 4,908,121 cycles, byte-identical to the host encoder.
 - **BaaLS:** canonical keccak `sourceAddressHash`, threshold-inclusive v1 hash, v2 `proofHashV2`,
   on-chain `zkRewardPerClaim` read, exact `submitZkDormancyClaimV2` calldata (matches
   `test/vectors/zk-v2-calldata.json`), and `src/checkpoint.rs` signing/recovering the EIP-712
   checkpoint with the separate signer key.
 
-Remaining before the canary: the BaaLS checkpoint feed/submitter loop, a V2 verifier deployment
-and timelock ownership, the registry/controller upgrade + `zkProofVersion(bitcoin)=2`, the
-`minThresholdBlocks=10` / `zkRewardPerClaim=500` / `zkProofEnabled=true` proposal, then a real
-`ClaimMinted`. Do not set 262,800 (or DOGE) until the challenge/independent-indexer and audit gates
-in [`zk-plan-v2.md`](zk-plan-v2.md) §6.4/§10 pass.
+The remaining steps (BaaLS submitter loop, V2 deployment + timelock ownership, registry/controller
+upgrade + `zkProofVersion(bitcoin)=2`, canary policy and a real `ClaimMinted`) are recorded in the
+rollout section below. Do not set 262,800 (or DOGE) until the challenge/independent-indexer and
+audit gates in [`zk-plan-v2.md`](zk-plan-v2.md) §6.4/§10 pass.
 
 ### Round-1 contract upgrade (2026-12-14)
 
@@ -302,11 +305,120 @@ retirement require zero outstanding rewards, moves the one-claim-per-wallet mark
 controller and distributor, removes the unreachable `markClaimQuarantined`, and deprecates
 `minHistoricalBalance` in place for storage safety. Post-upgrade reads: dead-coin totals `0/0`,
 outstanding `0`, both wallet markers `false`, `zkRewardPerClaim(bitcoin)=500`,
-`minThresholdBlocks(bitcoin)=10`, and the bitcoin policy still `zkProofEnabled=false`.
+`minThresholdBlocks(bitcoin)=10`, and the bitcoin policy still `zkProofEnabled=false` at that point
+(before the v2 rollout below).
 
-The live `SP1DormancyVerifier` remains the old non-upgradeable deployment; its wallet marker is now
-unused by the upgraded consumers. The V2 verifier is written and tested but not deployed; it ships
-with the zk re-enable batch after the BaaLS checkpoint feed and the live proof test.
+The live `SP1DormancyVerifier` remains the old non-upgradeable deployment; its wallet marker is
+unused by the upgraded consumers. The V2 verifier deployment and registry/controller upgrade are
+recorded in the rollout section below.
+
+### zk v2 rollout + launch tokenomics (2026-12-14)
+
+**V2 verifier deployed** (testnet-only, non-upgradeable, timelock-owned):
+
+| Item | Value |
+|---|---|
+| `SP1DormancyVerifierV2` | `0x22C9ba523096F232ed5bC7130B240f461F90FD6E` |
+| deployment tx | `0x3f274ad38968ce78cc6064b1d4ddfa1da2d39dcce383205b9518e951185a6ee5` |
+| `sp1Verifier` | `0xE780809121774D06aD9B0EEeC620fF4B3913Ced1` (canonical SP1 v3.0.0 Groth16) |
+| SP1 verifier fix | proposal `93801415…584314`; execute tx `0x1ec6cf05…449472` (2026-12-14) |
+| `dormancyProgramIdV2` | `0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6` |
+| EIP-712 checkpoint signer (separate EOA) | `0x953d9Bbb499b1c63e8582c54fdF43286fB96D216` |
+| authorized controller | `0x381866a63B43918B968ddF2F659abbe9c72919aB` |
+| bitcoin `minThresholdBlocks` / `maxCheckpointAge` / `nonceLag` | `10` / `3600 s` / `3` |
+| ownership | timelock `0xe404D4A415b956804383b0252C56C4aC8Fd7792B` (pending handoff then governance accepted) |
+| record | `deployments/zk-verifier-v2-1797267213989.json` |
+
+The checkpoint key is stored only in root-owned `/etc/baals/evm.env` (mode 0600) as
+`BAALS_CHECKPOINT_PRIVATE_KEY` with `BAALS_CHECKPOINT_VERIFIER` and `BAALS_CHECKPOINT_CHAIN_ID`;
+it is distinct from the rotated submitter key `0x01DD…B6Bc`.
+
+**SP1 verifier repair (2026-12-14).** The first V2 deployment inherited
+`sp1Verifier=0x3e7f60a7…4802` from the retired v1 verifier. That address has no code on
+Arbitrum Sepolia, so the first real proof relay reverted with “call to non-contract address”
+(tx `0xd020b9c4…6283`, status 0, gas 426,425) before any verification. A timelock governance
+proposal (`93801415…584314`) replaced it with the canonical SP1 v3.0.0 Groth16 verifier
+`0xE780809121774D06aD9B0EEeC620fF4B3913Ced1`:
+propose `0x2a446c11…e325`, vote `0x976ec679…8ef3`, queue `0xd77fd5d5…12db`, execute
+`0x1ec6cf05…9472` (block 337,714,299). `deployZkVerifierV2.js` now defaults to this address and
+fails closed if the verifier has no code; `checkMainnetReadiness.js` also checks it.
+
+**Governance rollout batch** (proposal
+`43133173121914182447838213150523793047838279427936675825598969459212759684861`):
+
+| Step | Tx |
+|---|---|
+| propose | `0x5e523c7d10863603bd070b5122fa339575c4095255ae7274288a3914010e6d85` |
+| vote | `0x66e3585b05115ab15cd274c1fc80e9e15c5ddcdf83b1be94457ea6216d3215e1` |
+| queue | `0x64bee99424651de65c9deb28a9d005ce467abfa414e6da47686d0b1bdc31471c` |
+| execute | `0x31de6c993da2aebc8f182b4346f1e7e50bfca6b6f8173f5d79e350d3b16b0d57` |
+
+Executed batch results (read back on-chain):
+
+- `LegacyClaimRegistry` implementation `0xd7cfc0269266D1F02DE6361f986946a2186b203B`
+- `DormancyRewardController` implementation `0xEAb2eFEdF0496Cab21B6875975BE704569cF9439`
+- `RewardDistributor.sp1DormancyVerifier` → V2 verifier `0x22C9…FD6E`
+- `zkProofVersion(bitcoin)=2`, `zkRewardPerClaim(bitcoin)=500 RESURGE`
+- V2 verifier owner → timelock, `pendingOwner=0`
+- `zkProofEnabled(bitcoin)` remained `false` until the separate canary proposal
+
+**zk v2 canary policy** (proposal
+`22424999592791447823359821696309221319744364201574754794616372928380277489868`):
+
+| Step | Tx |
+|---|---|
+| propose | `0x8e329defef124c83355bce77cea1adb925161d5841082e7e6d669ca0184c8e1f` |
+| vote | `0x3039e2c338729c44669a88c149f021c1b994a810aaa3a451904fa0dc3694939f` |
+| queue | `0xae8958094ad883804dfb4296045369dc14f0773d33dc3d8ff350c8ebdac5230c` |
+| execute | `0xbc793507b9722a51a272377c60b3428f0026744fe11413f5b3fdb3a10f36d52e` |
+
+Readbacks: `zkProofEnabled(bitcoin)=true`, `minDormancySeconds(bitcoin)=0`,
+`maxRewardPerClaim=2000`, `maxRewardPerEpoch=10000`, `zkProofVersion(bitcoin)=2`,
+`zkRewardPerClaim(bitcoin)=500`. DOGE remains off (`zkProofEnabled=false`,
+`zkProofVersion=0`). This is explicitly a 10-block testnet canary.
+
+**Launch tokenomics governance** (proposal
+`49739925824169531087996346754454736377427734227505446017058234750439996214156`):
+
+| Step | Tx |
+|---|---|
+| propose | `0xcde9686fe7d5d26630487dd9ce961b2ce37f30f90395b0c074cda86d4f64abaa` |
+| vote | `0xbf2fe0078058f175d6e5b0cc3dd634caba7642013607f02aae0fcdedae99625b` |
+| queue | `0x760719450cbfadb3be39697def51a530ceb338f389915b5a040296c8dc09fc73` |
+| execute | `0xc46c33c7cb6b1fd34708e009feccaa5bfa66a9be58b78d7806ec2e2ff45ee6b5` |
+
+Readbacks: `maxBoostBps=10000` (1x launch cap) and `rewardRatePerSecond=250000000000000000`
+(0.25 RESURGE/s bootstrap rate). The 3x reserve remains an explicit future budget vote.
+
+**Real v2 proof + ClaimMinted (2026-12-14).** After the SP1 verifier repair, the non-mock proof
+was relayed with a fresh BaaLS checkpoint (same tip/root) from the rotated BaaLS submitter EOA
+`0x01DD…B6Bc` via `scripts/submitZkV2Claim.js`, and it succeeded:
+
+| Item | Evidence |
+|---|---|
+| proof wallet / recipient | `112xYUtf1FjQPCdNds5BXVJjcuEMeU5CKW` → `0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E` |
+| proof window | `last_activity=first_seen=980044`, `current=980056`, `threshold=10` |
+| proof/checkpoint | v2 ELF `0x003a5fbe…f986d6`; checkpoint tip 980056 / nonce 4 (fresh signature from separate signer `0x953d…D216`) |
+| proof hashes | `sourceAddressHash=0x7536f252…a1ff`, `proofHashV2=0x4ed8302d…d3ec` |
+| prover | real SP1 Groth16, 4,908,121 cycles, public values 416 bytes, 256 siblings |
+| claim tx | `0x21fdcd401dad8dc0422f115c49f07d0ac174aeefb8933a939eac86d1edfbc19f` |
+| claim block / gas / status | `337,714,391` / `904,400` / `1` |
+| `ClaimMinted` | `claimId=0x186c9b440158a51a546716464f032a739375b0ccddf82f9a49a203aab33eab58`, `to=0x9922…EB1E`, `amount=500 RESURGE` |
+| live readbacks | `totalSupply=1,002,500`; test wallet `12,500 RESURGE`; distributor minted `2,500`; V2 `latestNonce(bitcoin)=4`; `verifiedProofsV2(proofHash)=true`; `isWalletClaimed(bitcoin,112x…)=true` |
+
+BaaLS stored and counter-signed the proof; its automatic first relay (`0xd020…6283`) failed
+before the verifier repair, so the successful relay above used the same rotated BaaLS submitter
+key through the permissionless entrypoint with a fresh checkpoint. The claim is version-2,
+first-valid-claim-wins, and does not move or custody the dormant BTC; the test wallet balance
+rose from 12,000 to 12,500 RESURGE.
+
+**Service/runtime checks:** BaaLS and ChronoNode release binaries were built on the operator
+workstation (Ubuntu 24.04, glibc 2.39) and ran on Dedi (Ubuntu 26.04, glibc 2.43) after deploy:
+`baalsd` healthy on `127.0.0.1:18080` and `chrononode-cli index-activity`/`prove` executed there.
+The refreshed v2 Bitcoin activity index covers blocks 980044–980056 (47,090 leaves, root
+`0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91`) with the Esplora
+pagination/prevout fix; the 32-bit v2 ELF on Dedi matches `sha256=88255a49…3bfb7e`. The index
+was built with bounded page concurrency and synced to Dedi before proving.
 
 ## Known gaps
 
@@ -314,18 +426,20 @@ with the zk re-enable batch after the BaaLS checkpoint feed and the live proof t
 - The Resurgence ChronoNode archives only recent blocks (BTC from 980,044, DOGE from 6,497,200);
   historical last-activity is provider-backfilled, not a full genesis archive.
 - The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk path is
-  **off** (`zkProofEnabled=false` since 2026-12-13); the 10-block canary values
-  (`minThresholdBlocks=10`, `zkRewardPerClaim=500`) remain set. The 32-bit guest is rebuilt and
-  produces the golden-vector public values, but it is deliberately not on chain: it does not
-  anchor blocks to the real chain, so an empty window would let anyone mint for made-up addresses.
-  The prover also fetches every block in the dormancy window, so a five-year proof needs a sparse
-  design before the threshold is raised. The anchoring model, guest input v2 and sparse address
-  index are specified in [`zk-anchoring.md`](zk-anchoring.md) (background) and buildably in
-  [`zk-plan-v2.md`](zk-plan-v2.md) (spec: checkpoint EIP-712, SMT rules, v2 public values,
-  host/contract/BaaLS diffs, must-fail vectors, canary gates). The current zk path also has two
-  concrete hash mismatches — BaaLS uses SHA-256 for `sourceAddressHash` while the controller
-  checks keccak, and BaaLS `proofHash` omits `thresholdBlocks` — plus a local reward formula that
-  can disagree with `zkRewardPerClaim`; the plan fixes all three and requires shared golden
-  vectors.
+  a **bounded testnet v2 canary**: BTC min threshold 10 blocks, fixed 500 RESURGE bounty,
+  `zkProofEnabled=true`, `zkProofVersion=2`, V2 verifier timelock-owned, separate EOA checkpoint
+  signer, 1h freshness, `nonceLag=3`; real Groth16 proof verified and `ClaimMinted` 500 to the
+  test wallet on 2026-12-14. The initial V2 deployment's inherited `sp1Verifier` had no code; it
+  was repaired by governance and the proof re-relayed successfully. Production thresholds
+  (`262,800` BTC / `2,628,000` DOGE)
+  remain disabled because the checkpoint is trusted for index completeness until an audited
+  challenge window or two independent indexers + backfill + external audit pass
+  ([`mainnet-readiness.md`](mainnet-readiness.md)). The old v1 program IDs
+  (`0x003d5af2…1532`, `0x000820d4…63d3`) are not used on chain; the v2 program is
+  `0x003a5fbe…f986d6`.
+- The v2 activity index is a derived store rebuilt from archived/provider blocks. The public
+  Esplora endpoint allows 700 requests/hour per IP, so completing a full historical BTC/DOGE
+  archive needs a dedicated provider/node before production; the canary index covers the recent
+  13-block archive (980044–980056), not genesis history.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.

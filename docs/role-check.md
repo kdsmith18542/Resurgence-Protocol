@@ -91,6 +91,14 @@ scan of `1Enjoy…` produced a type-5 proof, BaaLS submitted tx `0x7365f28d…ac
 minted 1,200 RESURGE. The test wallet is now 12,000 and `totalResurgeMinted()` is 2,000. This
 exercised the rotated BaaLS EVM key and the new 2,000/10,000 claim policy.
 
+On 2026-12-14 the real v2 zk canary proof (wallet `112xYUtf1FjQPCdNds5BXVJjcuEMeU5CKW`) claimed
+500 RESURGE via tx `0x21fdcd401dad8dc0422f115c49f07d0ac174aeefb8933a939eac86d1edfbc19f`
+(block 337,714,391, gas 904,400, `ClaimMinted` claimId `0x186c9b44…eab58`). The test wallet is
+now **12,500 RESURGE**, `totalSupply()` is **1,002,500**, and `totalResurgeMinted()` is **2,500**.
+The proof was counter-signed by BaaLS; its automatic first relay failed because the V2 verifier
+inherited a no-code SP1 verifier address from retired v1, repaired by governance before the
+permissionless relay above. See [`testnet.md`](testnet.md).
+
 ## Key rotation — bootstrap deployer, 2026-12-13
 
 The original deployer EOA `0x42060A5Fc138ee019BC3F777B51c6490A1b881f0` still held the 990,000
