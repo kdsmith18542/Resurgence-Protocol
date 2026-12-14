@@ -313,50 +313,44 @@ forge test                                          # Foundry suites under test/
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 
-Last run on `main`, 2026-12-13: `hardhat test` **570 passing, 1 pending** (the pending case is the
+Last run on `main`, 2026-12-13: `hardhat test` **578 passing, 1 pending** (the pending case is the
 Arbitrum fork rehearsal, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test`
 **71 passing**, `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 17/17.
 
-### 9.1 Deployment does not match this build
+### 9.1 Deployment matches this build (fresh hub, 2026-12-13)
 
 `scripts/verifyDeployedBytecode.js` reads each core proxy's EIP-1967 implementation slot from chain
-and compares the deployed code with this repository's artifacts. Against the Arbitrum Sepolia hub
-(`subgraph/subgraph.yaml` addresses) on 2026-12-13: **1 of 8 match exactly** — only
-`ResurgenceTimelockController`, which is also the only one with neither immutables nor an upgrade
-path, so the method is sound and the other seven genuinely differ.
+and compares the deployed code with this repository's artifacts. It masks each immutable's byte
+ranges (from the build-info's `immutableReferences`) on both sides, compares the CBOR metadata
+trailer separately, and checks that every UUPS implementation's `__self` immutable equals its own
+address (`scripts/lib/bytecodeCompare.js`, covered by `test/BytecodeCompare.test.js`).
 
-A length or metadata difference cannot by itself say *why*, so the deployed code was probed for
-selectors that only exist in recent source:
+Against the fresh Arbitrum Sepolia hub (`subgraph/subgraph.yaml` addresses), 2026-12-13:
+**8 of 8 run this repository's code**, with identical metadata trailers, so the source text is the
+same as well as the opcodes.
 
-| Probe | Deployed |
-| --- | --- |
-| `LegacyClaimRegistry_SourceTxAlreadyConsumed(bytes32)` (added with the source-tx replay guard) | **absent** |
-| `MAX_REWARD_RATE()` (added with the reward-rate bound) | **absent** |
-| `ClaimMinted(bytes32,address,uint256)` (long-standing) | present |
-| `stake(uint256,address)` (long-standing) | present |
-| `mintForRelay(address,uint256,address,uint256)` (Phase E relay path) | **absent** on the distributor implementation |
-| `mintForBridge(address,uint256)` (CCIP mint path) | **absent** on the distributor implementation |
-| `verifyAndMint(bytes,bytes)` (direct SP1 path) | **absent** on the distributor implementation |
-| `setRelayLimits(uint256,uint256,uint256)` / `maxRelayMintPerTx()` | **absent** on the distributor implementation |
-| `submitDormancyProof(...)` / `sp1DormancyVerifier()` | present on the distributor implementation |
+| Contract | Address checked | Result |
+| --- | --- | --- |
+| ResurgeToken | impl `0xDe9B79F8…c7eD` | same code; `__self` = impl |
+| StakingPoolManager | impl `0x16481b08…7C66` | same code; `__self` = impl |
+| RewardDistributor | impl `0xf1B2F0b8…1421` | same code; `__self` = impl |
+| ResurgenceGovernance | `0x3BA43307…c3f3` | same code; `_token` = ResurgeToken, `stakingPool` = ResurgeStakingPool, chain id 421614 |
+| ResurgenceTimelockController | `0xe404D4A4…792B` | exact |
+| ResurgeStakingPool | impl `0x261b5D4B…3b97` | same code; `__self` = impl |
+| NonEvmStakingPool | impl `0x2A6368Df…3c9c` | same code; `__self` = impl |
+| LegacyClaimRegistry | impl `0x095dcD59…9E72` | same code; `__self` = impl |
 
-The last five rows come from probing the deployed `RewardDistributor` implementation
-(`0x1CAcC32F…bFBe`) for the selectors in this build. So the live distributor is not merely an older
-build of the same feature set: the relay, CCIP-mint and direct-SP1 paths that this audit package
-describes were added after the deployment and do not exist on chain at all. A review of those paths
-is still valuable, but it is a review of future code, not of the running testnet.
+`DormancyRewardController`, `SP1DormancyVerifier` and the DEADTEST pool are not in the subgraph
+manifest and so are not covered by this run.
 
-So the live deployment **predates the hardening in this repository**: the epoch cap, source-replay
-guard, rate bound, boost ceiling and retirement guard are all in this source and not on chain.
-Two consequences, both of which matter for the engagement:
+The earlier 1-of-8 result was against the retired v4 hub. Selector probes then showed that
+deployment predated the hardening (no `LegacyClaimRegistry_SourceTxAlreadyConsumed`, no
+`MAX_REWARD_RATE()`, and no relay, CCIP-mint or direct-SP1 paths on the distributor). The old
+script could not mask immutables, so it would also have flagged a correct deployment; the fresh
+hub needed the masking to show that it matches.
 
-1. The audit covers code that is **not yet deployed**. That is the normal direction of travel
-   (audit, then deploy) — but a reviewer must not treat the testnet hub as a rehearsal of this
-   revision, and Phase B's "live verification" items in `TODO.md` cannot be confirmed against it.
-2. A redeploy of this revision is required before the testnet hub can be cited as evidence that the
-   fixes behave as tested.
-
-Re-run after any deploy: `RPC_URL=<arbitrum-sepolia-rpc> node scripts/verifyDeployedBytecode.js`.
+Re-run after any deploy or upgrade: `RPC_URL=<arbitrum-sepolia-rpc> node scripts/verifyDeployedBytecode.js`
+(exits 1 if any executable code differs).
 
 ## 10. Contact
 
