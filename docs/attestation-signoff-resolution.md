@@ -1,10 +1,11 @@
 # Attestation path governance resolution (mainnet gate 8)
 
-> **Status: DRAFT — NOT ADOPTED.** Mainnet readiness gate 8 remains open. This document contains
-> the exact resolution text to be adopted by governance after review. Do **not** save it as the
-> `ATTESTATION_SIGNOFF` evidence file until the vote/proposal has actually been executed and the
-> adoption record at the bottom is filled with real transaction hashes. Do not enable
-> `DORMANCY_ORACLE_ROLE` or `RELAY_MINTER_ROLE` on mainnet in the meantime.
+> **Status: PROJECT DECISION — OPTION A SELECTED (2026-12-14); GOVERNANCE ADOPTION PENDING.**
+> Mainnet readiness gate 8 remains open until governance formally adopts the resolution below.
+> This document contains the exact resolution text to be adopted by governance after review. Do
+> **not** save it as the `ATTESTATION_SIGNOFF` evidence file until the vote/proposal has actually
+> been executed and the adoption record at the bottom is filled with real transaction hashes. Do
+> not enable `DORMANCY_ORACLE_ROLE` or `RELAY_MINTER_ROLE` on mainnet in the meantime.
 
 ## Purpose
 
