@@ -260,6 +260,24 @@ so the fast-cycle testnet governance keeps working (fund tx
 `0x82b7cd1f4238d26bc131fa69923e95360cf9620ffe7a11ddd10c4457da1f3671`). The mainnet deployment
 repeats this at launch with the production treasury as beneficiary.
 
+### 4.5 Dormancy bounty model [DECIDED 2026-12-14]
+
+ZK dormancy claims are a **bounty**, not an owner distribution. The first valid claim for a source
+wallet receives the fixed RESURGE reward; the claimant does **not** receive the dormant wallet, its
+assets, custody, or ownership. This is intentional: the protocol targets abandoned or lost-key
+wallets, so requiring a source-key signature would exclude the core case. The owner-signed
+`SignatureDormancyProof` (type 4) remains available for owners who can sign.
+
+Product and legal requirements:
+
+- UI label: **“Dormancy bounty — first valid claim wins”**; show the fixed reward, never the
+  dormant wallet's balance, and state that claiming does not transfer the dormant coins.
+- Terms: no assignment of the dormant assets; the reward is protocol tokens; sanctions and legal
+  review apply to the recipient.
+- One claim per source wallet; the fixed reward and epoch caps bound abuse.
+- If an owner-only mode is ever required, add a separate claim type/allowlist; do not change the
+  bounty path.
+
 ---
 
 ## 5. Treasury fee disclosure

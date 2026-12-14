@@ -198,6 +198,11 @@ echo | openssl s_client -connect resurge.cc:443 -servername resurge.cc \
 
 ## ZK canary status
 
+The v2 plan (2026-12-14) decides the claim model is a **dormancy bounty**: the first valid claim
+wins, there is no source-key ownership proof, the reward is the fixed RESURGE bounty, and the
+claimant never receives the dormant wallet or its assets. The UI/terms must label it
+“Dormancy bounty — first valid claim wins”; see [`zk-plan-v2.md`](zk-plan-v2.md) §1.1.
+
 The zk policy is armed for a **testnet canary**, not production: governance tx
 `0xe87aabddf15a5baa9e154ff7b87d81d414facf2bf13fb9c1d3b10faee2bdfcfb` set
 `minThresholdBlocks(bitcoin)=10`, `zkRewardPerClaim(bitcoin)=500`, and `zkProofEnabled=true`.

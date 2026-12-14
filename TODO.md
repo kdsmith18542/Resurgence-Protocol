@@ -111,18 +111,23 @@ Order: in-repo contract changes first, so the audit sees frozen code; sibling-re
   [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) (background: [`docs/zk-anchoring.md`](docs/zk-anchoring.md)).
   [ ] Fix the current zk-path hash mismatches before anything else: BaaLS uses SHA-256 for
   `sourceAddressHash` while the controller checks keccak, and BaaLS `proofHash` omits
-  `thresholdBlocks`; both are specified in §0.1/§4.2 of the plan. [ ] Guest v2 + host v2:
-  BAA​LS-signed checkpoint (coverage `indexedFrom/indexedHeight`, 1h max age, monotonic nonce) +
-  sparse last-activity SMT (depth 256, canonical wallet strings, empty leaf always fails); one v2
-  `abi.encode` blob (keep v1 encoder for regression). [ ] 32-bit Docker build (`sp1:v3.4.0`,
-  `riscv32im`), program ID from `cargo prove vkey`, V2 verifier deployment (timelock-owned,
-  ECDSA checkpoint signer). [ ] Controller/registry upgrade to V2 + extended `proofHash` +
-  `zkProofVersion` gating (`checkUpgrades.js` green). [ ] BaaLS checkpoint endpoint + V2 submitter
-  (EVM ECDSA key, registry `zkRewardPerClaim`, no local reward formula). [ ] Twin golden vectors
-  (hashes, SMT, EIP-712) + must-fail guest vectors + Sepolia V2 `ClaimMinted`. [ ] Governance
-  re-enable on canary only (`minThresholdBlocks=10`, `zkRewardPerClaim=500`, `zkProofEnabled=true`,
-  `minDormancySeconds=0`). Keep zk off until all are done; production 262,800 needs backfill +
-  audit first
+  `thresholdBlocks`; both are specified in §0.1/§4.2 of the plan. [ ] Claim model is a **dormancy
+  bounty**: first valid claim wins, no source-key proof, UI/terms label “Dormancy bounty — first
+  valid claim wins” and state that claiming does not transfer the dormant assets. Owner-only mode,
+  if ever required, is a separate claim type. [ ] Guest v2 + host v2: BaaLS-signed checkpoint
+  (coverage `indexedFrom/indexedHeight`, production 10–15 min max age with a 1h hard cap,
+  `nonceLag=3`) + sparse last-activity SMT (depth 256, canonical wallet strings, 1–128 byte
+  wallets, empty leaf always fails); one v2 `abi.encode` blob (keep v1 encoder for regression).
+  [ ] 32-bit Docker build (`sp1:v3.4.0`, `riscv32im`), program ID from `cargo prove vkey`, V2
+  verifier deployment (timelock-owned) with a **separate** checkpoint signer: EOA on testnet,
+  EIP-1271 Safe 2-of-3 on production; the claim submitter key never signs checkpoints.
+  [ ] Controller/registry upgrade to V2 + extended `proofHash` + `zkProofVersion` gating
+  (`checkUpgrades.js` green). [ ] BaaLS checkpoint endpoint + V2 submitter (checkpoint signer,
+  registry `zkRewardPerClaim`, no local reward formula). [ ] Twin golden vectors (hashes, SMT,
+  EIP-712/1271) + must-fail guest vectors + Sepolia V2 `ClaimMinted`. [ ] Governance re-enable on
+  canary only (`minThresholdBlocks=10`, `zkRewardPerClaim=500`, `zkProofEnabled=true`,
+  `minDormancySeconds=0`). [ ] Before 262,800: challenge window (24–72h + bond) or two independent
+  indexers, backfill, and audit. Keep zk off until all are done
 7. **Sibling-repo hygiene.** [x] Merge ChronoNode PR #7 (tracked `Cargo.lock`, CI audit). [x] Merge BaaLS PR #28 (CI fixes and the round-robin consensus fix); merged as `a505457`, full CI green. [x] Clear the BaaLS advisories with major upgrades: `tiny_http_dh` replaces `tiny_http` (rustls 0.23), `k256` 0.14, `ed25519-dalek` 3.0, `lru` 0.18, and refreshed tokio/rustix; `cargo audit` reports 0 vulnerabilities (5 allowed warnings). [ ] Clear the remaining ChronoNode 14 documented in `.cargo/audit.toml` (ethers → alloy, reqwest 0.12, sqlx, `object_store`, `utoipa-swagger-ui`, `ed25519-dalek`). [x] Redeploy `baalsd` to dedi from master (`a505457`, binary sha256 `c02453c4…bacc6`); service active, health 200, backup kept.
 
 ### ⛔ Launch blockers from the December 2026 review
@@ -182,6 +187,17 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
 - Sparse zk proofs: address index proof. ChronoNode commits a per-address activity Merkle root at each checkpoint, and the guest proves no entry exists after the last activity.
 - dedi listeners: bind `baalsd` (18080) and `chrononode-cli` (18100) to 127.0.0.1. **Done 2026-12-13.**
 - Spokes: redeploy one testnet spoke now to keep the relay and CCIP paths exercised before the audit.
+
+**Decided 2026-12-14 (zk v2 plan review):**
+- Claim model: **dormancy bounty** — first valid claim wins; no source-key ownership proof; the
+  claimant receives the fixed RESURGE bounty, never the dormant assets. UI/terms must say so.
+  An owner-only mode, if ever required, is a separate claim type/allowlist.
+- Checkpoint signer: **separate from the claim submitter**; EOA on testnet, EIP-1271 Safe
+  2-of-3 on production. The submitter key never signs checkpoints.
+- Checkpoint freshness: 10–15 min on production, 1 hour hard cap; `nonceLag=3` so an in-flight
+  proof is not invalidated by the next checkpoint.
+- Production gate: a challenge window (24–72h + bond) or two independent indexers before the
+  262,800 threshold; the 500 RESURGE canary may skip it.
 
 The options weighed for each decision are kept in git history and in [`docs/contract-reviews.md`](docs/contract-reviews.md); the work plan above turns them into tasks.
 

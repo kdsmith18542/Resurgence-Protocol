@@ -2,7 +2,7 @@
 
 > **Status: plan, not yet implemented. zk stays off until this lands.**
 >
-> - Background and threat sketch: [`zk-anchoring.md`](zk-anchoring.md).
+> - Background: [`zk-anchoring.md`](zk-anchoring.md).
 > - This file is the source of truth: exact structs, hashes, SMT rules, guest checks,
 >   host/contract/BaaLS diffs, must-fail vectors, canary gates, rollout.
 > - Testnet only. Fresh hub is Arbitrum Sepolia (`docs/testnet.md` §Contracts).
@@ -33,50 +33,84 @@
 These guarantee failure even with a valid proof and must be fixed in the same change:
 
 1. **`sourceAddressHash` hash mismatch.** BaaLS `encode_submit_zk_dormancy` uses
-   `SHA256(address)` (`src/evm_submitter.rs:201-206`); `DormancyRewardController.verifyZkProof`
-   checks `keccak256(abi.encodePacked(walletAddress))` (`DormancyRewardController.sol:253`).
+   `SHA256(address)` (`src/evm_submitter.rs`); `DormancyRewardController.verifyZkProof` checks
+   `keccak256(abi.encodePacked(walletAddress))`.
 2. **`proofHash` hash mismatch.** BaaLS uses
    `SHA256("proof:", chain_id, address, dormant_since, current)` and omits `threshold_blocks`
-   (`src/oracle.rs:208-216`); the controller checks
-   `keccak256(abi.encodePacked(chain, address, dormant_since, current, threshold))`
-   (`DormancyRewardController.sol:263-271`).
+   (`src/oracle.rs`); the controller checks
+   `keccak256(abi.encodePacked(chain, address, dormant_since, current, threshold))`.
 3. **Reward mismatch risk.** BaaLS computes `rewardAmount` from a local multiplier table
-   (`src/evm_submitter.rs:254-280`); the registry requires exact
-   `zkRewardPerClaim(chain)` (`LegacyClaimRegistry.sol:424-426`). For a 5-year BTC window the
-   local table yields 2000, not the governance value.
+   (`src/evm_submitter.rs`); the registry requires exact `zkRewardPerClaim(chain)`. For a 5-year
+   BTC window the local table yields 2000, not the governance value.
 4. **Signer mismatch risk.** `OracleAttestation.baals_signature` is ed25519
-   (`src/oracle.rs:171-235`); the checkpoint must be ECDSA over EIP-712 from the BaaLS EVM key
-   (`0x01DD…B6Bc`), a separate signature.
-5. **Self-attested fields.** `dormancySeconds` and `confidenceTier` are supplied by the
-   claimant; BaaLS derives seconds from a block-time heuristic (`src/evm_submitter.rs:245-252`).
-   v2 must not rely on them for security.
+   (`src/oracle.rs`); the checkpoint must be ECDSA/EIP-1271 from a **separate checkpoint signer**,
+   not the claim submitter key.
+5. **Self-attested fields.** `dormancySeconds` and `confidenceTier` are supplied by the claimant;
+   BaaLS derives seconds from a block-time heuristic. v2 must not rely on them for security.
 6. **Index freshness/replay.** A checkpoint can be replayed after a wallet becomes active again
-   unless the contract enforces freshness and a monotonic nonce, and the root must cover the
+   unless the contract enforces freshness and a bounded nonce window, and the root covers the
    claimed window start and end (`indexedFromHeight`, `indexedHeight`).
 7. **Address canonicalization.** The SMT key and one-claim-per-wallet marker use the wallet
    string; alternate encodings of the same address would be separate keys. Canonicalize per
    chain before hashing.
 
+### 0.2 Decisions taken 2026-12-14
+
+- **Claim model: dormancy bounty.** First valid claim wins; no source-key ownership proof; the
+  claimant receives the fixed RESURGE bounty, never the dormant assets. See §1.1.
+- **Checkpoint signer is separate from the claim submitter.** The verifier accepts an EOA or an
+  EIP-1271 contract (Safe); testnet may run 1-of-1, production uses 2-of-3. The submitter key
+  never signs checkpoints.
+- **Freshness:** production `maxCheckpointAge=10–15 min`, hard contract cap 1 hour; testnet
+  1 hour. `nonceLag=3` so an in-flight proof is not invalidated by the next checkpoint.
+- **Production gate:** above the canary, zk claims require a challenge/delay or two independent
+  indexers. The 500 RESURGE canary may skip the challenge; 262,800 may not.
+
 ## 1. Architecture
 
-**BAA​LS-signed checkpoint + sparse last-activity proof.** The guest proves dormancy logic
+**BaaLS-signed checkpoint + sparse last-activity proof.** The guest proves dormancy logic
 *given* a signed checkpoint; it does not re-derive chain history.
 
 - BaaLS/ChronoNode publish a per-chain checkpoint:
   `(sourceChainId, tipHeight, tipHash, indexedFromHeight, indexedHeight, activityRoot,
-  checkpointTime, nonce)`, EIP-712 signed by timelock-authorized ECDSA signers (initially the
-  rotated EVM submitter `0x01DD…B6Bc`; single signer is an explicit interim risk).
+  checkpointTime, nonce)`, EIP-712 signed by a timelock-authorized EOA or EIP-1271 Safe.
 - ChronoNode maintains a per-chain SMT `canonicalAddress → (lastActivity, firstSeen)`. The guest
   verifies one inclusion proof against `activityRoot`.
-- Contract verifies: ECDSA signature → freshness/coverage/nonce → SP1 Groth16 proof over v2
-  public values → policy/epoch/replay checks → mint.
+- Contract verifies: signature → coverage/freshness/nonce → SP1 Groth16 proof over v2 public
+  values → policy/epoch/replay checks → mint.
 - Trust: the signer is trusted for **data availability and index completeness** (same class as
   the attested path); zk proves the dormancy computation and binds the claimant's address to the
-  signed root. This is strictly stronger than type-5 attested claims and proves in seconds for
-  both 10 and 262,800 blocks.
+  signed root. This is strictly stronger than type-5 attested claims and proves in seconds to
+  minutes (CPU/GPU dependent) for both 10 and 262,800 blocks.
 
 Non-goals v2.0: trustless header relay, Scrypt in-guest, cross-chain spoke proofs, mainnet
 thresholds. Bitcoin PoW is v2.1 defense-in-depth only; Dogecoin stays checkpoint-anchored.
+
+### 1.1 Claim model: dormancy bounty
+
+**Decision: bounty, not owner-only.** The first valid claim for a source wallet receives the
+fixed RESURGE reward. The claimant does **not** receive the dormant wallet, its assets, custody,
+or ownership; the bounty is for finding and proving dormancy.
+
+Why:
+
+- The protocol's premise is abandoned or lost-key wallets. Requiring a source-key signature
+  would exclude the core case and duplicate the existing `SignatureDormancyProof` (type 4)
+  owner-signed path.
+- The reward is fixed and epoch-capped; the proof is of dormancy, not ownership.
+- One claim per source wallet prevents double payment. The first valid claimant wins by design;
+  front-running is the bounty mechanism, not a bug.
+
+Required labeling:
+
+- UI: **“Dormancy bounty — first valid claim wins”**; show the fixed RESURGE reward, never the
+  dormant wallet's balance; state that claiming does not transfer the dormant coins.
+- Docs/terms: no ownership or assignment of the dormant assets; the reward is protocol tokens;
+  sanctions/legal review for the recipient; the owner-signed type 4 remains available.
+- If an owner-only mode is ever required, add a **separate claim type/allowlist**, not a change
+  to the bounty path.
+- The `ZkDormancyProof` enum comment and any UI copy must say **oracle-anchored**, not
+  “trustless”; the proof is trustless only for the dormancy computation, not for the checkpoint.
 
 ## 2. Checkpoint
 
@@ -103,32 +137,44 @@ ZkCheckpoint(bytes32 sourceChainId,uint64 tipHeight,bytes32 tipHash,uint64 index
              uint64 indexedHeight,bytes32 activityRoot,uint64 checkpointTime,uint64 nonce)
 ```
 
+Signer:
+
+- `address public checkpointSigner;` set by the timelock. It may be an EOA (testnet 1-of-1) or an
+  EIP-1271 contract (Safe, production 2-of-3).
+- `_isValidCheckpointSignature(digest, signature)`: if `checkpointSigner.code.length > 0`, call
+  `IERC1271.isValidSignature(digest, signature)` and require `0x1626ba7e`; otherwise
+  `ECDSA.tryRecover(digest, signature) == checkpointSigner`.
+- The claim-submitter key (`DORMANCY_ORACLE_ROLE`) is a different key and never signs checkpoints.
+- `CheckpointSignerUpdated(address)` event; zero address rejected.
+
 Contract checks, all mandatory:
 
 ```text
-signer = ECDSA.tryRecover(checkpointDigest(checkpoint), signature); require(checkpointSigners[signer])
+_isValidCheckpointSignature(checkpointDigest(checkpoint), signature)
 checkpoint.sourceChainId == claim.sourceChainId
 checkpoint.tipHeight == checkpoint.indexedHeight          // v2.0, no lagged root
 checkpoint.indexedHeight >= claim.currentBlock            // root covers the claimed end
 checkpoint.indexedFromHeight <= claim.dormantSinceBlock   // root covers the claimed start
 checkpoint.tipHash != 0 && checkpoint.activityRoot != 0
 checkpoint.checkpointTime <= block.timestamp
-block.timestamp - checkpoint.checkpointTime <= maxCheckpointAge  // recommend 1 hour
-checkpoint.nonce >= latestNonce[sourceChainId]; latestNonce[sourceChainId] = checkpoint.nonce
+block.timestamp - checkpoint.checkpointTime <= maxCheckpointAge
+checkpoint.nonce + nonceLag >= latestNonce[sourceChainId] // bounded window, not strict latest
+latestNonce[sourceChainId] = max(latestNonce[sourceChainId], checkpoint.nonce)
 ```
 
-`maxCheckpointAge` recommendation: **1 hour** on testnet and mainnet, with BaaLS publishing at
-least every 30 minutes. This bounds the window in which a wallet can become active after the
-checkpoint but before the claim. `latestNonce` forces the newest signed checkpoint; an older one
-is rejected even if it is still within the age window. A future `checkpointTime` reverts (Solidity
-0.8 underflow) and is rejected explicitly for clarity.
+- `maxCheckpointAge`: settable 5 minutes–1 hour. Production 10–15 minutes; testnet 1 hour.
+  Publish at least every 5–10 minutes in production. If proving takes longer than the age, the
+  proof is stale; optimize or accept a documented trade-off, do not silently extend the cap.
+- `nonceLag`: settable 0–10, default 3. This prevents the next checkpoint from invalidating an
+  in-flight proof while still rejecting old checkpoints. `nonceLag=0` is strict latest. Set it
+  to at least `ceil(maxCheckpointAge / checkpointInterval)` so a proof that is still fresh by age
+  cannot be rejected by the lag alone.
 
 ## 3. Activity SMT
 
 Per chain, one tree:
 
 - Key: `keccak256(abi.encode(bytes32 sourceChainId, string canonicalWallet))`.
-  Canonicalization is part of the protocol, §3.1.
 - Leaf: `keccak256(abi.encode(uint64 lastActivity, uint64 firstSeen))`.
 - Empty leaf: `bytes32(0)`. The guest **always rejects an empty leaf**; `firstSeen != 0` is
   mandatory. This stops invented-address sybils.
@@ -140,6 +186,8 @@ Per chain, one tree:
   `h_{i+1} = keccak256(h_i || sibling_i)` if bit `i` is 0, else
   `keccak256(sibling_i || h_i)`. Root = `h_256`.
 - Sibling encoding: 32-byte values, 0x-prefixed lowercase hex in JSON, raw bytes in the guest.
+- Wallet string length: 1–128 bytes, validated in the guest, verifier, and registry. Reject
+  empty/oversized input to avoid griefing and ambiguous encodings.
 
 ### 3.1 Canonical wallet strings
 
@@ -164,10 +212,13 @@ that starts after the claimed dormancy start is rejected. `indexedHeight >= curr
 the root covers the claimed end. v2.0 requires `tipHeight == indexedHeight`; a lagged-root mode is
 future work.
 
-Operationally the SMT contains every address seen in the retained archive (tens of millions for a
-full Bitcoin history). It is a derived store, rebuilt incrementally; proofs are 8 KB. Addresses
-older than the archive are backfilled from providers before signing. If the index cannot cover a
-claim's start, the claim is rejected rather than guessed; this is the safe failure mode.
+Operationally the SMT contains every address seen in the retained archive. For Bitcoin that can be
+tens to hundreds of millions of non-empty leaves and tens to hundreds of GB of hashes; proofs are
+8 KB. It is a derived store, rebuilt incrementally; addresses older than the archive are backfilled
+from providers before signing. If the full-history tree is too heavy, the fallback is a per-claim
+accumulator: ChronoNode builds a fresh tree for the claimant's history and the signer attests that
+root; this trades global completeness for per-claim work. v2.0 assumes the global tree; measure
+before production.
 
 ## 4. Public values and canonical hashes
 
@@ -218,13 +269,13 @@ Golden vectors required before implementation is accepted:
 - `expectedPublicValuesV2` bytes + keccak (Rust + Solidity twin, like `ac0bd8…68ca00`).
 - SMT key, leaf, root, and one proof for a 4-leaf test tree (depth 2) and a 256-depth vector with
   empty siblings.
-- EIP-712 checkpoint digest + signature recovery for a fixed private key (BaaLS + Solidity).
+- EIP-712 checkpoint digest + signature recovery for a fixed EOA and an EIP-1271 mock.
 
 ## 5. Guest v2
 
 ```rust
 struct GuestInputV2 {
-  source_chain_id: String, address: String,
+  source_chain_id: String, address: String, // 1..=128 bytes
   dormant_since_block: u64, current_block: u64, threshold_blocks: u64,
   recipient: String,
   tip_hash: String, activity_root: String,
@@ -237,16 +288,18 @@ No `blocks`, no `start_hash`, no `is_left`. Checks in order:
 
 1. `current >= dormant_since`, `current - dormant_since >= threshold`.
 2. `source_chain_id` valid for hub encoding; `recipient` parses as non-zero EVM.
-3. Recompute key/leaf/root from `(last_activity, first_seen)` + 256 siblings; require root equals
+3. `address.len()` in 1..=128; canonical form is the caller's responsibility, and the host/guest
+   key derivation uses the exact bytes supplied.
+4. Recompute key/leaf/root from `(last_activity, first_seen)` + 256 siblings; require root equals
    `activity_root`. Require `address_proof.len() == 256`.
-4. Require `first_seen != 0`, `first_seen <= dormant_since`,
+5. Require `first_seen != 0`, `first_seen <= dormant_since`,
    `last_activity <= dormant_since`.
-5. Require `tip_hash`/`activity_root` are 32-byte hex.
-6. Commit exactly the §4.1 blob.
+6. Require `tip_hash`/`activity_root` are 32-byte hex.
+7. Commit exactly the §4.1 blob.
 
 Must-fail vectors: empty proof, 255/257 siblings, wrong sibling order, empty leaf,
 `first_seen=0`, `last_activity > dormant_since`, wrong tip/root, wrong recipient, threshold not
-met, non-canonical address.
+met, non-canonical address, oversized wallet.
 
 `dormancySeconds` and `confidenceTier` are not security inputs in v2. The claim builder sets
 `dormancySeconds=0`, `confidenceTier=1`, and `lastSeenTimestamp=checkpointTime` (informational);
@@ -258,8 +311,8 @@ contract enforces `thresholdBlocks` via the verifier.
 ### 6.1 `SP1DormancyVerifierV2` (new, non-upgradeable, `Ownable2Step`)
 
 State: `sp1Verifier`, `dormancyProgramIdV2`, `authorizedCallers`, `minThresholdBlocks`,
-`checkpointSigners`, `maxCheckpointAge`, `latestNonce`, `verifiedProofsV2`. Setters are
-`onlyOwner`; `maxCheckpointAge` is bounded to 5 minutes–7 days (recommended 1 hour).
+`checkpointSigner`, `maxCheckpointAge`, `nonceLag`, `latestNonce`, `verifiedProofsV2`. Setters are
+`onlyOwner`; `maxCheckpointAge` is bounded to 5 minutes–1 hour; `nonceLag` to 0–10.
 
 ```solidity
 function verifyDormancyProofV2(
@@ -271,10 +324,11 @@ function verifyDormancyProofV2(
 ) external returns (bytes32 proofHash);
 ```
 
-Checks: §2, §4; plus `recipient != 0`, `threshold >= minThresholdBlocks[sourceChainId]`,
-`lastActivity <= dormantSince`, `firstSeen != 0 && firstSeen <= dormantSince`,
+Checks: §2, §4; plus `recipient != 0`, `walletAddress` length 1–128,
+`threshold >= minThresholdBlocks[sourceChainId]`, `lastActivity <= dormantSince`,
+`firstSeen != 0 && firstSeen <= dormantSince`,
 `keccak(publicInputs) == keccak(expectedPublicValuesV2(...))`, SP1 verify, proofHash replay guard.
-`checkpointDigest` is public for tests/BaaLS.
+`checkpointDigest` is public for tests/BaaLS. `IERC1271` support is required for a Safe signer.
 
 ### 6.2 Registry and controller (UUPS upgrade, append-only)
 
@@ -284,24 +338,39 @@ Checks: §2, §4; plus `recipient != 0`, `threshold >= minThresholdBlocks[source
   `checkpointSignature`. Both keep the policy, fixed reward, claim-ID, consumed proof/tx, and
   epoch checks. The V2 claim's `proofHash` must equal `proofHashV2`.
 - v2.0 sets `zkProofVersion=2` and never sets 1. The V1 entrypoint stays in the ABI but reverts
-  `ZkProofVersionMismatch`; the V1 verifier is not wired to the distributor. This avoids a
-  half-live V1 path.
+  `ZkProofVersionMismatch`; the V1 verifier is not wired to the distributor.
 - Controller: add `verifyZkProofV2` mirroring `verifyZkProof`, calling the V2 verifier and
   enforcing the canonical `sourceAddressHash`, the extended proof hash, and `claimedWallets`.
   The V1 function remains but is unreachable under version 2.
 - Distributor: the direct `verifyAndMint` path remains V1 and is **role-unheld/deprecated** when
-  V2 is active. The V2 verifier authorizes the controller (and only the controller in v2.0); the
-  distributor's `sp1DormancyVerifier` points at V2 so the old path fails closed. There is no V2
-  direct-mint path in v2.0.
+  V2 is active. The V2 verifier authorizes the controller only; the distributor's
+  `sp1DormancyVerifier` points at V2 so the old path fails closed. There is no V2 direct-mint
+  path in v2.0.
 - Add `ISP1DormancyVerifierV2.sol`; do not overload the V1 interface.
 - Storage: registry appends one mapping; controller adds no state. `scripts/checkUpgrades.js`
   must pass for both proxies.
 
-### 6.3 Policy constraints
+### 6.3 Policy precedence
 
-`zkProofEnabled` remains the on/off switch. For `zkProofVersion==2`, the registry requires
+Both gates must be true for a V2 claim: `zkProofVersion[chain] == 2` selects the implementation,
+and `policy.zkProofEnabled == true` is the policy kill switch. Governance sets both in one
+proposal; either false reverts. For `zkProofVersion==2`, the registry requires
 `policy.minDormancySeconds == 0` (rely on the proven block threshold) and
 `claim.rewardAmount == zkRewardPerClaim[chain]`. `confidenceTier` is informational only.
+
+### 6.4 Production challenge/delay (mainnet gate)
+
+Above the 500 RESURGE canary, zk claims must not mint immediately on a signer's root. Add one of:
+
+- **Challenge window:** a `ZkClaimChallenge` (or controller pending state) with a 24–72 hour
+  `challengePeriod` and a bond. Anyone can submit a newer checkpoint + SMT proof showing
+  `lastActivity > dormantSince`; the claim is cancelled and the bond goes to the challenger.
+  Release and mint only after the period.
+- **Two independent indexers:** require two independent operators to sign the same checkpoint
+  root via the EIP-1271 Safe, with different infrastructure.
+
+Recommendation: challenge window for production; the canary may skip it. This is the mitigation
+for a compromised or mistaken indexer; a multisig alone does not prove completeness.
 
 ## 7. ChronoNode changes
 
@@ -323,11 +392,12 @@ Checks: §2, §4; plus `recipient != 0`, `threshold >= minThresholdBlocks[source
 - New `POST /oracle/checkpoint` (loopback/authenticated, rate-limited): accepts
   `{source_chain_id, tip_height, tip_hash, indexed_from_height, indexed_height, activity_root}`,
   validates coverage (`indexed_from <= indexed_height`, `tip_height == indexed_height`), assigns
-  `checkpointTime = now` and `nonce = last + 1`, signs the EIP-712 checkpoint with the **EVM
-  submitter ECDSA key**, and returns `{checkpoint, signature}`. Persist under
-  `oracle:checkpoint:{chain}:{nonce}`; publish a feed for auditors.
+  `checkpointTime = now` and `nonce = last + 1`, signs the EIP-712 checkpoint with the
+  **checkpoint signer** (EOA or Safe/EIP-1271; separate from the claim submitter key), and
+  returns `{checkpoint, signature}`. Persist under `oracle:checkpoint:{chain}:{nonce}`; publish a
+  feed for auditors.
 - Keep the ed25519 `OracleAttestation` signature separate; do not reuse it as the checkpoint
-  signature.
+  signature and do not reuse the submitter key for checkpoints.
 - `evm_submitter`: V2 calldata builder uses the canonical hashes in §4.2, reads
   `zkRewardPerClaim(chain)` from the registry (no local reward formula for zk), sets
   `dormancySeconds=0`, `lastSeenTimestamp=checkpointTime` (informational), and passes
@@ -337,15 +407,16 @@ Checks: §2, §4; plus `recipient != 0`, `threshold >= minThresholdBlocks[source
 ## 9. Tests and gates (all green before `zkProofEnabled=true`)
 
 - Hash alignment: Rust/Solidity/BaaLS golden vectors for `sourceAddressHash`, `proofHashV2`,
-  `expectedPublicValuesV2`, EIP-712 digest/signature.
+  `expectedPublicValuesV2`, EIP-712 digest/signature (EOA and EIP-1271 mock).
 - SMT: 4-leaf depth-2 vector + 256-depth vector; canonicalization (uppercase bech32 vs lowercase;
-  base58 case); empty leaf and wrong sibling failures.
+  base58 case); empty leaf and wrong sibling failures; wallet length 0/129 rejected.
 - Guest: valid proof passes; ten must-fail vectors above fail; `sp1_execute` through the real
   32-bit ELF.
-- Contracts: wrong signer, stale checkpoint, future `checkpointTime`, replayed nonce, indexedFrom
-  after dormantSince, indexedHeight before current, empty leaf, invented address, wrong
-  tip/root, second block-range for the same wallet (controller and distributor), epoch caps,
-  `zkProofVersion` gating, `minDormancySeconds>0` rejected for v2. `checkUpgrades` green.
+- Contracts: wrong EOA/Safe signer, stale checkpoint, future `checkpointTime`, nonce outside the
+  lag window, indexedFrom after dormantSince, indexedHeight before current, empty leaf, invented
+  address, wrong tip/root, second block-range for the same wallet (controller and distributor),
+  epoch caps, `zkProofVersion` gating, `minDormancySeconds>0` rejected for v2.
+  `checkUpgrades` green.
 - E2E Sepolia: non-mock `prove v2` (10-block) → BaaLS submit → `ClaimMinted`; balances,
   `isWalletClaimed`, subgraph indexing.
 - Live: `auditLiveAuthority.js` 0 failures; `verifyDeployedBytecode.js`; `cargo audit` clean.
@@ -354,15 +425,17 @@ Checks: §2, §4; plus `recipient != 0`, `threshold >= minThresholdBlocks[source
 
 1. ChronoNode v2 (index + guest + host); 32-bit build; `cargo prove vkey`; update `VKEY`.
 2. BaaLS checkpoint endpoint + V2 submitter; deploy `baalsd` from merged master; health 200.
-3. Deploy V2 verifier; transfer ownership to timelock and have the timelock accept; authorize
-   the controller; set signer/age/program ID.
+   Test with an EOA checkpoint signer first, then a 2-of-3 Safe.
+3. Deploy V2 verifier; transfer ownership to timelock and have the timelock accept; authorize the
+   controller; set checkpoint signer/age/nonce lag/program ID.
 4. UUPS-upgrade registry/controller (one governance batch); wire the distributor verifier to V2;
    set `zkProofVersion(bitcoin)=2`.
 5. Governance: `minThresholdBlocks(bitcoin)=10`, `zkRewardPerClaim=500`,
    `zkProofEnabled=true`, `minDormancySeconds=0`.
-6. Real V2 proof + claim; record all txs, `ClaimMinted`, implementations in `docs/testnet.md`.
-7. Monitor one full 6h ingest cycle; only then consider 262,800 (separate proposal, audit/backfill
-   gates).
+6. UI/docs/terms: label “Dormancy bounty — first valid claim wins”; no dormant-asset custody.
+7. Real V2 proof + claim; record all txs, `ClaimMinted`, implementations in `docs/testnet.md`.
+8. Monitor one full 6h ingest cycle; only then consider 262,800 (separate proposal, challenge
+   window/independent indexers, audit/backfill gates).
 
 Rollback: `zkProofEnabled=false` (one proposal); rotate the V2 program ID/signer; no proxy
 rollback needed because V1 remains but is version-gated.
@@ -372,13 +445,13 @@ rollback needed because V1 remains but is version-gated.
 | Threat | Mitigation | Residual |
 |---|---|---|
 | Invented address, empty leaf | Guest + contract require `firstSeen!=0`; empty leaf fails | None if tested |
-| Checkpoint forgery | Timelock-managed ECDSA signers; EIP-712 bound to V2 verifier + hub chain | Single signer interim; multisig before mainnet |
-| Old-checkpoint replay after re-activation | `latestNonce`, 1h `maxCheckpointAge`, `tipHeight==indexedHeight`, epoch caps | Signer withholding a newer checkpoint; monitor feed |
-| Partial/stale index | `indexedFromHeight <= dormantSince`, `indexedHeight >= current`, `tipHeight==indexedHeight` | Signer lies about coverage; multisig + audit |
+| Checkpoint forgery | Separate EOA/EIP-1271 Safe signer; EIP-712 bound to V2 verifier + hub chain | Single signer on testnet; Safe on production |
+| Old-checkpoint replay after re-activation | `nonceLag`, 10–15 min `maxCheckpointAge`, `tipHeight==indexedHeight`, epoch caps | Signer withholding a newer checkpoint; monitor feed |
+| Partial/stale index | `indexedFromHeight <= dormantSince`, `indexedHeight >= current`, `tipHeight==indexedHeight`; production challenge/independent indexers | Signer lies about coverage; challenge/Safe + audit |
 | Prover lies about activity given honest root | SMT proof is guest-verified; contract binds root/tip/leaf fields | None |
 | Address-encoding double claim | Canonicalization + one-claim key on canonical string | Chain-specific canonicalization bugs; test vectors |
 | Self-attested dormancy seconds/tier | Ignored for v2; policy requires `minDormancySeconds=0`; block threshold is the gate | Governance misconfiguration; test rejects |
-| Front-running a dormant wallet to attacker's recipient | Inherent bounty model; one claim per wallet, fixed reward, epoch caps | Owner-presale needs source-key proof (out of scope) |
+| Bounty front-running | Intended model: first valid claim wins; one claim per wallet; fixed reward; caps | UI/legal must state it; no ownership transfer |
 | Doge Scrypt spoof | Not claimed; checkpoint is the anchor | Accepted; BTC PoW v2.1 |
 
 ## 12. Commands
@@ -402,6 +475,7 @@ npx hardhat run scripts/checkUpgrades.js
 ## 13. Definition of done
 
 zk may be re-enabled iff: v2 32-bit ELF reproducible; program ID from `vkey` on the timelock-owned
-V2 verifier; all §9 vectors green; Sepolia V2 `ClaimMinted` verified with BaaLS; `auditLiveAuthority`
-0 failures; `checkUpgrades` green; `zkProofEnabled=true` only for the 10-block canary; 262,800 and
-DOGE production thresholds remain blocked on backfill + external audit.
+V2 verifier; all §9 vectors green; Sepolia V2 `ClaimMinted` verified with BaaLS; the UI/docs label
+the bounty and no-custody terms; `auditLiveAuthority` 0 failures; `checkUpgrades` green;
+`zkProofEnabled=true` only for the 10-block canary; 262,800 and DOGE production thresholds remain
+blocked on challenge/independent indexers + backfill + external audit.
