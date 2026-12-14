@@ -54,19 +54,6 @@ contract SP1VerifierTest is Test {
         bytes32 expectedHash = keccak256(abi.encodePacked(CHAIN, addr, uint64(100000), uint64(850000), uint64(26280)));
         assertEq(proofHash, expectedHash);
         assertTrue(verifier.isProofVerified(CHAIN, addr, 100000, 850000, 26280));
-        assertTrue(verifier.isWalletClaimed(CHAIN, addr));
-    }
-
-    function test_SameWalletCannotClaimTwice() public {
-        string memory addr = "1A1z7agoat";
-        verifier.verifyDormancyProof(
-            hex"deadbeef", _pv(addr, 100000, 850000, 26280, RECIPIENT), CHAIN, addr, 100000, 850000, 26280, RECIPIENT
-        );
-        // Same wallet, different block range. Build the public values first:
-        // expectRevert applies to the next external call, and _pv makes one.
-        bytes memory pv2 = _pv(addr, 100001, 850001, 26280, RECIPIENT);
-        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_WalletAlreadyClaimed.selector);
-        verifier.verifyDormancyProof(hex"deadbeef", pv2, CHAIN, addr, 100001, 850001, 26280, RECIPIENT);
     }
 
     function test_PublicValuesMustMatchClaim() public {
@@ -207,8 +194,9 @@ contract RewardDistributorSP1Test is Test {
     function test_VerifyAndMintSameWalletRejected() public {
         address evmWallet = address(0xdeadbeef);
         _mint(distributor, "1A1z7agoat", evmWallet);
+        assertTrue(distributor.isWalletClaimed(CHAIN, "1A1z7agoat"));
         bytes memory pv = _pvFor("1A1z7agoat", evmWallet);
-        vm.expectRevert(SP1DormancyVerifier.SP1DormancyVerifier_WalletAlreadyClaimed.selector);
+        vm.expectRevert(RewardDistributor.RewardDistributor_WalletAlreadyClaimed.selector);
         _mintWith(distributor, pv, "1A1z7agoat", evmWallet);
     }
 

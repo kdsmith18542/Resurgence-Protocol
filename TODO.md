@@ -93,14 +93,16 @@ Every open decision has been made (see "Decided 2026-12-13" below). What is left
 Order: in-repo contract changes first, so the audit sees frozen code; sibling-repo work last.
 
 1. **Contract decision fixes (in this repo, round 1).** One upgrade batch, each with a regression test, then a testnet upgrade through governance and dispositions in `docs/contract-reviews.md`:
-   - [ ] `ResurgeStakingPool` lock: blend the lock start on top-up (amount-weighted, same as compounding). Closes the medium per-position lock finding
-   - [ ] `DeadCoinStakingPool` `totalAccrued`/`totalClaimed`; `deauthorizeRetiredPool` requires zero outstanding (pre-upgrade claims subtracted saturatingly). Finding 12
-   - [ ] Delete `markClaimQuarantined` and its error. Finding 8
-   - [ ] Drop `minHistoricalBalance` from the claim policy
-   - [ ] Boost changes settle at the old boost first, so they affect future accrual only. Finding 16
-   - [ ] Move the claimed-wallet registry from the verifier into `DormancyRewardController`. Finding 5
-   - [ ] Document first-come `NonEvmStakingPool` registration; add an ownership proof when an oracle starts reading `getStaker`. Finding 17
-   - [ ] Storage-layout check (`scripts/checkUpgrades.js`) passes for every upgraded contract
+   - [x] `ResurgeStakingPool` lock: blend the lock start on top-up (amount-weighted, same as compounding). Closes the medium per-position lock finding
+   - [x] `DeadCoinStakingPool` `totalAccrued`/`totalClaimed`; `deauthorizeRetiredPool` requires zero outstanding (pre-upgrade claims subtracted saturatingly). Finding 12
+   - [x] Delete `markClaimQuarantined` and its error. Finding 8
+   - [x] Drop `minHistoricalBalance` from the claim policy — implemented as a deprecated, unenforced field retained for proxy storage layout; governance sets it to 0
+   - [x] Boost changes settle at the old boost first, so they affect future accrual only. Finding 16
+   - [x] Move the claimed-wallet registry from the verifier into the minting path: `DormancyRewardController` for registry claims and `RewardDistributor` for the direct path. Finding 5
+   - [x] Document first-come `NonEvmStakingPool` registration; add an ownership proof when an oracle starts reading `getStaker`. Finding 17
+   - [x] Storage-layout check (`scripts/checkUpgrades.js`) passes for every upgraded contract
+
+   Code and regression tests are in place (Hardhat and Foundry suites green). The testnet upgrade through governance is the remaining step.
 2. **Premint vesting (mainnet gate).** [ ] Timelock-owned vesting contract to the treasury, disclosed in `docs/economics.md`; rehearse on testnet by moving the 990,000 RESURGE from `0x37eA…b911`; move the timelock `CANCELLER_ROLE` off the EOA to a multisig/timelock
 3. **Attestation on chain + EIP-712 scheme binding (coordinated with BaaLS).** [ ] `LegacyClaimRegistry` verifies the BaaLS attestation signature instead of discarding it; one submitter key with tight epoch caps. [ ] Bind the signature scheme into the EIP-712 digest in the same format change that adds the ML-DSA keys. Needs a matching BaaLS signer release
 4. **Testnet spoke.** [ ] Redeploy one spoke (Base Sepolia) against the fresh hub and re-run the relay and CCIP E2E paths

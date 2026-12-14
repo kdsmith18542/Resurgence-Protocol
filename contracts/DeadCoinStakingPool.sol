@@ -151,7 +151,12 @@ contract DeadCoinStakingPool is
         rewardPerTokenStored = _rewardPerToken();
         lastUpdateTime = block.timestamp;
         if (_account != address(0)) {
-            userRewards[_account] = earned(_account);
+            uint256 previous = userRewards[_account];
+            uint256 current = earned(_account);
+            // Track gross rewards as they are checkpointed so retirement can require that
+            // every earned reward has been claimed before the pool loses its mint path.
+            if (current > previous) totalAccrued += current - previous;
+            userRewards[_account] = current;
             userRewardPerTokenPaid[_account] = rewardPerTokenStored;
         }
         _;
@@ -172,6 +177,14 @@ contract DeadCoinStakingPool is
     function earned(address _account) public view returns (uint256) {
         return userRewards[_account] + 
             (userStakedAmount[_account] * (_rewardPerToken() - userRewardPerTokenPaid[_account])) / 1e18;
+    }
+
+    /// @notice Gross rewards earned but not yet claimed since the accounting upgrade.
+    /// @dev Pre-upgrade user balances are not in `totalAccrued`; their later claims make
+    ///      `totalClaimed` exceed it, and the subtraction saturates at zero.
+    /// @return Outstanding gross RESURGE rewards (wei).
+    function outstandingRewards() public view returns (uint256) {
+        return totalAccrued > totalClaimed ? totalAccrued - totalClaimed : 0;
     }
 
     /// @notice Stakes dead coins into the pool
@@ -243,6 +256,7 @@ contract DeadCoinStakingPool is
         
         if (rewards > 0) {
             userRewards[msg.sender] = 0;
+            totalClaimed += rewards;
             
             uint256 fee = 0;
             uint256 userAmount = rewards;
@@ -273,6 +287,7 @@ contract DeadCoinStakingPool is
         
         if (rewards > 0) {
             userRewards[_user] = 0;
+            totalClaimed += rewards;
             
             uint256 fee = 0;
             uint256 userAmount = rewards;
@@ -309,6 +324,7 @@ contract DeadCoinStakingPool is
         if (rewards < 1) revert InvalidAmount();
 
         userRewards[msg.sender] = 0;
+        totalClaimed += rewards;
 
         uint256 fee = 0;
         uint256 userAmount = rewards;
@@ -343,6 +359,7 @@ contract DeadCoinStakingPool is
         if (rewards < 1) revert InvalidAmount();
 
         userRewards[msg.sender] = 0;
+        totalClaimed += rewards;
 
         uint256 fee = 0;
         uint256 bridgeAmount = rewards;
@@ -373,6 +390,7 @@ contract DeadCoinStakingPool is
         if (rewards < 1) revert InvalidAmount();
 
         userRewards[msg.sender] = 0;
+        totalClaimed += rewards;
 
         uint256 bridgeAmount = rewards;
         // Protocol fee is minted locally only when this pool is authorized in a real distributor.
@@ -455,8 +473,13 @@ contract DeadCoinStakingPool is
     /// @inheritdoc UUPSUpgradeable
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
 
+    /// @notice Gross RESURGE rewards checkpointed for all users since the accounting upgrade.
+    uint256 public totalAccrued;
+    /// @notice Gross RESURGE rewards claimed since the accounting upgrade.
+    uint256 public totalClaimed;
+
     /**
      * @dev Gap for future storage variables.
      */
-    uint256[47] private __gap;
+    uint256[45] private __gap;
 }

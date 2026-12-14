@@ -378,8 +378,9 @@ describe("Mint authorization hardening", function () {
         ),
       });
       await expect(registry.connect(user).submitZkDormancyClaim(PROOF, pv2, WALLET, DS, cur2, TH, claim2))
-        .to.be.revertedWithCustomError(sp1Verifier, "SP1DormancyVerifier_WalletAlreadyClaimed");
+        .to.be.revertedWithCustomError(controller, "DormancyRewardController_WalletAlreadyClaimed");
       expect(await token.balanceOf(user.address)).to.equal(ZK_REWARD);
+      expect(await controller.isWalletClaimed(BITCOIN, WALLET)).to.be.true;
     });
 
     it("counts zk claims toward the policy's per-epoch cap", async function () {
@@ -449,7 +450,7 @@ describe("Mint authorization hardening", function () {
       const pv = await proveFor(user.address);
       await expect(sp1Verifier.connect(attacker).verifyDormancyProof(PROOF, pv, BITCOIN, WALLET, DS, CUR, TH, user.address))
         .to.be.revertedWithCustomError(sp1Verifier, "SP1DormancyVerifier_UnauthorizedCaller");
-      expect(await sp1Verifier.isWalletClaimed(BITCOIN, WALLET)).to.be.false;
+      expect(await controller.isWalletClaimed(BITCOIN, WALLET)).to.be.false;
     });
 
     it("RewardDistributor.verifyAndMint requires SP1_VERIFIER_ROLE", async function () {
@@ -464,6 +465,13 @@ describe("Mint authorization hardening", function () {
       const pv = await proveFor(user.address);
       await distributor.connect(relayer).verifyAndMint(PROOF, pv, BITCOIN, WALLET, DS, CUR, TH, user.address);
       expect(await token.balanceOf(user.address)).to.equal(ethers.parseEther("10"));
+      expect(await distributor.isWalletClaimed(BITCOIN, WALLET)).to.be.true;
+
+      // A different block range for the same wallet is still refused by the distributor.
+      const cur2 = CUR + 10n;
+      const pv2 = await proveFor(user.address, DS, cur2, TH);
+      await expect(distributor.connect(relayer).verifyAndMint(PROOF, pv2, BITCOIN, WALLET, DS, cur2, TH, user.address))
+        .to.be.revertedWithCustomError(distributor, "RewardDistributor_WalletAlreadyClaimed");
     });
   });
 

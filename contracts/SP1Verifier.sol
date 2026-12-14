@@ -45,10 +45,6 @@ contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
     /// @notice Minimum dormancy window (in source-chain blocks) accepted per chain.
     /// @dev 0 means the chain is not enabled for zk dormancy claims.
     mapping(bytes32 => uint64) public minThresholdBlocks;
-
-    /// @notice One-time claim marker per source wallet: keccak256(abi.encode(chainId, walletAddress)).
-    /// @dev A dormant wallet can be rewarded once, no matter which block range a proof covers.
-    mapping(bytes32 => bool) public claimedWallets;
     
     /// @notice Emitted when a dormancy proof is verified
     event DormancyProofVerified(
@@ -82,7 +78,6 @@ contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
     error SP1DormancyVerifier_ChainNotEnabled();
     error SP1DormancyVerifier_ThresholdTooLow();
     error SP1DormancyVerifier_InvalidBlockRange();
-    error SP1DormancyVerifier_WalletAlreadyClaimed();
     error SP1DormancyVerifier_InvalidRecipient();
 
     /// @notice Initializes the SP1DormancyVerifier
@@ -114,8 +109,10 @@ contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
 
     /// @notice Verifies an SP1 Groth16 dormancy proof
     /// @dev Only callable by authorized contracts. The claim parameters must match the
-    ///      proof's committed public values, the dormancy window must meet the chain's
-    ///      minimum, and each source wallet can be claimed once.
+    ///      proof's committed public values and the dormancy window must meet the chain's
+    ///      minimum. One-reward-per-wallet is enforced by the authorized minting contracts
+    ///      (DormancyRewardController, RewardDistributor), so swapping this verifier cannot
+    ///      reset which source wallets have been paid.
     /// @param proof Hex-encoded SP1 Groth16 proof bytes
     /// @param publicInputs Public values committed by the guest program (see expectedPublicValues)
     /// @param chainId The blockchain chain ID (e.g., "bitcoin", "dogecoin")
@@ -166,11 +163,6 @@ contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
             chainId, walletAddress, dormantSinceBlock, currentBlock, thresholdBlocks, recipient
         ));
         if (keccak256(publicInputs) != expectedHash) revert SP1DormancyVerifier_PublicValuesMismatch();
-
-        // One reward per source wallet, regardless of the block range proven.
-        if (claimedWallets[keccak256(abi.encode(chainId, walletAddress))]) {
-            revert SP1DormancyVerifier_WalletAlreadyClaimed();
-        }
     }
 
     /// @dev Calls the Succinct SP1 on-chain verifier, which reverts if the proof is invalid.
@@ -199,7 +191,6 @@ contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
         // Prevent re-verification of same proof
         if (verifiedProofs[proofHash]) revert SP1DormancyVerifier_ProofAlreadyVerified();
         verifiedProofs[proofHash] = true;
-        claimedWallets[keccak256(abi.encode(chainId, walletAddress))] = true;
 
         emit DormancyProofVerified(
             proofHash,
@@ -209,11 +200,6 @@ contract SP1DormancyVerifier is ISP1DormancyVerifier, Ownable2Step {
             currentBlock,
             thresholdBlocks
         );
-    }
-
-    /// @notice Returns whether a source wallet has already been rewarded
-    function isWalletClaimed(bytes32 chainId, string calldata walletAddress) external view returns (bool) {
-        return claimedWallets[keccak256(abi.encode(chainId, walletAddress))];
     }
 
     /// @notice Checks if a dormancy proof has already been verified

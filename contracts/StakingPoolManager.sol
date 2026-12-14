@@ -33,6 +33,7 @@ interface IDeadCoinStakingPool {
     function stakingPoolManager() external view returns (address);
     function rewardRatePerSecond() external view returns (uint256);
     function totalStakedSupply() external view returns (uint256);
+    function outstandingRewards() external view returns (uint256);
     function stakeFor(address user, uint256 amount) external;
     function claimRewardsFor(address user) external;
 }
@@ -286,8 +287,8 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
 
     /// @notice Revokes a retired pool's minting authorization
     /// @dev Only call once every staker has withdrawn and every earned reward has been claimed.
-    ///      Requires a zero reward rate and zero staked principal so a pool that still holds
-    ///      user funds can never lose its claim path. Confirm from the pool's claim events that
+    ///      Requires a zero reward rate, zero staked principal and zero outstanding gross
+    ///      rewards, so a pool that still owes anyone can never lose its claim path. Confirm from the pool's claim events that
     ///      no unclaimed rewards remain before calling.
     /// @param _poolAddress The retired DeadCoinStakingPool proxy to deauthorize
     function deauthorizeRetiredPool(address _poolAddress)
@@ -310,7 +311,8 @@ contract StakingPoolManager is Initializable, AccessControlUpgradeable, Pausable
         }
         if (
             IDeadCoinStakingPool(_poolAddress).rewardRatePerSecond() != 0 ||
-            IDeadCoinStakingPool(_poolAddress).totalStakedSupply() != 0
+            IDeadCoinStakingPool(_poolAddress).totalStakedSupply() != 0 ||
+            IDeadCoinStakingPool(_poolAddress).outstandingRewards() != 0
         ) {
             revert StakingPoolManager_PoolNotRetired();
         }

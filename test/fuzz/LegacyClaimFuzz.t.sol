@@ -198,28 +198,6 @@ contract LegacyClaimFuzzTest is Test {
 
     // ── Risk manager state transitions ────────────────────────────────────────
 
-    /// @dev Unauthorized address cannot call markClaimQuarantined
-    function testFuzz_UnauthorizedCannotMarkQuarantined(
-        address evmWallet,
-        address attacker,
-        uint256 dormancySeconds
-    ) public {
-        vm.assume(evmWallet != address(0) && attacker != address(0));
-        vm.assume(attacker != riskManager && attacker != admin);
-        dormancySeconds = bound(dormancySeconds, 0, 5 * 365 days);
-
-        LegacyClaimRegistry.LegacyClaim memory claim = _manualReviewClaim(evmWallet, dormancySeconds, 100 ether);
-        vm.prank(oracle);
-        registry.submitLegacyClaim(claim, "");
-        bytes32 claimId = registry.getClaimId(claim);
-
-        // Already Quarantined by ManualReview; calling markClaimQuarantined should fail
-        // (not Pending state). But also verify unauthorized reverts first.
-        vm.prank(attacker);
-        vm.expectRevert();
-        registry.markClaimQuarantined(claimId, "unauthorized");
-    }
-
     /// @dev Risk manager can reject a Quarantined claim; claim becomes terminal (Rejected)
     function testFuzz_RiskManagerRejectsQuarantined(
         address evmWallet,

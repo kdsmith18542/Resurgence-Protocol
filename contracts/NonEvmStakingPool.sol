@@ -69,6 +69,11 @@ contract NonEvmStakingPool is Initializable, AccessControlUpgradeable, PausableU
 
     /// @notice Register a non-EVM wallet under the caller's ownership.
     ///         ChronoNode should watch for this event to add the wallet to its watch list.
+    /// @dev Registration is first-come: the contract does not verify that the caller controls
+    ///      the source-chain wallet, so anyone can register a dormant address before its owner.
+    ///      That is harmless while nothing reads `getStaker`, but an oracle that starts paying
+    ///      based on this registry must first add an ownership proof (or use the claim proof's
+    ///      committed recipient instead).
     /// @param chainId Chain identifier as bytes32 (e.g. "bitcoin")
     /// @param wallet The wallet address on the source chain (e.g. "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa")
     function registerWallet(bytes32 chainId, string calldata wallet) external whenNotPaused {

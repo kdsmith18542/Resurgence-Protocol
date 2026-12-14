@@ -14,8 +14,8 @@ import "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 /// @notice LACE (Legacy Asset Claim Engine) registry — stores, validates, quarantines, and releases
 ///         non-EVM dormancy claims before RESURGE rewards are minted via DormancyRewardController.
 /// @dev UUPS upgradeable proxy. Claims progress through the lifecycle:
-///      None → Pending (oracle) → Verified → Minted  (happy path)
-///                              → Quarantined → Released / Rejected  (risk path)
+///      None → Minted (accepted) or Quarantined (ManualReview / above maxRewardPerClaim)
+///                              → Released / Rejected (risk manager)
 ///      ZkDormancyClaims bypass the oracle role and use SP1 Groth16 proofs instead.
 contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, PausableUpgradeable, UUPSUpgradeable, ReentrancyGuardUpgradeable {
     /// @notice Role for governance configuration and UUPS upgrades.
@@ -113,7 +113,9 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         bool zkProofEnabled;
         /// @dev Minimum dormancy window required by this policy (seconds).
         uint256 minDormancySeconds;
-        /// @dev Minimum historical balance on the source chain (base units).
+        /// @dev Deprecated and unused. The claim struct carries no historical-balance field, so
+        ///      this cannot be enforced. It stays in storage for proxy layout compatibility and
+        ///      governance sets it to 0.
         uint256 minHistoricalBalance;
         /// @dev Maximum RESURGE reward per single claim (wei).
         uint256 maxRewardPerClaim;
@@ -159,8 +161,6 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     error LegacyClaimRegistry_SourceTxAlreadyConsumed(bytes32 sourceTxHash);
     /// @notice Claim is quarantined and cannot be released without RISK_MANAGER_ROLE.
     error LegacyClaimRegistry_ClaimQuarantined(bytes32 claimId);
-    /// @notice Claim is not in Pending state; operation requires Pending status.
-    error LegacyClaimRegistry_ClaimNotPending(bytes32 claimId);
     /// @notice Claim status is incompatible with the requested operation.
     error LegacyClaimRegistry_ClaimStatusInvalid(bytes32 claimId);
     /// @notice The campaign referenced by this claim is not active.
@@ -467,18 +467,6 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         IDormancyRewardController(rewardController).mintReward(claim.evmWallet, claim.rewardAmount, claim.sourceChainId);
     }
 
-    /// @notice Flags a Pending claim for risk review, blocking minting until released or rejected.
-    /// @param claimId Claim ID to quarantine (must be in Pending state).
-    /// @param reason  Human-readable quarantine reason logged in the event.
-    function markClaimQuarantined(
-        bytes32 claimId,
-        string calldata reason
-    ) external onlyRole(RISK_MANAGER_ROLE) {
-        if (claimStatus[claimId] != ClaimStatus.Pending) revert LegacyClaimRegistry_ClaimNotPending(claimId);
-        claimStatus[claimId] = ClaimStatus.Quarantined;
-        emit ClaimQuarantined(claimId, reason);
-    }
-
     /// @notice Clears a quarantined claim and mints the reward. Claim must be Quarantined.
     /// @param claimId Claim ID to release.
     function releaseClaim(bytes32 claimId) external onlyRole(RISK_MANAGER_ROLE) whenNotPaused {
@@ -682,7 +670,6 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
 
     /// @notice Prevents two claims from naming the same source-chain transaction.
     mapping(bytes32 => bool) public consumedSourceTxHashes;
-
     /// @notice True once setClaimPolicy has been called for a chain, even if it disabled the chain.
     /// @dev Distinguishes "never configured" (fall back to default) from "configured as disabled".
     mapping(bytes32 => bool) public claimPolicyConfigured;

@@ -229,6 +229,22 @@ describe("DeadCoinStakingPool (Upgradeable)", function () {
       }
     });
 
+    it("Should track accrued and claimed totals until retirement", async function () {
+      await setupStakedUser();
+      await time.increase(10);
+      await mine();
+
+      // Touch the account without claiming so the accrued reward is checkpointed.
+      await pool.connect(user).unstake(1n);
+      const outstanding = await pool.outstandingRewards();
+      expect(outstanding).to.be.gt(0);
+      expect(outstanding).to.equal(await pool.earned(user.address));
+
+      await pool.connect(user).claimRewards();
+      expect(await pool.outstandingRewards()).to.equal(0);
+      expect(await pool.totalClaimed()).to.equal(await pool.totalAccrued());
+    });
+
     it("Should allow compounding rewards to ResurgeStakingPool", async function () {
       await setupStakedUser();
       

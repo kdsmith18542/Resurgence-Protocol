@@ -70,6 +70,8 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     error RewardDistributor_LegacyPathDeactivated();
     /// @notice Caller does not hold SP1_VERIFIER_ROLE.
     error RewardDistributor_UnauthorizedSP1Caller();
+    /// @notice The source wallet has already been rewarded through this distributor.
+    error RewardDistributor_WalletAlreadyClaimed();
     /// @notice The (sourceChainId, crossChainSender) pair is not an approved relay source.
     error RewardDistributor_UnauthorizedRelaySender();
     /// @notice Relay mint limits have not been configured by governance.
@@ -132,6 +134,10 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     uint256 public relayPeriodStart;
     /// @notice RESURGE minted through mintForRelay in the current period (wei).
     uint256 public relayMintedInPeriod;
+
+    /// @notice One-time claim marker per source wallet: keccak256(abi.encode(chainId, walletAddress)).
+    /// @dev Kept in the minting contract so replacing the verifier cannot reset paid wallets.
+    mapping(bytes32 => bool) public claimedWallets;
 
     /// @notice Emitted when a staking pool mints RESURGE via mintAndDistribute().
     event TokensMintedAndDistributed(address indexed to, uint256 amount);
@@ -521,6 +527,9 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         if (zkProof.length == 0 || publicInputs.length == 0) revert RewardDistributor_InvalidProofData();
         if (chainId == bytes32(0)) revert RewardDistributor_InvalidSourceChain();
 
+        bytes32 walletKey = keccak256(abi.encode(chainId, walletAddress));
+        if (claimedWallets[walletKey]) revert RewardDistributor_WalletAlreadyClaimed();
+
         // slither-disable-next-line reentrancy-benign
         bytes32 proofHash = sp1DormancyVerifier.verifyDormancyProof(
             zkProof, publicInputs, chainId, walletAddress,
@@ -531,6 +540,7 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         if (proofHash == bytes32(0)) revert RewardDistributor_SP1ProofVerificationFailed();
         if (processedSP1Proofs[proofHash]) revert RewardDistributor_ProofAlreadyProcessed();
         processedSP1Proofs[proofHash] = true;
+        claimedWallets[walletKey] = true;
 
         uint256 newTotalMinted = totalResurgeMinted + sp1RewardAmount;
         if (newTotalMinted > maxMintSupply) revert RewardDistributor_ExceedsMaxSupply();
@@ -544,6 +554,11 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         );
 
         return proofHash;
+    }
+
+    /// @notice Returns whether a source wallet has already been rewarded by this distributor.
+    function isWalletClaimed(bytes32 chainId, string calldata walletAddress) external view returns (bool) {
+        return claimedWallets[keccak256(abi.encode(chainId, walletAddress))];
     }
 
     /// @notice Sets the SP1DormancyVerifier contract address
@@ -580,5 +595,5 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     ///      (9 variables + a 44-slot gap): 22 slots of variables above + 31 = 53.
     ///      Earlier versions shrank the gap by fewer slots than they added, which
     ///      pushed the end of the layout 3 slots past what deployed proxies reserved.
-    uint256[31] private __gap;
+    uint256[30] private __gap;
 }

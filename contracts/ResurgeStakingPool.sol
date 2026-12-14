@@ -92,6 +92,10 @@ contract ResurgeStakingPool is
     Checkpoints.Trace208 private _totalStakedCheckpoints;
     /// @notice Hard cap on per-user boost multiplier (basis points).
     uint256 public maxBoostBps;
+    /// @notice Rewards settled at the boost in effect when a user's boost last changed.
+    /// @dev Boost changes settle accrued raw rewards at the old multiplier into this balance,
+    ///      so a later boost change can never retroactively reprice rewards already earned.
+    mapping(address => uint256) public userSettledRewards;
 
     /// @notice Emitted when a user stakes RESURGE.
     event Staked(address indexed user, uint256 amount, address delegation);
@@ -183,9 +187,11 @@ contract ResurgeStakingPool is
     }
 
     /// @notice Boosted rewards for a user — for display purposes.
+    /// @dev Includes rewards already settled at a previous boost, so a boost change does not
+    ///      reprice them.
     function earned(address _account) public view returns (uint256) {
         uint256 boost = userBoostBps[_account] > 0 ? userBoostBps[_account] : baseBoostBps;
-        return (_earnedRaw(_account) * boost) / 10000;
+        return userSettledRewards[_account] + (_earnedRaw(_account) * boost) / 10000;
     }
 
     /// @notice Stakes RESURGE tokens into the pool
@@ -204,12 +210,21 @@ contract ResurgeStakingPool is
     function _stakeInternal(address _user, uint256 _amount, address _delegatee) internal {
         if (_amount == 0) revert ResurgeStaking_InvalidAmount();
 
-        bool isFresh = userStakedAmount[_user] == 0;
-        userStakedAmount[_user] += _amount;
+        uint256 previousStake = userStakedAmount[_user];
+        bool isFresh = previousStake == 0;
+        userStakedAmount[_user] = previousStake + _amount;
         totalStakedSupply += _amount;
 
-        // Only set the lock start for a fresh position — top-ups keep the original lock timestamp.
-        if (isFresh) userStakedAt[_user] = block.timestamp;
+        // Blend the lock start on a top-up exactly like compounding: the new tokens start
+        // their own lock, while the existing principal keeps its age. A large top-up can no
+        // longer inherit an almost-expired lock and exit immediately without a penalty.
+        if (isFresh || userStakedAt[_user] == 0) {
+            userStakedAt[_user] = block.timestamp;
+        } else {
+            userStakedAt[_user] =
+                (userStakedAt[_user] * previousStake + block.timestamp * _amount) /
+                (previousStake + _amount);
+        }
 
         // Resolve the final delegatee: explicit arg > existing > self.
         address finalDelegatee = _delegatee != address(0)
@@ -294,8 +309,9 @@ contract ResurgeStakingPool is
     /// @notice Claims all accrued boosted RESURGE rewards to the caller's wallet.
     function claimRewards() public whenNotPaused updateReward(msg.sender) nonReentrant {
         uint256 boost = userBoostBps[msg.sender] > 0 ? userBoostBps[msg.sender] : baseBoostBps;
-        uint256 rewards = (userRewards[msg.sender] * boost) / 10000;
+        uint256 rewards = userSettledRewards[msg.sender] + (userRewards[msg.sender] * boost) / 10000;
         if (rewards > 0) {
+            userSettledRewards[msg.sender] = 0;
             userRewards[msg.sender] = 0;
             bool success = RewardDistributor(rewardDistributor).mintAndDistribute(msg.sender, rewards);
             if (!success) revert ResurgeStaking_RewardMintingFailed();
@@ -310,8 +326,9 @@ contract ResurgeStakingPool is
     ///      small reward can no longer re-lock a large existing position for a full minStakeDuration.
     function claimAndRestake() external whenNotPaused updateReward(msg.sender) nonReentrant {
         uint256 boost = userBoostBps[msg.sender] > 0 ? userBoostBps[msg.sender] : baseBoostBps;
-        uint256 rewards = (userRewards[msg.sender] * boost) / 10000;
+        uint256 rewards = userSettledRewards[msg.sender] + (userRewards[msg.sender] * boost) / 10000;
         if (rewards > 0) {
+            userSettledRewards[msg.sender] = 0;
             userRewards[msg.sender] = 0;
 
             uint256 previousStake = userStakedAmount[msg.sender];
@@ -424,11 +441,21 @@ contract ResurgeStakingPool is
     }
 
     /// @notice Sets a custom reward boost multiplier for a specific user.
+    /// @dev Settles already-accrued raw rewards at the old multiplier first, so the new boost
+    ///      applies to future accrual only and cannot retroactively reprice past rewards.
     /// @param _user     User to boost.
     /// @param _boostBps Boost in basis points (10000 = 1.00x, must be ≥ 10000 and ≤ maxBoostBps).
-    function setUserBoost(address _user, uint256 _boostBps) external onlyRole(TIMELOCK_ROLE) {
+    function setUserBoost(address _user, uint256 _boostBps) external onlyRole(TIMELOCK_ROLE) updateReward(_user) {
         require(_boostBps >= 10000, "Boost must be >= 1x");
         require(_boostBps <= maxBoostBps, "Boost exceeds maximum");
+
+        uint256 oldBoost = userBoostBps[_user] > 0 ? userBoostBps[_user] : baseBoostBps;
+        uint256 raw = userRewards[_user];
+        if (raw > 0) {
+            userSettledRewards[_user] += (raw * oldBoost) / 10000;
+            userRewards[_user] = 0;
+        }
+
         userBoostBps[_user] = _boostBps;
         emit BoostUpdated(_user, _boostBps);
     }
@@ -484,5 +511,5 @@ contract ResurgeStakingPool is
     /// @inheritdoc UUPSUpgradeable
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
 
-    uint256[41] private __gap;
+    uint256[40] private __gap;
 }

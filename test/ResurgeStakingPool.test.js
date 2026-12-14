@@ -371,6 +371,30 @@ describe("ResurgeStakingPool (Upgradeable)", function () {
       expect(reopened).to.be.gt(0n);
       expect(reopened).to.equal(BigInt(await time.latest()));
     });
+
+    it("should blend the lock on a large top-up so it cannot inherit an expired lock", async function () {
+      await resurgePool.connect(timelock).setRewardRate(0n);
+
+      // Seed a dust position and let its seven-day lock expire.
+      await resurgePool.connect(user1).stake(1n, user1.address);
+      await time.increase(8 * 86400);
+      const smallLock = await resurgePool.userStakedAt(user1.address);
+      const nowTs = BigInt(await time.latest());
+
+      await resurgePool.connect(user1).stake(STAKE_AMOUNT, user1.address);
+      const blended = await resurgePool.userStakedAt(user1.address);
+
+      // Amount-weighted average of the dust lock and the top-up timestamp.
+      const expected = (smallLock * 1n + nowTs * STAKE_AMOUNT) / (1n + STAKE_AMOUNT);
+      expect(blended).to.be.closeTo(expected, 2n);
+      // The top-up is still inside the lock, so the whole position pays the penalty.
+      expect(nowTs - blended).to.be.lt(60n);
+
+      const total = STAKE_AMOUNT + 1n;
+      await expect(resurgePool.connect(user1).unstake(total))
+        .to.emit(resurgePool, "Unstaked")
+        .withArgs(user1.address, total, (total * 500n) / 10000n);
+    });
   });
 
   describe("Boost Mechanism", function () {
@@ -392,6 +416,44 @@ describe("ResurgeStakingPool (Upgradeable)", function () {
       await mine();
       const earned = await resurgePool.earned(user1.address);
       expect(earned).to.be.closeTo(REWARD_RATE * 100n, ethers.parseEther("3")); // baseBoostBps = 10000 = 1x
+    });
+
+    it("should settle past rewards at the old boost and not reprice them", async function () {
+      await time.increase(100);
+      const beforeBoost = await resurgePool.earned(user1.address);
+      expect(beforeBoost).to.be.closeTo(REWARD_RATE * 100n, ethers.parseEther("3"));
+
+      // Settle the 100 seconds already accrued at 1x, then apply 2x to future accrual.
+      await resurgePool.connect(timelock).setUserBoost(user1.address, 20000);
+      const afterChange = await resurgePool.earned(user1.address);
+      expect(afterChange).to.be.closeTo(beforeBoost, ethers.parseEther("1"));
+
+      await time.increase(100);
+      const later = await resurgePool.earned(user1.address);
+      // 100 settled at 1x + 100 seconds compounded at 2x.
+      expect(later).to.be.closeTo(beforeBoost + REWARD_RATE * 100n * 2n, ethers.parseEther("6"));
+      expect(await resurgePool.userSettledRewards(user1.address)).to.be.closeTo(
+        beforeBoost, ethers.parseEther("1")
+      );
+    });
+
+    it("should pay settled rewards at the old boost when claimed later", async function () {
+      await time.increase(100);
+      const settled = await resurgePool.earned(user1.address);
+      await resurgePool.connect(timelock).setUserBoost(user1.address, 30000);
+
+      const balanceBefore = await resurgeToken.balanceOf(user1.address);
+      await time.increase(100);
+      await expect(resurgePool.connect(user1).claimRewards())
+        .to.emit(resurgePool, "RewardsClaimed");
+
+      const gained = (await resurgeToken.balanceOf(user1.address)) - balanceBefore;
+      // settled at 1x plus the next 100 seconds at 3x — never 3x on the past rewards.
+      expect(gained).to.be.closeTo(
+        settled + REWARD_RATE * 100n * 3n, ethers.parseEther("8")
+      );
+      expect(await resurgePool.userSettledRewards(user1.address)).to.equal(0n);
+      expect(await resurgePool.earned(user1.address)).to.be.lt(ethers.parseEther("1"));
     });
   });
 

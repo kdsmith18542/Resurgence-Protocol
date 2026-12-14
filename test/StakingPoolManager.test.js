@@ -271,6 +271,37 @@ describe("StakingPoolManager", function () {
       expect(await distributor.authorizedStakingPools(poolAddress)).to.be.false;
     });
 
+    it("deauthorizeRetiredPool refuses to strand earned but unclaimed rewards", async function () {
+      const { manager, distributor, deadCoin1, timelock, user1 } = await loadFixture(deployFixture);
+      await manager.connect(timelock).addStakingPool(
+        await deadCoin1.getAddress(), ethers.parseEther("1"), timelock.address, timelock.address
+      );
+      const poolAddress = await manager.deadCoinToPoolAddress(await deadCoin1.getAddress());
+      const pool = await ethers.getContractAt("DeadCoinStakingPool", poolAddress);
+
+      await deadCoin1.mint(user1.address, ethers.parseEther("1000"));
+      await deadCoin1.connect(user1).approve(poolAddress, ethers.parseEther("1000"));
+      await pool.connect(user1).stake(ethers.parseEther("1000"));
+      await time.increase(600);
+      await manager.connect(timelock).removeStakingPool(await deadCoin1.getAddress());
+
+      // Withdrawing the principal checkpoints the reward, which is still unclaimed.
+      await pool.connect(user1).unstake(ethers.parseEther("1000"));
+      expect(await pool.totalStakedSupply()).to.equal(0n);
+      expect(await pool.outstandingRewards()).to.be.gt(0n);
+
+      await expect(manager.connect(timelock).deauthorizeRetiredPool(poolAddress))
+        .to.be.revertedWithCustomError(manager, "StakingPoolManager_PoolNotRetired");
+
+      await pool.connect(user1).claimRewards();
+      expect(await pool.outstandingRewards()).to.equal(0n);
+
+      await expect(manager.connect(timelock).deauthorizeRetiredPool(poolAddress))
+        .to.emit(manager, "StakingPoolDeauthorized")
+        .withArgs(poolAddress);
+      expect(await distributor.authorizedStakingPools(poolAddress)).to.be.false;
+    });
+
     it("only TIMELOCK_ROLE can deauthorize a retired pool", async function () {
       const { manager, user1 } = await loadFixture(deployFixture);
       await expect(manager.connect(user1).deauthorizeRetiredPool(user1.address))

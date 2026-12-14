@@ -56,6 +56,11 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
     /// @notice Tracks total RESURGE minted per epoch. epochIndex => amountMinted
     mapping(uint256 => uint256) public globalEpochMinted;
 
+    /// @notice One-time claim marker per source wallet: keccak256(abi.encode(chainId, walletAddress)).
+    /// @dev This lives in the minting path, not in the replaceable verifier, so swapping the
+    ///      verifier can never reset which source wallets have already been paid.
+    mapping(bytes32 => bool) public claimedWallets;
+
     // ── Custom Errors ─────────────────────────────────────────────────────────
 
     /// @notice Caller is not the authorized LegacyClaimRegistry.
@@ -83,6 +88,9 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
 
     /// @notice RewardDistributor has no SP1DormancyVerifier set.
     error DormancyRewardController_VerifierNotSet();
+
+    /// @notice The source wallet has already been rewarded through this controller.
+    error DormancyRewardController_WalletAlreadyClaimed();
 
     // ── Events ────────────────────────────────────────────────────────────────
 
@@ -246,6 +254,12 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
             revert DormancyRewardController_AddressMismatch();
         }
 
+        // One reward per source wallet, regardless of the proof's block range or which
+        // verifier implementation is currently installed.
+        if (claimedWallets[keccak256(abi.encode(claim.sourceChainId, walletAddress))]) {
+            revert DormancyRewardController_WalletAlreadyClaimed();
+        }
+
         bytes32 calculatedProofHash = keccak256(
             abi.encodePacked(
                 claim.sourceChainId,
@@ -277,6 +291,15 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
         if (returnedProofHash != claim.proofHash) {
             revert DormancyRewardController_ProofHashMismatch();
         }
+
+        // Verification and minting happen in the same transaction, so marking here cannot
+        // burn a wallet whose mint later fails: the whole transaction reverts together.
+        claimedWallets[keccak256(abi.encode(claim.sourceChainId, walletAddress))] = true;
+    }
+
+    /// @notice Returns whether a source wallet has already been rewarded through this controller.
+    function isWalletClaimed(bytes32 chainId, string calldata walletAddress) external view returns (bool) {
+        return claimedWallets[keccak256(abi.encode(chainId, walletAddress))];
     }
 
     /// @notice Mints RESURGE to a user after checking epoch caps. Called only by the registry.
