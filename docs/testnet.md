@@ -441,7 +441,7 @@ was built with bounded page concurrency and synced to Dedi before proving.
   Esplora endpoints are rate-limited (Blockstream ~700 requests/hour per IP), which blocked a
   full historical archive on Dedi. **Mitigation in progress (2026-12-14):** Dedi now runs an
   unpruned Bitcoin Core 32.1 full node (`bitcoind.service`, `prune=0`, `blocksonly=1`, RPC on
-  `127.0.0.1:8332`, database cache 16 GB) syncing mainnet; ChronoNode `1edbdbf` uses
+  `127.0.0.1:8332`, database cache 24 GB) syncing mainnet; ChronoNode `1edbdbf` uses
   `getblock(..., 3)` in JSON-RPC mode and preserves `vin[].prevout.scriptPubKey` for the
   activity index. Once IBD completes, switch the ChronoNode `bitcoin-light` adapter from public
   Esplora to the local RPC and rerun the archive/backfill plus the 6h ingest monitor. A full
