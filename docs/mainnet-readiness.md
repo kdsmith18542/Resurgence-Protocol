@@ -99,7 +99,8 @@
     exits non-zero until evidence is supplied.
 
 See [`mainnet-launch-runbook.md`](mainnet-launch-runbook.md) for the ordered post-gate launch
-procedure.
+procedure and [`production-decision-register.md`](production-decision-register.md) for the
+external/custody/infrastructure decisions that must be resolved before launch.
 
 ## Evidence inputs and address overrides
 

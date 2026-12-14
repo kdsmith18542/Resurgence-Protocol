@@ -335,6 +335,7 @@ must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.
 | [`docs/tokenomics-review.md`](docs/tokenomics-review.md) | Tokenomics soundness review: live supply/emissions, boost and native-rate findings, premint/governance gates |
 | [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) | Buildable zk v2 plan: checkpoint/SMT anchoring, bounty model, signer split, rollout gates |
 | [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md) | Fail-closed mainnet gates: audit, challenge/two indexers, EIP-1271 Safe, thresholds, tokenomics, vesting |
+| [`docs/production-decision-register.md`](docs/production-decision-register.md) | External/custody/infrastructure decisions still required before mainnet launch |
 | [`docs/attestation-submitter-design.md`](docs/attestation-submitter-design.md) | Work-plan-3 design note for the attested claim path and separate submitter |
 | [`docs/zk-anchoring.md`](docs/zk-anchoring.md) | Background: why v1 zk is unsafe and why v2 uses a signed checkpoint |
 | [`docs/exit-desk.md`](docs/exit-desk.md) | Exit desk design, safety properties and deployment order |
