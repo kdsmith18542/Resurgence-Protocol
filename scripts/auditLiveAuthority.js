@@ -27,6 +27,7 @@ const ROOT = path.resolve(__dirname, "..");
 const DEFAULT_CHAIN = "arbitrum_sepolia";
 const DEPLOYER_EOA = process.env.DEPLOYER_EOA || "0x42060A5Fc138ee019BC3F777B51c6490A1b881f0";
 const BOOTSTRAP_SIGNER = process.env.BOOTSTRAP_SIGNER || "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911";
+const VESTING_WALLET = process.env.VESTING_WALLET || "0xC72576ba6f4B3032B9D5ed613026dDBd4781f291";
 const LEGACY_TIMELOCK = process.env.LEGACY_TIMELOCK || "0x65ddC4419c34cCe678a9A6D44E05666af2B1D869";
 
 const ACCESS_ABI = [
@@ -161,8 +162,8 @@ async function main() {
     warn("RewardDistributor.sp1DormancyVerifier is unset or unreadable");
   }
 
-  // Premint disclosure: the retired deployer must be empty; the bootstrap signer holds the
-  // supply that never came through rewards.
+  // Premint disclosure: the retired deployer must be empty; the bootstrap premint now sits in
+  // the timelock-owned vesting wallet, with the signer holding only delegated votes.
   const token = new ethers.Contract(byName.ResurgeToken, ACCESS_ABI, provider);
   const retiredBalance = await token.balanceOf(DEPLOYER_EOA).catch(() => null);
   const retiredVotes = await token.getVotes(DEPLOYER_EOA).catch(() => null);
@@ -173,14 +174,30 @@ async function main() {
       pass("retired deployer holds 0 RESURGE and 0 votes");
     }
   }
-  const balance = await token.balanceOf(BOOTSTRAP_SIGNER).catch(() => null);
-  const minted = await rd.totalResurgeMinted().catch(() => null);
-  if (balance != null && minted != null) {
-    const unmintedGap = balance - minted;
-    if (unmintedGap > 0n) {
-      warn(`bootstrap signer holds ${ethers.formatEther(balance)} RESURGE; reward distributor reports only ${ethers.formatEther(minted)} minted (gap ${ethers.formatEther(unmintedGap)})`);
+
+  const vestingBalance = await token.balanceOf(VESTING_WALLET).catch(() => null);
+  const vestingOwner = await new ethers.Contract(
+    VESTING_WALLET, ["function owner() view returns (address)"], provider
+  ).owner().catch(() => null);
+  if (vestingBalance != null && vestingOwner != null && vestingBalance > 0n) {
+    if (vestingOwner.toLowerCase() !== timelock.toLowerCase()) {
+      fail(`vesting wallet ${VESTING_WALLET} is owned by ${vestingOwner}, not the timelock`);
     } else {
-      pass("bootstrap signer balance is covered by distributor minting");
+      pass(`premint ${ethers.formatEther(vestingBalance)} RESURGE in timelock-owned vesting ${VESTING_WALLET}`);
+    }
+  } else {
+    warn("no funded premint vesting wallet found");
+  }
+
+  const signerBalance = await token.balanceOf(BOOTSTRAP_SIGNER).catch(() => null);
+  const minted = await rd.totalResurgeMinted().catch(() => null);
+  if (signerBalance != null && minted != null) {
+    const premintBalance = signerBalance + (vestingBalance || 0n);
+    const unmintedGap = premintBalance - minted;
+    if (unmintedGap > 0n) {
+      warn(`premint accounts hold ${ethers.formatEther(premintBalance)} RESURGE; reward distributor reports only ${ethers.formatEther(minted)} minted (gap ${ethers.formatEther(unmintedGap)})`);
+    } else {
+      pass("premint + vesting balances are covered by distributor minting");
     }
   }
 
