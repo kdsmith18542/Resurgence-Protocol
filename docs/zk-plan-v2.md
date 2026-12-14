@@ -505,9 +505,12 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
    implementations are recorded in `docs/testnet.md`. (BaaLS automatic first relay reverted on
    the inherited no-code SP1 verifier; after governance repair, the same proof/checkpoint was
    relayed by the BaaLS submitter key with a fresh checkpoint.)
-8. **Open:** monitor one full 6h ingest cycle (public Esplora rate limits block a complete
-   archive on Dedi; a dedicated provider/node/API key is required); only then consider 262,800
-   (separate proposal, challenge window/independent indexers, audit/backfill gates).
+8. **In progress:** public Esplora rate limits block a complete archive on Dedi. An unpruned
+   Bitcoin Core 32.1 full node is syncing on Dedi (`prune=0`, `blocksonly=1`, RPC loopback) and
+   ChronoNode `1edbdbf` supports local JSON-RPC `getblock` verbosity 3 prevouts; once IBD
+   finishes, switch the ChronoNode BTC adapter to local RPC and run the backfill plus one full
+   6h ingest cycle. Only then consider 262,800 (separate proposal, challenge window/independent
+   indexers, audit/backfill gates).
 
 Rollback: `zkProofEnabled=false` (one proposal); rotate the V2 program ID/signer; no proxy
 rollback needed because V1 remains but is version-gated.

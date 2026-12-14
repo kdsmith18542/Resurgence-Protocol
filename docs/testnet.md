@@ -437,9 +437,16 @@ was built with bounded page concurrency and synced to Dedi before proving.
   ([`mainnet-readiness.md`](mainnet-readiness.md)). The old v1 program IDs
   (`0x003d5af2…1532`, `0x000820d4…63d3`) are not used on chain; the v2 program is
   `0x003a5fbe…f986d6`.
-- The v2 activity index is a derived store rebuilt from archived/provider blocks. The public
-  Esplora endpoint allows 700 requests/hour per IP, so completing a full historical BTC/DOGE
-  archive needs a dedicated provider/node before production; the canary index covers the recent
-  13-block archive (980044–980056), not genesis history.
+- The v2 activity index is a derived store rebuilt from archived/provider blocks. Public
+  Esplora endpoints are rate-limited (Blockstream ~700 requests/hour per IP), which blocked a
+  full historical archive on Dedi. **Mitigation in progress (2026-12-14):** Dedi now runs an
+  unpruned Bitcoin Core 32.1 full node (`bitcoind.service`, `prune=0`, `blocksonly=1`, RPC on
+  `127.0.0.1:8332`, database cache 16 GB) syncing mainnet; ChronoNode `1edbdbf` uses
+  `getblock(..., 3)` in JSON-RPC mode and preserves `vin[].prevout.scriptPubKey` for the
+  activity index. Once IBD completes, switch the ChronoNode `bitcoin-light` adapter from public
+  Esplora to the local RPC and rerun the archive/backfill plus the 6h ingest monitor. A full
+  self-hosted Esplora stack is intentionally not planned on Dedi's HDD RAID1 (~2.5–3 TB+ index,
+  SSD recommended). The canary proof index itself covers the recent 13-block archive
+  (980044–980056), not genesis history.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.
