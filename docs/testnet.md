@@ -172,7 +172,7 @@ Rust `public_values` tests (including the shared keccak `0xac0bd8…68ca00`
 golden vector) and Resurgence's `test/ZkPublicValuesVector.test.js` both pass.
 The governance proposal executed (`0x81ad5dd6…f54a`); the fresh verifier now reports
 `dormancyProgramId = 0x003d5af2…1532`, owner `0xe404…792B`, and authorised callers for both the
-controller and distributor. `minThresholdBlocks(bitcoin)` remains 0, so zk claims stay off.
+controller and distributor. `minThresholdBlocks(bitcoin)` was still 0 at that point; the later zk canary set it to 10 (see below).
 
 ## Verification commands
 
@@ -195,15 +195,39 @@ echo | openssl s_client -connect resurge.cc:443 -servername resurge.cc \
   -groups X25519MLKEM768 -tls1_3 2>&1 | grep -i 'Negotiated TLS1.3 group'
 ```
 
+## ZK canary status
+
+The zk policy is armed for a **testnet canary**, not production: governance tx
+`0xe87aabddf15a5baa9e154ff7b87d81d414facf2bf13fb9c1d3b10faee2bdfcfb` set
+`minThresholdBlocks(bitcoin)=10`, `zkRewardPerClaim(bitcoin)=500`, and `zkProofEnabled=true`.
+
+The first real proof attempt got through input loading and SP1 setup but failed with:
+
+```text
+called `Result::unwrap()` on an `Err` value: must be a 32-bit elf
+```
+
+The vendored `sp1-elf/chrononode-zkvm-program` is **RISC-V 64-bit**
+(`file` says `ELF 64-bit LSB executable, UCB RISC-V`), while SP1 3.4 expects the
+32-bit `riscv32im-succinct-zkvm-elf`. The current program ID on the verifier was derived from
+that 64-bit ELF, so it must be rebuilt with the matching SP1 3.4 toolchain and the verifier
+program ID updated again before a proof can verify.
+
+ChronoNode now emits `proof.bytes()` (the on-chain Groth16 encoding) in `zk_proof` and keeps the
+bincode struct in `zk_proof_bincode` for its off-chain verifier. The prover also still fetches
+every block in the dormancy window, so a five-year proof needs a sparse design before the
+threshold can be raised from the 10-block canary.
+
 ## Known gaps
 
 - No CCIP receiver or spoke in this deployment; cross-chain paths are offline.
 - The Resurgence ChronoNode archives only recent blocks (BTC from 980,044, DOGE from 6,497,200);
   historical last-activity is provider-backfilled, not a full genesis archive.
-- The attested-claim path is configured (BaaLS oracle role + conservative default policy). The zk
-  claim path is still off: the rebuilt SP1 guest (`0x003d5af2…1532`) is installed on the verifier
-  and the Rust/Solidity golden vectors pass, but `minThresholdBlocks(bitcoin)`,
-  `zkRewardPerClaim`, and the zk policy flag are still zero/false. No real Groth16 proof has been
-  produced through ChronoNode yet.
+- The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk path is
+  armed only for a 10-block testnet canary (`minThresholdBlocks=10`, `zkRewardPerClaim=500`,
+  `zkProofEnabled=true`). A real proof cannot verify yet: the vendored guest ELF is RISC-V 64-bit
+  while SP1 3.4 expects 32-bit, so it must be rebuilt with the matching toolchain and the verifier
+  program ID updated. The prover also fetches every block in the dormancy window, so a five-year
+  proof needs a sparse design before the threshold is raised.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.
