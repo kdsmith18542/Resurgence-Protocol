@@ -1,14 +1,32 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import Web3Provider from "@/providers/Web3Provider";
 import AppShell from "@/components/shell/AppShell";
 import IpfsPathHandler from "@/components/IpfsPathHandler";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const space = Space_Grotesk({ subsets: ["latin"], variable: "--font-space", weight: ["500", "600", "700"] });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", weight: ["400", "500"] });
+// Vendored latin-subset variable fonts. Keeping them local makes the static export
+// deterministic: next/font/google fetches CSS and font files at build time, which fails
+// CI whenever the font CDN is blocked or returns an unexpected response.
+const inter = localFont({
+  src: "./fonts/inter-latin.woff2",
+  variable: "--font-inter",
+  weight: "100 900",
+  display: "swap",
+});
+const space = localFont({
+  src: "./fonts/space-grotesk-latin.woff2",
+  variable: "--font-space",
+  weight: "300 700",
+  display: "swap",
+});
+const mono = localFont({
+  src: "./fonts/jetbrains-mono-latin.woff2",
+  variable: "--font-jetbrains",
+  weight: "400 800",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Resurgence Protocol",
