@@ -50,6 +50,33 @@ The bootstrap rotation was executed on 2026-12-13:
 
 `.env` now contains only the new signer key and is mode `0600`. The old key must not be reused.
 
+### All-chain sweep of the retired deployer
+
+The old deployer still held funds on the v4 spokes and other testnets. They were swept on
+2026-12-13 to the new signer (Ethereum Sepolia native went to the test wallet because that
+chain's public RPC rejected value to the new signer):
+
+| Chain | Before | After |
+| --- | --- | --- |
+| Arbitrum Sepolia | 1,044,092 old RESURGE, 990,000 DEADTEST, 50 LINK, 0.001 ETH gas | 0 native, 0 tokens |
+| Polygon Amoy | 97.404 MATIC, 1,400 DEADTEST, 27 LINK | 0 |
+| Base Sepolia | 0.003537 ETH, 42 LINK | 0.000000374 ETH dust, 0 tokens |
+| Ethereum Sepolia | 1.251218 ETH, 25 LINK | 0.000004 ETH dust, 0 tokens (native to test wallet) |
+| BSC Testnet | 25 LINK, 0 tBNB | **25 LINK remains — blocked on gas** |
+| Optimism Sepolia / Avalanche Fuji | 0 | 0 |
+
+Sweep evidence:
+
+| Chain | Txs |
+| --- | --- |
+| Arbitrum Sepolia | old RESURGE `0xfe937c21…5e09`, DEADTEST `0x16f21dfb…f91b`, LINK `0x5f74b406…a33d`, native `0x9cbf1280…9c7b` |
+| Polygon Amoy | DEADTEST active `0x083a5f48…0e4b`, legacy `0x9bc9a4fe…98ae`, LINK `0x41acdb0d…88e6`, native `0x5b953050…8a47` |
+| Base Sepolia | LINK `0x0086a74e…5e45`, native `0x91fecc32…751f` |
+| Ethereum Sepolia | LINK `0x98841236…fcf8`, native `0x048d8a9a…e7ce` |
+
+The recovered key was used only for this sweep and then deleted. The 25 LINK on BSC Testnet
+cannot be moved without tBNB for gas; the old address has never had BSC gas.
+
 ## Governance state at handoff
 
 - LACE wiring proposal executed: controller authorized, real SP1 verifier set, verifier owner

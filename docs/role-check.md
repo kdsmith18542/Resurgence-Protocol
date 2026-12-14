@@ -104,6 +104,11 @@ The new signer is `0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911`; it holds 990,000
 990,000 votes. The retired address holds 0 RESURGE, 0 votes, and `0.00000042` ETH dust (below the
 cost of a sweep transaction). `.env` points only at the new signer and is mode `0600`.
 
+The same retired key was then swept on the v4 spokes: 1,044,092 old RESURGE, 990,000 DEADTEST and
+50 LINK on Arbitrum Sepolia; 97.404 MATIC, 1,400 DEADTEST and 27 LINK on Amoy; 42 LINK and
+0.003537 ETH on Base Sepolia; 25 LINK and 1.251218 ETH on Ethereum Sepolia. Only 25 LINK on BSC
+Testnet remains, because that address has 0 tBNB for gas. See `docs/testnet.md` for the tx table.
+
 `scripts/auditLiveAuthority.js` now uses the new signer for the premint disclosure and fails if
 the retired address still holds RESURGE or votes.
 
