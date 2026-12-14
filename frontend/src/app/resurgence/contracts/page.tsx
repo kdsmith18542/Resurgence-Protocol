@@ -50,13 +50,13 @@ export default function ResurgenceContractsPage() {
   return (
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
       <div className="text-sm text-gray-400 flex items-center gap-2">
-        <Link href="/resurgence" className="hover:text-white transition-colors">Explorer</Link>
+        <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
         <span>/</span>
-        <span className="text-white font-medium">Contracts Registry</span>
+        <span className="text-ink font-medium">Contracts Registry</span>
       </div>
 
       <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Contracts Registry</h1>
+        <h1 className="text-3xl font-bold text-ink mb-2">Contracts Registry</h1>
         <p className="text-gray-400 text-sm">
           Active addresses of all smart contracts running on Hub and Spoke chains.
         </p>
@@ -75,7 +75,7 @@ export default function ResurgenceContractsPage() {
           <tbody>
             {contracts.map((c, idx) => (
               <tr key={idx} className="border-b border-gray-700/60 hover:bg-gray-900/20">
-                <td className="px-6 py-4 font-semibold text-white">{c.name}</td>
+                <td className="px-6 py-4 font-semibold text-ink">{c.name}</td>
                 <td className="px-6 py-4">{c.chain}</td>
                 <td className="px-6 py-4 font-mono text-xs text-blue-400">
                   <a href={`https://arbiscan.io/address/${c.address}`} target="_blank" rel="noopener noreferrer" className="hover:underline">

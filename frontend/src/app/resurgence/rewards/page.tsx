@@ -25,13 +25,13 @@ export default function RewardsEmissionsPage() {
   return (
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
       <div className="text-sm text-gray-400 flex items-center gap-2">
-        <Link href="/resurgence" className="hover:text-white transition-colors">Explorer</Link>
+        <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
         <span>/</span>
-        <span className="text-white font-medium">Reward Emissions</span>
+        <span className="text-ink font-medium">Reward Emissions</span>
       </div>
 
       <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Reward Emissions</h1>
+        <h1 className="text-3xl font-bold text-ink mb-2">Reward Emissions</h1>
         <p className="text-gray-400 text-sm">
           Track emission rates, distribution status, and reward multiplier configurations.
         </p>
@@ -49,19 +49,19 @@ export default function RewardsEmissionsPage() {
       </div>
 
       <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
-        <h3 className="text-lg font-semibold text-white">Emission Specs</h3>
+        <h3 className="text-lg font-semibold text-ink">Emission Specs</h3>
         <div className="text-sm text-gray-400 space-y-3">
           <div className="flex justify-between border-b border-gray-700/60 pb-2">
             <span>Reward Rate Per Second</span>
-            <span className="text-white font-mono">0.05 RESURGE</span>
+            <span className="text-ink font-mono">0.05 RESURGE</span>
           </div>
           <div className="flex justify-between border-b border-gray-700/60 pb-2">
             <span>Emission Cap</span>
-            <span className="text-white font-mono">10,000,000 RESURGE</span>
+            <span className="text-ink font-mono">10,000,000 RESURGE</span>
           </div>
           <div className="flex justify-between pb-2">
             <span>Reward Distribution Address</span>
-            <span className="text-white font-mono text-xs">0x99655C3B1b8F1041BC71C56X917088d3745f3F4F</span>
+            <span className="text-ink font-mono text-xs">0x99655C3B1b8F1041BC71C56X917088d3745f3F4F</span>
           </div>
         </div>
       </div>

@@ -9,6 +9,7 @@ import { useCastVote } from '@/hooks/useStakingActions';
 import { getContractAddress } from '@/lib/contracts';
 import { ABIS } from '@/lib/abis';
 import { useChainId } from 'wagmi';
+import { requestWalletConnect } from '@/lib/walletPrompt';
 
 export default function ProposalDetailClient() {
   const searchParams = useSearchParams();
@@ -40,15 +41,6 @@ export default function ProposalDetailClient() {
     })();
   }, [id]);
 
-  if (!isConnected) {
-    return (
-      <div className="text-center py-20">
-        <h1 className="text-3xl font-bold mb-4">Proposal Details</h1>
-        <p className="text-gray-400">Connect your wallet to view proposal details.</p>
-      </div>
-    );
-  }
-
   if (loading) {
     return (
       <div className="animate-pulse space-y-6 max-w-3xl">
@@ -65,7 +57,7 @@ export default function ProposalDetailClient() {
         <h1 className="text-3xl font-bold mb-4">Proposal data unavailable</h1>
         <p className="text-gray-400 max-w-lg mx-auto">
           The indexer that serves governance data is not reachable, so this proposal is
-          <strong className="text-white"> unknown</strong>, not missing. Reload once indexing is back.
+          <strong className="text-ink"> unknown</strong>, not missing. Reload once indexing is back.
         </p>
       </div>
     );
@@ -106,6 +98,10 @@ export default function ProposalDetailClient() {
   }
 
   const handleVote = async (support: 0 | 1 | 2) => {
+    if (!isConnected) {
+      requestWalletConnect();
+      return;
+    }
     try {
       setVoting(true);
       await castVote(BigInt(proposal.proposalId), support);
@@ -160,7 +156,7 @@ export default function ProposalDetailClient() {
             <button onClick={() => handleVote(0)} disabled={voting} className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white py-2 rounded-xl font-medium transition-colors">
               Vote Against
             </button>
-            <button onClick={() => handleVote(2)} disabled={voting} className="flex-1 bg-gray-600 hover:bg-gray-700 disabled:opacity-50 text-white py-2 rounded-xl font-medium transition-colors">
+            <button onClick={() => handleVote(2)} disabled={voting} className="flex-1 bg-gray-600 hover:bg-gray-700 disabled:opacity-50 text-ink py-2 rounded-xl font-medium transition-colors">
               Abstain
             </button>
           </div>
@@ -172,15 +168,15 @@ export default function ProposalDetailClient() {
         <div className="space-y-2 text-sm">
           <div className="flex justify-between text-gray-400">
             <span>Proposer</span>
-            <span className="text-white font-mono">{proposal.proposer}</span>
+            <span className="text-ink font-mono">{proposal.proposer}</span>
           </div>
           <div className="flex justify-between text-gray-400">
             <span>Start Block</span>
-            <span className="text-white">{proposal.startBlock}</span>
+            <span className="text-ink">{proposal.startBlock}</span>
           </div>
           <div className="flex justify-between text-gray-400">
             <span>End Block</span>
-            <span className="text-white">{proposal.endBlock}</span>
+            <span className="text-ink">{proposal.endBlock}</span>
           </div>
         </div>
       </div>

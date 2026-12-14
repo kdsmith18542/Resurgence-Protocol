@@ -11,6 +11,7 @@ import { formatTokenAmount } from '@/lib/utils';
 import { fetchProposals, type SubgraphProposal } from '@/lib/graphql';
 import { getContractAddress } from '@/lib/contracts';
 import { ABIS } from '@/lib/abis';
+import { requestWalletConnect } from '@/lib/walletPrompt';
 
 function mapSubgraphProposal(
   p: SubgraphProposal,
@@ -109,19 +110,10 @@ export default function GovernancePage() {
     })();
   }, []);
 
-  if (!isConnected) {
-    return (
-      <div className="text-center py-20">
-        <h1 className="text-3xl font-bold mb-4">Governance</h1>
-        <p className="text-gray-400">Connect your wallet to view and vote on proposals.</p>
-      </div>
-    );
-  }
-
   if (loading) {
     return (
       <div>
-        <h1 className="text-3xl font-bold mb-6">Governance</h1>
+        <h1 className="text-3xl font-semibold mb-6">Governance</h1>
         <LoadingSpinner label="Loading proposals..." />
       </div>
     );
@@ -136,10 +128,19 @@ export default function GovernancePage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-3xl font-bold">Governance</h1>
-        <button onClick={() => setShowCreate(true)} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
-          Create Proposal
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-3xl font-semibold">Governance</h1>
+          <p className="mt-1 max-w-2xl text-gray-400">
+            RESURGE holders vote on new pools, reward rates and fees. Passed changes wait out the timelock before they apply.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => (isConnected ? setShowCreate(true) : requestWalletConnect())}
+          className="btn btn-primary"
+        >
+          {isConnected ? 'Create proposal' : 'Connect to propose'}
         </button>
       </div>
 
@@ -163,7 +164,7 @@ export default function GovernancePage() {
           {activeProposals.length > 0 && (
             <section className="mb-8">
               <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
-                Active Proposals
+                Active proposals
                 <span className="text-sm font-normal text-green-400 bg-green-900/50 px-2 py-0.5 rounded-full">{activeProposals.length}</span>
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -187,7 +188,7 @@ export default function GovernancePage() {
           {executableProposals.length > 0 && (
             <section className="mb-8">
               <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
-                Ready to Execute
+                Ready to execute
                 <span className="text-sm font-normal text-blue-400 bg-blue-900/50 px-2 py-0.5 rounded-full">{executableProposals.length}</span>
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

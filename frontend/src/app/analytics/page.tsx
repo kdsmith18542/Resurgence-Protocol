@@ -123,7 +123,7 @@ export default function AnalyticsPage() {
           },
         ].map(({ label, value, sub, accent }) => (
           <div key={label} className="bg-gray-800 rounded-xl p-4 border border-gray-700">
-            <p className={`text-2xl font-bold ${accent ?? 'text-white'}`}>{value}</p>
+            <p className={`text-2xl font-bold ${accent ?? 'text-ink'}`}>{value}</p>
             <p className="text-xs text-gray-400 mt-1 leading-tight">{label}</p>
             <p className="text-xs text-gray-600 mt-0.5">{sub}</p>
           </div>
@@ -158,11 +158,11 @@ export default function AnalyticsPage() {
                   return (
                     <tr key={pool.id} className="border-b border-gray-700/50 last:border-0 hover:bg-gray-700/30 transition-colors">
                       <td className="px-4 py-3">
-                        <p className="font-mono text-white text-xs">{truncateAddress(pool.deadCoinToken)}</p>
+                        <p className="font-mono text-ink text-xs">{truncateAddress(pool.deadCoinToken)}</p>
                         <p className="text-gray-500 text-xs mt-0.5">Pool: {truncateAddress(pool.poolAddress)}</p>
                       </td>
                       <td className="px-4 py-3 text-right text-gray-300">{pool.stakerCount}</td>
-                      <td className="px-4 py-3 text-right text-white font-medium">{formatTokenAmount(staked)}</td>
+                      <td className="px-4 py-3 text-right text-ink font-medium">{formatTokenAmount(staked)}</td>
                       <td className="px-4 py-3 text-right text-gray-300">{sharePct.toFixed(1)}%</td>
                       <td className="px-4 py-3 w-32">
                         <BarFill pct={sharePct} />
@@ -188,7 +188,7 @@ export default function AnalyticsPage() {
         <h2 className="text-xl font-semibold mb-1">Emission Schedule</h2>
         <p className="text-gray-400 text-sm mb-4">
           Reward rates are set by governance and can be adjusted at any time.
-          Total protocol emission: <strong className="text-white">{formatTokenAmount(totalEmissionPerDay)} RESURGE / day</strong>.
+          Total protocol emission: <strong className="text-ink">{formatTokenAmount(totalEmissionPerDay)} RESURGE / day</strong>.
         </p>
         {sortedPools.length === 0 ? (
           <p className="text-gray-400 text-sm">No pools found.</p>
@@ -217,7 +217,7 @@ export default function AnalyticsPage() {
                     <tr key={pool.id} className="border-b border-gray-700/50 last:border-0 hover:bg-gray-700/30 transition-colors">
                       <td className="px-4 py-3 font-mono text-xs text-gray-300">{truncateAddress(pool.deadCoinToken)}</td>
                       <td className="px-4 py-3 text-right text-gray-300">{formatTokenAmount(rps)}</td>
-                      <td className="px-4 py-3 text-right text-white">{formatTokenAmount(rDay)}</td>
+                      <td className="px-4 py-3 text-right text-ink">{formatTokenAmount(rDay)}</td>
                       <td className="px-4 py-3 text-right text-gray-300">{formatTokenAmount(rYear)}</td>
                       <td className="px-4 py-3 text-right text-gray-400">{emissionShare.toFixed(1)}%</td>
                     </tr>
@@ -235,7 +235,7 @@ export default function AnalyticsPage() {
         <div className="bg-gray-800 rounded-xl border border-gray-700 p-5 space-y-4">
           <div className="flex justify-between items-baseline">
             <span className="text-gray-400 text-sm">Circulating Supply</span>
-            <span className="text-white font-medium">{formatTokenAmount(totalSupply)} RESURGE</span>
+            <span className="text-ink font-medium">{formatTokenAmount(totalSupply)} RESURGE</span>
           </div>
           <div>
             <div className="flex justify-between text-xs text-gray-500 mb-1">
@@ -255,11 +255,11 @@ export default function AnalyticsPage() {
           <div className="grid grid-cols-2 gap-4 pt-2 border-t border-gray-700">
             <div>
               <p className="text-xs text-gray-400">Total Distributed (claimed)</p>
-              <p className="text-white font-medium">{formatTokenAmount(totalDistributed)}</p>
+              <p className="text-ink font-medium">{formatTokenAmount(totalDistributed)}</p>
             </div>
             <div>
               <p className="text-xs text-gray-400">Currently Staked (RESURGE pool)</p>
-              <p className="text-white font-medium">{formatTokenAmount(BigInt(tokenData?.totalStakedAllPools || '0'))}</p>
+              <p className="text-ink font-medium">{formatTokenAmount(BigInt(tokenData?.totalStakedAllPools || '0'))}</p>
             </div>
           </div>
         </div>

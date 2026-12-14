@@ -41,16 +41,16 @@ export function ClientPage() {
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
       {/* Breadcrumb */}
       <div className="text-sm text-gray-400 flex items-center gap-2">
-        <Link href="/resurgence/pools" className="hover:text-white transition-colors">Explorer</Link>
+        <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
         <span>/</span>
-        <span className="text-white font-medium">Oracle Proofs</span>
+        <span className="text-ink font-medium">Oracle Proofs</span>
       </div>
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
         <div>
           <span className="text-xs font-semibold text-purple-400 uppercase tracking-widest">Dormancy Proof Details</span>
-          <h1 className="text-2xl font-bold text-white mt-1 break-all bg-gray-950 p-3 rounded-lg border border-gray-800 font-mono">
+          <h1 className="text-2xl font-bold text-ink mt-1 break-all bg-gray-950 p-3 rounded-lg border border-gray-800 font-mono">
             {proofHash || "0x9f81041bc73a9f06b6d410b981f59e0b8b5cf63b82f671c56a"}
           </h1>
         </div>
@@ -61,22 +61,22 @@ export function ClientPage() {
 
       {/* Details Card */}
       <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
-        <h2 className="text-lg font-semibold text-white">Dormancy Claims State</h2>
+        <h2 className="text-lg font-semibold text-ink">Dormancy Claims State</h2>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-400">
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>Target EVM Wallet</span>
-            <Link href={`/resurgence/users/${evmWallet}`} className="text-white font-mono hover:text-blue-400 transition-colors">
+            <Link href={`/resurgence/users/${evmWallet}`} className="text-ink font-mono hover:text-blue-400 transition-colors">
               {evmWallet.slice(0, 10)}...{evmWallet.slice(-8)}
             </Link>
           </div>
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>Dormant Wallet Address</span>
-            <span className="text-white font-mono">{nonEvmAddress.slice(0, 12)}...</span>
+            <span className="text-ink font-mono">{nonEvmAddress.slice(0, 12)}...</span>
           </div>
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>Attested Block Height</span>
-            <span className="text-white font-mono">#{blockHeight.toLocaleString()}</span>
+            <span className="text-ink font-mono">#{blockHeight.toLocaleString()}</span>
           </div>
           <div className="flex justify-between py-2 border-b border-gray-700/60">
             <span>Reward Minted</span>
@@ -88,7 +88,7 @@ export function ClientPage() {
           <div className="pt-4 flex flex-col gap-2">
             <span className="text-xs uppercase text-gray-500 font-mono">Arbitrum Sepolia Hub Mint Transaction</span>
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 bg-gray-950 p-4 rounded-xl border border-gray-700">
-              <span className="text-xs text-white font-mono break-all">{hubTxHash}</span>
+              <span className="text-xs text-ink font-mono break-all">{hubTxHash}</span>
               <a href={`https://sepolia.arbiscan.io/tx/${hubTxHash}`} target="_blank" rel="noopener noreferrer" className="glow-btn text-xs font-semibold py-1.5 px-3 whitespace-nowrap self-end sm:self-auto">
                 Arbiscan Link ↗
               </a>
@@ -99,7 +99,7 @@ export function ClientPage() {
 
       {/* Trust signatures */}
       <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-        <h2 className="text-lg font-semibold text-white mb-3">Validator Attestation Signatures</h2>
+        <h2 className="text-lg font-semibold text-ink mb-3">Validator Attestation Signatures</h2>
         <p className="text-gray-400 text-xs leading-relaxed mb-4">
           This proof has been trustlessly signed by the decentralized oracle network (BaaLS + ChronoNode validators) before hub submission.
         </p>
@@ -107,7 +107,7 @@ export function ClientPage() {
           {/* ChronoNode */}
           <div className="bg-gray-900/30 p-4 rounded-xl border border-gray-700/40">
             <div className="flex justify-between items-center mb-1">
-              <a href="https://chrono.baals.network/proofs" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-white hover:text-blue-400 transition-colors">ChronoNode Validator Attestation ↗</a>
+              <a href="https://chrono.baals.network/proofs" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-ink hover:text-blue-400 transition-colors">ChronoNode Validator Attestation ↗</a>
               <span className="text-xs text-green-400 font-semibold">Verified ✓</span>
             </div>
             <div className="text-[10px] text-gray-500 font-mono break-all">
@@ -118,7 +118,7 @@ export function ClientPage() {
           {/* BaaLS */}
           <div className="bg-gray-900/30 p-4 rounded-xl border border-gray-700/40">
             <div className="flex justify-between items-center mb-1">
-              <span className="text-sm font-semibold text-white">BaaLS Oracle Attestation</span>
+              <span className="text-sm font-semibold text-ink">BaaLS Oracle Attestation</span>
               <span className="text-xs text-green-400 font-semibold">Verified ✓</span>
             </div>
             <div className="text-[10px] text-gray-500 font-mono break-all">

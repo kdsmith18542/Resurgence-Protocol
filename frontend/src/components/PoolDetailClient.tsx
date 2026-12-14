@@ -6,7 +6,10 @@ import StatCard from '@/components/StatCard';
 import StakeModal from '@/components/StakeModal';
 import UnstakeModal from '@/components/UnstakeModal';
 import ClaimModal from '@/components/ClaimModal';
-import { formatTokenAmount, formatAPR, TOKEN_APR_LABEL, TOKEN_APR_NOTE } from '@/lib/utils';
+import Link from 'next/link';
+import BeforeYouStake from '@/components/BeforeYouStake';
+import { formatTokenAmount, truncateAddress } from '@/lib/utils';
+import { requestWalletConnect } from '@/lib/walletPrompt';
 import { useErc20Balance, useErc20Symbol } from '@/hooks/useTokenData';
 import { fetchPools, fetchUserPosition } from '@/lib/graphql';
 
@@ -50,15 +53,6 @@ export default function PoolDetailClient() {
     })();
   }, [poolAddress, userAddress]);
 
-  if (!isConnected) {
-    return (
-      <div className="text-center py-20">
-        <h1 className="text-3xl font-bold mb-4">Pool Details</h1>
-        <p className="text-gray-400">Connect your wallet to view pool details.</p>
-      </div>
-    );
-  }
-
   if (loading) {
     return (
       <div className="animate-pulse space-y-6">
@@ -88,57 +82,65 @@ export default function PoolDetailClient() {
   const userStaked = position ? BigInt(position.stakedAmount) : 0n;
   const userRewards = position ? BigInt(position.unclaimedRewards) : 0n;
   const displaySymbol = (symbol as string) || '???';
-  const name = poolData?.deadCoinToken?.slice(0, 10) || 'Pool';
-  const apr = formatAPR(rewardRate, totalStaked);
+  const name = displaySymbol !== '???' ? displaySymbol : poolData?.deadCoinToken?.slice(0, 10) || 'Pool';
+  const needWallet = (open: () => void) => () => (isConnected ? open() : requestWalletConnect());
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <Link href="/pools/" className="text-sm text-link hover:underline">All pools</Link>
+      <div className="mt-2 mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">{`${name} Pool`}</h1>
-          <p className="text-gray-400 font-mono text-sm">{displaySymbol} &middot; {poolAddress?.slice(0, 10)}...</p>
+          <h1 className="text-3xl font-semibold">{`${name} pool`}</h1>
+          <p className="font-mono text-sm text-gray-500">{truncateAddress(poolAddress)}</p>
         </div>
-        <div className="text-right">
-          <p className="text-3xl font-bold text-green-400">{apr.toFixed(2)}%</p>
-          <p className="text-sm text-gray-400">{TOKEN_APR_LABEL}</p>
-          <p className="text-xs text-gray-500">{TOKEN_APR_NOTE}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={needWallet(() => setShowStake(true))} className="btn btn-primary">
+            {isConnected ? 'Stake' : 'Connect to stake'}
+          </button>
+          {isConnected && (
+            <>
+              <button type="button" onClick={() => setShowUnstake(true)} disabled={userStaked === 0n} className="btn btn-secondary">
+                Unstake
+              </button>
+              <button type="button" onClick={() => setShowClaim(true)} disabled={userRewards === 0n} className="btn btn-secondary">
+                Claim rewards
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard label="Total Staked" value={formatTokenAmount(totalStaked)} sub={displaySymbol} />
-        <StatCard
-          label="Your Stake"
-          value={positionUnavailable ? '—' : formatTokenAmount(userStaked)}
-          sub={positionUnavailable ? 'indexer unavailable' : displaySymbol}
-        />
-        <StatCard
-          label="Pending Rewards"
-          value={positionUnavailable ? '—' : formatTokenAmount(userRewards)}
-          sub={positionUnavailable ? 'indexer unavailable' : 'RESURGE'}
-        />
-        <StatCard label="Reward Rate" value={formatTokenAmount(rewardRate * 86400n)} sub="RESURGE / day" />
-      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="min-w-0 space-y-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <StatCard label="Staked by everyone" value={formatTokenAmount(totalStaked)} sub={displaySymbol} />
+            <StatCard label="Rewards" value={`${formatTokenAmount(rewardRate * 86400n)} a day`} sub="RESURGE, shared by all stakers" />
+            {isConnected && (
+              <>
+                <StatCard
+                  label="Your stake"
+                  value={positionUnavailable ? '—' : formatTokenAmount(userStaked)}
+                  sub={positionUnavailable ? 'indexer unavailable' : displaySymbol}
+                />
+                <StatCard
+                  label="Your rewards to claim"
+                  value={positionUnavailable ? '—' : formatTokenAmount(userRewards)}
+                  sub={positionUnavailable ? 'indexer unavailable' : 'RESURGE'}
+                />
+              </>
+            )}
+          </div>
 
-      <div className="flex gap-3 mb-8">
-        <button onClick={() => setShowStake(true)} className="bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-xl font-medium transition-colors">
-          Stake
-        </button>
-        <button onClick={() => setShowUnstake(true)} className="bg-yellow-600 hover:bg-yellow-700 text-white px-6 py-3 rounded-xl font-medium transition-colors">
-          Unstake
-        </button>
-        <button onClick={() => setShowClaim(true)} className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-medium transition-colors">
-          Claim Rewards
-        </button>
-      </div>
-
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-        <h2 className="text-lg font-semibold mb-3">Pool Information</h2>
-        <div className="space-y-2 text-sm text-gray-400">
-          <div className="flex justify-between"><span>Pool Address</span><span className="text-white font-mono">{poolAddress}</span></div>
-          <div className="flex justify-between"><span>Reward Rate</span><span className="text-white">{formatTokenAmount(rewardRate)} RESURGE/s</span></div>
-          <div className="flex justify-between"><span>Total Staked</span><span className="text-white">{formatTokenAmount(totalStaked)} {displaySymbol}</span></div>
+          <div className="card p-6">
+            <h2 className="mb-3 text-lg font-semibold">Pool details</h2>
+            <dl className="space-y-2 text-sm text-gray-400">
+              <div className="flex flex-wrap justify-between gap-2"><dt>Pool contract</dt><dd className="break-all font-mono text-ink">{poolAddress}</dd></div>
+              <div className="flex flex-wrap justify-between gap-2"><dt>Staked token</dt><dd className="break-all font-mono text-ink">{deadCoinAddress ?? 'Unknown'}</dd></div>
+              <div className="flex flex-wrap justify-between gap-2"><dt>Reward rate</dt><dd className="text-ink">{formatTokenAmount(rewardRate)} RESURGE a second</dd></div>
+            </dl>
+          </div>
         </div>
+        <BeforeYouStake />
       </div>
 
       <StakeModal isOpen={showStake} onClose={() => setShowStake(false)} poolAddress={poolAddress as `0x${string}`} deadCoinAddress={deadCoinAddress as `0x${string}`} userBalance={(userBalance as bigint) || 0n} userStaked={userStaked} tokenSymbol={displaySymbol} />

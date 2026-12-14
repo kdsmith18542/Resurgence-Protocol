@@ -102,11 +102,11 @@ export default function NonEvmClaimsPage() {
   const uniqueChains = [...new Set(claims.map(c => c.sourceChainId))];
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white p-4 sm:p-8">
+    <div className="min-h-screen bg-gray-950 text-ink p-4 sm:p-8">
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-8 gap-4">
           <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">
+            <h1 className="text-3xl font-bold">
               Non-EVM Claims
             </h1>
             <p className="text-gray-400 mt-1">Transfer, burn, lock, signature, and zkVM claims from legacy chains</p>
@@ -124,7 +124,7 @@ export default function NonEvmClaimsPage() {
           <select
             value={filterType ?? ''}
             onChange={e => setFilterType(e.target.value ? Number(e.target.value) : null)}
-            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
+            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-ink"
           >
             <option value="">All Types</option>
             {Object.entries(CLAIM_TYPE_LABELS).map(([k, v]) => (
@@ -135,7 +135,7 @@ export default function NonEvmClaimsPage() {
           <select
             value={filterStatus ?? ''}
             onChange={e => setFilterStatus(e.target.value || null)}
-            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
+            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-ink"
           >
             <option value="">All Statuses</option>
             {Object.keys(STATUS_COLORS).map(s => (
@@ -146,7 +146,7 @@ export default function NonEvmClaimsPage() {
           <select
             value={filterChain ?? ''}
             onChange={e => setFilterChain(e.target.value || null)}
-            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white"
+            className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-ink"
           >
             <option value="">All Chains</option>
             {uniqueChains.map(c => (
@@ -157,7 +157,7 @@ export default function NonEvmClaimsPage() {
           {(filterType !== null || filterStatus || filterChain) && (
             <button
               onClick={() => { setFilterType(null); setFilterStatus(null); setFilterChain(null); }}
-              className="text-gray-400 hover:text-white text-sm px-3 py-2 transition-colors"
+              className="text-gray-400 hover:text-ink text-sm px-3 py-2 transition-colors"
             >
               Clear Filters
             </button>

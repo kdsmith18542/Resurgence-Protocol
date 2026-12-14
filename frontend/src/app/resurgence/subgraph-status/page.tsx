@@ -55,14 +55,14 @@ export default function SubgraphStatusPage() {
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
       {/* Breadcrumb */}
       <div className="text-sm text-gray-400 flex items-center gap-2">
-        <Link href="/resurgence" className="hover:text-white transition-colors">Explorer</Link>
+        <Link href="/resurgence" className="hover:text-ink transition-colors">Explorer</Link>
         <span>/</span>
-        <span className="text-white font-medium">Subgraph Status</span>
+        <span className="text-ink font-medium">Subgraph Status</span>
       </div>
 
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Subgraph Health Index</h1>
+        <h1 className="text-3xl font-bold text-ink mb-2">Subgraph Health Index</h1>
         <p className="text-gray-400 text-sm">
           Monitor the indexing sync statuses and block lags of all deployed The Graph subgraphs.
         </p>
@@ -73,7 +73,7 @@ export default function SubgraphStatusPage() {
         {subgraphs.map((sub, idx) => (
           <div key={idx} className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
             <div className="flex justify-between items-center flex-wrap gap-2">
-              <h2 className="text-lg font-semibold text-white">{sub.name}</h2>
+              <h2 className="text-lg font-semibold text-ink">{sub.name}</h2>
               <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${sub.status === 'Healthy' ? 'bg-green-500/10 text-green-400 border border-green-500/20' : 'bg-blue-500/10 text-blue-400 border border-blue-500/20'}`}>
                 {sub.status}
               </span>
@@ -86,11 +86,11 @@ export default function SubgraphStatusPage() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm text-gray-400 pt-2">
               <div>
                 <span className="text-xs text-gray-500">Synced Block</span>
-                <p className="text-white font-mono font-semibold mt-1">#{sub.syncedBlock.toLocaleString()}</p>
+                <p className="text-ink font-mono font-semibold mt-1">#{sub.syncedBlock.toLocaleString()}</p>
               </div>
               <div>
                 <span className="text-xs text-gray-500">Latest Head</span>
-                <p className="text-white font-mono font-semibold mt-1">#{sub.latestBlock.toLocaleString()}</p>
+                <p className="text-ink font-mono font-semibold mt-1">#{sub.latestBlock.toLocaleString()}</p>
               </div>
               <div>
                 <span className="text-xs text-gray-500">Sync Block Lag</span>
@@ -100,7 +100,7 @@ export default function SubgraphStatusPage() {
               </div>
               <div>
                 <span className="text-xs text-gray-500">Response Speed</span>
-                <p className="text-white font-mono font-semibold mt-1">{sub.queryTimeMs} ms</p>
+                <p className="text-ink font-mono font-semibold mt-1">{sub.queryTimeMs} ms</p>
               </div>
             </div>
           </div>

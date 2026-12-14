@@ -378,20 +378,20 @@ export default function CanvasEditorPage() {
     <div className="max-w-7xl mx-auto px-4 py-8">
       {/* Breadcrumb */}
       <div className="text-sm text-gray-400 mb-2">
-        <Link href="/canvas" className="hover:text-white">Canvas</Link>
+        <Link href="/canvas" className="hover:text-ink">Canvas</Link>
         <span className="mx-2">/</span>
-        <span className="text-white">Editor</span>
+        <span className="text-ink">Editor</span>
       </div>
 
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-white">Canvas Contract Editor</h1>
+          <h1 className="text-3xl font-bold text-ink">Canvas Contract Editor</h1>
           <p className="text-gray-400 text-sm mt-1">Build visual WASM contracts with {ALL_NODE_TYPES.length} node types across {groupedNodes.size} categories</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => setGraph({ name: 'Untitled Contract', description: '', nodes: [], edges: [] })}
-            className="bg-gray-800 hover:bg-gray-700 text-white text-sm px-4 py-2 rounded-xl border border-gray-700">New</button>
+            className="bg-gray-800 hover:bg-gray-700 text-ink text-sm px-4 py-2 rounded-xl border border-gray-700">New</button>
           <button onClick={validateGraph}
             className="bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-2 rounded-xl">Validate</button>
           <button onClick={handleCompile} disabled={compiling}
@@ -409,7 +409,7 @@ export default function CanvasEditorPage() {
 
       <input type="text" value={graph.name}
         onChange={(e) => setGraph((g) => ({ ...g, name: e.target.value }))}
-        className="bg-transparent border-b border-gray-700 text-xl font-bold text-white mb-6 px-1 focus:outline-none focus:border-blue-500 w-full"
+        className="bg-transparent border-b border-gray-700 text-xl font-bold text-ink mb-6 px-1 focus:outline-none focus:border-blue-500 w-full"
         placeholder="Contract Name" />
 
       <div className="flex gap-6">
@@ -419,7 +419,7 @@ export default function CanvasEditorPage() {
           {[...groupedNodes.entries()].map(([category, nodes]) => (
             <div key={category}>
               <button onClick={() => toggleCategory(category)}
-                className="w-full text-left text-xs font-semibold text-gray-300 py-1 flex items-center gap-1 hover:text-white">
+                className="w-full text-left text-xs font-semibold text-gray-300 py-1 flex items-center gap-1 hover:text-ink">
                 <span className="text-[10px]">{expandedCategories.has(category) ? '▼' : '▶'}</span>
                 {category} ({nodes.length})
               </button>
@@ -510,7 +510,7 @@ export default function CanvasEditorPage() {
           {selectedDef ? (
             <div className="bg-gray-800/60 rounded-xl p-4 border border-gray-700 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-white text-sm">{getNodeIcon(selectedDef.nodeType)} {selectedDef.label}</h3>
+                <h3 className="font-semibold text-ink text-sm">{getNodeIcon(selectedDef.nodeType)} {selectedDef.label}</h3>
                 <button
                   onClick={() => setEditingNode(editingNode === selectedDef.id ? null : selectedDef.id)}
                   className="text-xs text-blue-400 hover:text-blue-300">
@@ -527,14 +527,14 @@ export default function CanvasEditorPage() {
                       onBlur={(e) => setGraph((g) => ({
                         ...g, nodes: g.nodes.map((n) => n.id === selectedDef.id ? { ...n, label: e.target.value } : n)
                       }))}
-                      className="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-sm text-white focus:outline-none focus:border-blue-500" />
+                      className="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-sm text-ink focus:outline-none focus:border-blue-500" />
                   </div>
                   {Object.entries(selectedDef.params).map(([key, value]) => (
                     <div key={key}>
                       <label className="block text-xs text-gray-400">{key}</label>
                       <input type="text" value={value}
                         onChange={(e) => updateNodeParam(selectedDef.id, key, e.target.value)}
-                        className="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-sm text-white font-mono focus:outline-none focus:border-blue-500" />
+                        className="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-sm text-ink font-mono focus:outline-none focus:border-blue-500" />
                     </div>
                   ))}
                   <button onClick={() => removeNode(selectedDef.id)}
@@ -548,7 +548,7 @@ export default function CanvasEditorPage() {
                     Object.entries(selectedDef.params).map(([key, value]) => (
                       <div key={key}>
                         <div className="text-xs text-gray-400">{key}</div>
-                        <div className="text-sm text-white font-mono bg-gray-900 px-2 py-1 rounded">{value}</div>
+                        <div className="text-sm text-ink font-mono bg-gray-900 px-2 py-1 rounded">{value}</div>
                       </div>
                     ))
                   ) : (
@@ -599,7 +599,7 @@ export default function CanvasEditorPage() {
           {simTrace && simTrace.length > 0 && (
             <div className="bg-gray-800/60 rounded-xl border border-gray-700 overflow-hidden">
               <div className="px-4 py-2 border-b border-gray-700 flex items-center gap-2">
-                <span className="text-xs font-semibold text-white">🔍 Execution Trace</span>
+                <span className="text-xs font-semibold text-ink">🔍 Execution Trace</span>
                 <span className="text-[10px] text-gray-500">({simTrace.length} steps)</span>
               </div>
               <div className="max-h-64 overflow-y-auto">
@@ -607,7 +607,7 @@ export default function CanvasEditorPage() {
                   <div key={i} className={`px-4 py-2 border-b border-gray-700/50 last:border-0 ${step.error ? 'bg-red-950/20' : ''}`}>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] text-gray-500 font-mono">#{i + 1}</span>
-                      <span className="text-xs text-white font-medium">{step.nodeLabel}</span>
+                      <span className="text-xs text-ink font-medium">{step.nodeLabel}</span>
                       <span className="text-[10px] text-gray-500 font-mono">{step.nodeType}</span>
                     </div>
                     <div className="flex gap-3 mt-1 text-[10px]">
@@ -633,12 +633,12 @@ export default function CanvasEditorPage() {
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setExportJson(null)}>
           <div className="bg-gray-800 rounded-2xl border border-gray-700 p-6 max-w-2xl w-full max-h-[80vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-white">Exported Contract Graph</h3>
+              <h3 className="text-lg font-bold text-ink">Exported Contract Graph</h3>
               <div className="flex gap-2">
                 <button onClick={() => { navigator.clipboard.writeText(exportJson); setExportJson(null); }}
                   className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-4 py-2 rounded-xl">Copy</button>
                 <button onClick={() => setExportJson(null)}
-                  className="bg-gray-700 hover:bg-gray-600 text-white text-xs px-4 py-2 rounded-xl">Close</button>
+                  className="bg-gray-700 hover:bg-gray-600 text-ink text-xs px-4 py-2 rounded-xl">Close</button>
               </div>
             </div>
             <pre className="bg-gray-900 text-green-300 text-xs p-4 rounded-xl overflow-x-auto max-h-96 font-mono">{exportJson}</pre>
