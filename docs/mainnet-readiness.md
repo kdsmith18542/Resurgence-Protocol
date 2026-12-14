@@ -83,8 +83,10 @@
 8. **Attested path decision (Option A selected 2026-12-14).** Keep type-5 attested/oracle claims
    disabled on mainnet; zk v2 is the only public claim path; the BaaLS submitter is relayer-only.
    Provide the governance-adopted resolution (`docs/attestation-signoff-resolution.md`) as
-   `ATTESTATION_SIGNOFF`; the readiness check also verifies the BaaLS submitter does not hold
-   `DORMANCY_ORACLE_ROLE` on the registry/distributor or `RELAY_MINTER_ROLE` on the distributor.
+   `ATTESTATION_SIGNOFF`; the readiness check validates the resolution ID/clauses and completed
+   adoption record (no template placeholders, at least one real 32-byte tx/proposal hash, ISO
+   adoption date) and also verifies the BaaLS submitter does not hold `DORMANCY_ORACLE_ROLE` on
+   the registry/distributor or `RELAY_MINTER_ROLE` on the distributor.
 9. **Operational checks.** `auditLiveAuthority.js` zero failures, `verifyDeployedBytecode.js`
    matches the audited commit, `checkUpgrades.js` green, `cargo audit` clean, monitoring/alerts
    on minted amounts and checkpoint freshness (`scripts/monitorOperations.js` + the host

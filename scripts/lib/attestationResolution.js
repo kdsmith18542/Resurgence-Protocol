@@ -78,6 +78,79 @@ function validateSubmitterRoles({
   return { submitter: address };
 }
 
+function adoptionField(text, label) {
+  const prefix = `**${label}:**`;
+  const line = text
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/^(>\s*)+/, ""))
+    .find((l) => l.startsWith(prefix));
+  return line ? line.slice(prefix.length).trim() : null;
+}
+
+function isPlaceholder(value) {
+  if (!value) return true;
+  if (/_<[^>]+>_/.test(value) || /<[^>]+>/.test(value)) return true;
+  if (/\b(todo|tbd|placeholder|pending)\b/i.test(value)) return true;
+  return false;
+}
+
+/**
+ * Validate a completed ATTESTATION_SIGNOFF evidence file (gate 8).
+ *
+ * Requires the adopted RES-MAINNET-ATTESTATION-001 resolution text with its key Option A
+ * clauses, a completed adoption record (not the template placeholders), at least one real
+ * 32-byte transaction/proposal hash, and an ISO date. This keeps a draft or a random non-empty
+ * file from satisfying the gate.
+ */
+function validateAttestationSignoff(text) {
+  if (typeof text !== "string" || text.trim().length < 200) {
+    throw new Error("ATTESTATION_SIGNOFF is empty or too short");
+  }
+  if (/_<[^>]+>_/.test(text) || /\*\*Adopted by:\*\*\s*_</.test(text)) {
+    throw new Error("ATTESTATION_SIGNOFF still contains template placeholders");
+  }
+  if (!text.includes(`**Resolution ID:** ${RESOLUTION_ID}`)) {
+    throw new Error(`ATTESTATION_SIGNOFF is missing Resolution ID ${RESOLUTION_ID}`);
+  }
+  const requiredClauses = [
+    "Adopt Option A",
+    "zk v2 is the only public dormancy-bounty claim path",
+    "Keep the attested oracle/relay paths disabled on mainnet",
+    "DORMANCY_ORACLE_ROLE",
+    "RELAY_MINTER_ROLE",
+  ];
+  const normalized = text.replace(/\s+/g, " ");
+  for (const clause of requiredClauses) {
+    if (!normalized.includes(clause)) {
+      throw new Error(`ATTESTATION_SIGNOFF is missing required Option A clause: "${clause}"`);
+    }
+  }
+  const adoptedBy = adoptionField(text, "Adopted by");
+  if (isPlaceholder(adoptedBy)) {
+    throw new Error("ATTESTATION_SIGNOFF has no completed 'Adopted by' adoption record");
+  }
+  const txField = adoptionField(text, "Vote / execution transactions");
+  if (isPlaceholder(txField)) {
+    throw new Error("ATTESTATION_SIGNOFF has no completed 'Vote / execution transactions' record");
+  }
+  const txHashes = txField.match(/0x[0-9a-fA-F]{64}/g) || [];
+  if (txHashes.length === 0) {
+    throw new Error(
+      "ATTESTATION_SIGNOFF vote/execution record must include at least one real 32-byte tx/proposal hash"
+    );
+  }
+  const date = adoptionField(text, "Date (UTC)");
+  if (isPlaceholder(date) || !/\d{4}-\d{2}-\d{2}/.test(date)) {
+    throw new Error("ATTESTATION_SIGNOFF has no valid ISO 'Date (UTC)' adoption timestamp");
+  }
+  return {
+    resolutionId: RESOLUTION_ID,
+    adoptedBy,
+    txHashes,
+    date,
+  };
+}
+
 function buildAttestationResolutionProposal({ tokenInterface, tokenAddress, resolutionText }) {
   const token = normalizeAddress(tokenAddress, "tokenAddress");
   if (typeof resolutionText !== "string" || !resolutionText.trim()) {
@@ -108,5 +181,6 @@ module.exports = {
   DEFAULT_DOC,
   loadResolutionText,
   validateSubmitterRoles,
+  validateAttestationSignoff,
   buildAttestationResolutionProposal,
 };

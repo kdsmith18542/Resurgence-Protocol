@@ -6,6 +6,7 @@ const {
   RETIRED_EXPOSED_KEY,
   loadResolutionText,
   validateSubmitterRoles,
+  validateAttestationSignoff,
   buildAttestationResolutionProposal,
 } = require("../scripts/lib/attestationResolution");
 
@@ -17,6 +18,50 @@ describe("Attestation Option A governance resolution", function () {
     expect(text).to.include("DORMANCY_ORACLE_ROLE");
     expect(text).to.include("RELAY_MINTER_ROLE");
     expect(text).to.not.include("**Adopted by:**");
+  });
+
+  it("validates completed ATTESTATION_SIGNOFF evidence and rejects drafts/placeholders", function () {
+    const resolution = loadResolutionText();
+    const tx = "0x" + "ab".repeat(32);
+    const adopted =
+      `${resolution}\n\n` +
+      `**Adopted by:** proposal 12345\n` +
+      `**Vote / execution transactions:** propose ${tx}, execute ${tx}\n` +
+      `**Date (UTC):** 2026-12-15T00:00:00Z\n`;
+    const validated = validateAttestationSignoff(adopted);
+    expect(validated.resolutionId).to.equal(RESOLUTION_ID);
+    expect(validated.txHashes).to.have.length(2);
+    expect(validated.date).to.include("2026-12-15");
+
+    const blockquoted = adopted
+      .split("\n")
+      .map((line) => `> ${line}`)
+      .join("\n");
+    expect(validateAttestationSignoff(blockquoted).txHashes).to.have.length(2);
+
+    const templateWithPlaceholders =
+      `${resolution}\n\n` +
+      `**Adopted by:** _<governance proposal id / Safe resolution reference>_\n` +
+      `**Vote / execution transactions:** _<propose tx, vote tx, queue tx, execute tx>_\n` +
+      `**Date (UTC):** _<adoption timestamp>_\n`;
+    expect(() => validateAttestationSignoff(templateWithPlaceholders)).to.throw("placeholders");
+    expect(() => validateAttestationSignoff(resolution)).to.throw("Adopted by");
+    expect(() =>
+      validateAttestationSignoff(
+        adopted.replace(`propose ${tx}, execute ${tx}`, "pending")
+      )
+    ).to.throw("Vote / execution transactions");
+    expect(() =>
+      validateAttestationSignoff(
+        adopted.replace(`propose ${tx}, execute ${tx}`, "proposal only, no tx hash")
+      )
+    ).to.throw("at least one real 32-byte tx/proposal hash");
+    expect(() =>
+      validateAttestationSignoff(adopted.replace("2026-12-15T00:00:00Z", "pending"))
+    ).to.throw("Date (UTC)");
+    expect(() =>
+      validateAttestationSignoff(adopted.replace("Adopt Option A", "Choose a path"))
+    ).to.throw("required Option A clause");
   });
 
   it("rejects privileged or retired submitters", function () {

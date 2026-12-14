@@ -27,6 +27,7 @@ const path = require("path");
 const { ethers } = require("ethers");
 const { checkpointDomain, validateIndexerEvidence } = require("./lib/indexerEvidence");
 const { validateBackfillEvidence } = require("./lib/mainnetEvidence");
+const { validateAttestationSignoff } = require("./lib/attestationResolution");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -389,8 +390,19 @@ async function main() {
     }
   }
   const signoff = nonEmptyFileEnv("ATTESTATION_SIGNOFF");
-  if (signoff.ok) pass(`attested path decision supplied (${signoff.path})`);
-  else fail(`on-chain attestation/submitter decision: ${signoff.reason}`);
+  if (!signoff.ok) {
+    fail(`on-chain attestation/submitter decision: ${signoff.reason}`);
+  } else {
+    try {
+      const validated = validateAttestationSignoff(fs.readFileSync(signoff.path, "utf8"));
+      pass(
+        `attested path decision supplied (${signoff.path}; ${validated.resolutionId}, ` +
+          `${validated.txHashes.length} tx/proposal hash(es), adopted ${validated.date})`
+      );
+    } catch (e) {
+      fail(`on-chain attestation/submitter decision: ATTESTATION_SIGNOFF invalid: ${e.message}`);
+    }
+  }
 
   console.log("");
   if (failures.length) {

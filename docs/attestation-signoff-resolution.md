@@ -84,7 +84,11 @@ attested path disabled on mainnet and make checkpoint-anchored zk v2 the only pu
    role holders. If the governance action includes revoking roles, record those tx hashes too.
 3. Copy the adopted resolution text with the completed adoption record into the secure evidence
    location passed as `ATTESTATION_SIGNOFF` (for example
-   `/secure/attestation-signoff-mainnet.txt`). Do not commit secrets or fake evidence.
+   `/secure/attestation-signoff-mainnet.txt`). Do not commit secrets or fake evidence. The
+   readiness checker validates the evidence file (not just non-empty): it requires
+   `RES-MAINNET-ATTESTATION-001` and the required Option A clauses, a completed `Adopted by`
+   field, a `Vote / execution transactions` field with at least one real 32-byte tx/proposal hash,
+   an ISO `Date (UTC)`, and rejects template placeholders (`_<...>_`) or drafts.
 4. Run `checkMainnetReadiness.js` with `ATTESTATION_SIGNOFF` and `SUBMITTER_ADDRESS`; confirm the
    script passes the attested-role and signoff checks. Gate 8 can only be marked done after that.
 
