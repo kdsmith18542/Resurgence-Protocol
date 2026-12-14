@@ -1,6 +1,9 @@
 # ZK dormancy claims v2 — buildable plan (checkpoint-anchored sparse proofs)
 
-> **Status: plan, not yet implemented. zk stays off until this lands.**
+> **Status: contracts implemented 2026-12-14; guest/host/BaaLS still pending. zk stays off
+> until this lands.** The Solidity slice (`SP1DormancyVerifierV2`, registry v2 entrypoint,
+> controller `verifyZkProofV2`, `zkProofVersion` gating) and the canonical JS/Solidity golden
+> vectors are in the tree; see §6 and §9. The live hub still runs v1 and has zk off.
 >
 > - Background: [`zk-anchoring.md`](zk-anchoring.md).
 > - This file is the source of truth: exact structs, hashes, SMT rules, guest checks,
@@ -317,12 +320,14 @@ State: `sp1Verifier`, `dormancyProgramIdV2`, `authorizedCallers`, `minThresholdB
 ```solidity
 function verifyDormancyProofV2(
     bytes calldata proof, bytes calldata publicInputs,
-    bytes32 sourceChainId, string calldata walletAddress,
-    uint64 dormantSince, uint64 current, uint64 threshold, address recipient,
-    uint64 lastActivity, uint64 firstSeen,
-    ZkCheckpoint calldata checkpoint, bytes calldata checkpointSignature
+    ZkClaimV2 calldata claim, ZkCheckpoint calldata checkpoint,
+    bytes calldata checkpointSignature
 ) external returns (bytes32 proofHash);
 ```
+
+`ZkClaimV2` is the eight-field claim tuple (`sourceChainId`, `walletAddress`, `dormantSince`,
+`current`, `threshold`, `recipient`, `lastActivity`, `firstSeen`). The struct ABI keeps the
+Solidity stack within limits without `viaIR`; BaaLS must encode the tuple in this order.
 
 Checks: §2, §4; plus `recipient != 0`, `walletAddress` length 1–128,
 `threshold >= minThresholdBlocks[sourceChainId]`, `lastActivity <= dormantSince`,
@@ -407,7 +412,10 @@ for a compromised or mistaken indexer; a multisig alone does not prove completen
 ## 9. Tests and gates (all green before `zkProofEnabled=true`)
 
 - Hash alignment: Rust/Solidity/BaaLS golden vectors for `sourceAddressHash`, `proofHashV2`,
-  `expectedPublicValuesV2`, EIP-712 digest/signature (EOA and EIP-1271 mock).
+  `expectedPublicValuesV2`, EIP-712 digest/signature (EOA and EIP-1271 mock). The JS/Solidity
+  vectors live in [`test/vectors/zk-v2-vectors.json`](../test/vectors/zk-v2-vectors.json) and are
+  asserted by `test/SP1DormancyVerifierV2.test.js`; Rust and BaaLS must reproduce them before
+  the canary.
 - SMT: 4-leaf depth-2 vector + 256-depth vector; canonicalization (uppercase bech32 vs lowercase;
   base58 case); empty leaf and wrong sibling failures; wallet length 0/129 rejected.
 - Guest: valid proof passes; ten must-fail vectors above fail; `sp1_execute` through the real

@@ -36,9 +36,10 @@ scope. Line counts are exact (`wc -l`) in the working tree this package was writ
 | `RewardDistributor` | `contracts/RewardDistributor.sol` | 599 | Minting | UUPS | **Critical** |
 | `DeadCoinStakingPool` | `contracts/DeadCoinStakingPool.sol` | 485 | Pool | UUPS (one `ERC1967Proxy` per coin, deployed by the manager) | **Critical** |
 | `ResurgeStakingPool` | `contracts/ResurgeStakingPool.sol` | 515 | Pool | UUPS | **Critical** |
-| `DormancyRewardController` | `contracts/DormancyRewardController.sol` | 387 | Claims / minting | UUPS | **Critical** |
-| `LegacyClaimRegistry` | `contracts/LegacyClaimRegistry.sol` | 696 | Claims / minting | UUPS | **Critical** |
-| `SP1DormancyVerifier` | `contracts/SP1Verifier.sol` | 261 | Claims / proof verification | None (`Ownable2Step`, constructor) | **Critical** |
+| `DormancyRewardController` | `contracts/DormancyRewardController.sol` | 437 | Claims / minting | UUPS | **Critical** |
+| `LegacyClaimRegistry` | `contracts/LegacyClaimRegistry.sol` | 787 | Claims / minting | UUPS | **Critical** |
+| `SP1DormancyVerifier` | `contracts/SP1Verifier.sol` | 261 | Claims / proof verification (v1) | None (`Ownable2Step`, constructor) | **Critical** |
+| `SP1DormancyVerifierV2` | `contracts/SP1DormancyVerifierV2.sol` | 407 | Claims / checkpoint proof verification (v2) | None (`Ownable2Step`, `EIP712`) | **Critical** |
 | `ExitDesk` | `contracts/exitdesk/ExitDesk.sol` | 446 | Exit desk | UUPS | **Critical** |
 | `BuybackBurner` | `contracts/exitdesk/BuybackBurner.sol` | 284 | Exit desk / burn | UUPS | **Critical** |
 | `DeskVault` | `contracts/exitdesk/DeskVault.sol` | 70 | Exit desk / custody | UUPS | **Critical** |
@@ -52,6 +53,7 @@ scope. Line counts are exact (`wc -l`) in the working tree this package was writ
 | `ReentrancyGuardUpgradeable` (local shim) | `contracts/utils/ReentrancyGuardUpgradeable.sol` | 50 | Library | — | High |
 | `NonEvmStakingPool` | `contracts/NonEvmStakingPool.sol` | 165 | Registration only | UUPS | Medium |
 | `ISP1DormancyVerifier` | `contracts/interfaces/ISP1DormancyVerifier.sol` | 20 | Interface | — | Low |
+| `ISP1DormancyVerifierV2` | `contracts/interfaces/ISP1DormancyVerifierV2.sol` | 41 | Interface / v2 structs | — | Low |
 | `IRewardDistributor` | `contracts/interfaces/IRewardDistributor.sol` | 17 | Interface | — | Low |
 | `IExitDeskTypes` (`IDeadTokenRegistry`, `ISanctionsList`) | `contracts/exitdesk/IExitDeskTypes.sol` | 13 | Interface | — | Low |
 | `IBuyback` (`IBuybackSwapAdapter`, `IBuybackPriceSource`) | `contracts/exitdesk/IBuyback.sol` | 23 | Interface | — | Low |
@@ -62,16 +64,20 @@ scope. Line counts are exact (`wc -l`) in the working tree this package was writ
 | `MockExitDeskTokens` | `contracts/mocks/MockExitDeskTokens.sol` | 61 | Test-only | None | Low |
 | `MockSP1DormancyVerifier` | `contracts/mocks/MockSP1DormancyVerifier.sol` | 27 | Test-only | None | Low |
 | `MockSP1Groth16Verifier` | `contracts/mocks/MockSP1Groth16Verifier.sol` | 29 | Test-only | None | Low |
+| `MockERC1271Wallet` | `contracts/mocks/MockERC1271Wallet.sol` | 27 | Test-only (EIP-1271 signer) | None | Low |
 | `ResurgeTokenPreBurnCapV1` | `contracts/mocks/ResurgeTokenPreBurnCapV1.sol` | 103 | Test-only (upgrade fixture) | UUPS (fixture) | Low |
 
 The Mocks are listed so the auditor can confirm no mock reaches a production path.
 `MockSP1DormancyVerifier` accepts every proof and must never be set as `sp1DormancyVerifier` on a
 live chain; `MockSP1Groth16Verifier` accepts only registered triples.
 
-The planned v2 checkpoint/SMT verifier and the V2 claim path are **not yet implemented and are not
-in this audit scope**. When they land, add the V2 verifier and the controller/registry deltas to the
-scope before the next audit; see [`zk-plan-v2.md`](zk-plan-v2.md). The zk claim model is a
-**dormancy bounty**, not an owner distribution (same file §1.1).
+The v2 checkpoint/SMT **Solidity** path is implemented and in scope: `SP1DormancyVerifierV2`,
+`LegacyClaimRegistry.submitZkDormancyClaimV2`, `DormancyRewardController.verifyZkProofV2`, and the
+`zkProofVersion` gate. The ChronoNode guest/SMT and the BaaLS checkpoint endpoint are still pending;
+they are not Solidity and are reviewed separately. The live hub still runs v1 with zk off. The zk
+claim model is a **dormancy bounty**, not an owner distribution (same file §1.1); see
+[`zk-plan-v2.md`](zk-plan-v2.md) and `test/SP1DormancyVerifierV2.test.js`,
+`test/ZkV2Claim.test.js`, `test/vectors/zk-v2-vectors.json`.
 
 ### Out of Scope
 
@@ -134,8 +140,8 @@ Everything that creates or destroys RESURGE, with the guard and the rate limit o
 | `mintForRelay(user, amount, chainId, sender, nonce)` | `RewardDistributor.sol:259` | `RELAY_MINTER_ROLE`, approved `(sourceChainId, crossChainSender)`, replay key | `maxRelayMintPerTx` + `maxRelayMintPerPeriod` per period ≤ 30 days, **fails closed at 0** (`:289-301`) | Off: limits unset, no role holder |
 | `verifyAndMint(...)` | `RewardDistributor.sol:514` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:502-503`); one claim per source wallet (`RewardDistributor.sol:531`, `DormancyRewardController.sol:259`) | Off: role unheld and amount 0; the live verifier is set for the zk path |
 | `submitDormancyProof(...)` | `RewardDistributor.sol:489` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:498`) |
-| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:311` | `onlyRegistry` + `whenNotPaused` | Contract defaults are 100k/1M/1M per 7-day epoch (`:160-162`, `:318-324`); the live testnet is **10k/20k/50k per 1-day epoch**; epochs advance lazily (`:169-175`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:654`) |
-| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `releaseClaim` | `LegacyClaimRegistry.sol:280`, `:290`, `:400`, `:472` | Oracle role or EIP-712 attestation; zk claim needs an SP1 proof and a governance-set fixed reward (`:424-426`) | Policy caps (`maxRewardPerClaim`, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget (`:392-396`), then the controller's epoch caps | On only if policies, controller and zk rewards are configured |
+| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:361` | `onlyRegistry` + `whenNotPaused` | Contract defaults are 100k/1M/1M per 7-day epoch (`:165-167`, `:368-378`); the live testnet is **10k/20k/50k per 1-day epoch**; epochs advance lazily (`:174-181`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:730`) |
+| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `submitZkDormancyClaimV2` / `releaseClaim` | `LegacyClaimRegistry.sol:291`, `:301`, `:412`, `:441`, `:540` | Oracle role or EIP-712 attestation; zk v1 needs an SP1 proof and a governance-set fixed reward; zk v2 adds a BaaLS checkpoint (EIP-712/1271) and `zkProofVersion==2` | Policy caps (`maxRewardPerClaim`, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget, then the controller's epoch caps and one-claim-per-wallet | On only if policies, controller and zk rewards are configured; v2 also requires `minDormancySeconds==0` |
 
 ### 4.2 Burn paths
 
@@ -155,9 +161,9 @@ cannot leave the burner except by burning.
 ### 4.3 Disabled at launch
 
 `mintForRelay`, `mintForBridge` and the direct `verifyAndMint` path are intended to stay off until
-the relay/bridge are audited and the zk path passes the v2 gates. The public zk claim path
-(`submitZkDormancyClaim`) is off by policy until the checkpoint/SMT anchoring lands
-([`zk-plan-v2.md`](zk-plan-v2.md)). `submitDormancyProof` is disabled in code. At launch, only
+the relay/bridge are audited and the zk path passes the v2 gates. Both public zk claim
+paths (`submitZkDormancyClaim` v1 and `submitZkDormancyClaimV2`) are off by policy/version until
+the checkpoint/SMT anchoring lands ([`zk-plan-v2.md`](zk-plan-v2.md)). `submitDormancyProof` is disabled in code. At launch, only
 `mintAndDistribute` through governance-authorized pools should be able to mint. Verify each of these on the deployed
 addresses rather than trusting this table.
 
@@ -241,7 +247,7 @@ addresses rather than trusting this table.
 Counts below are derived from the `test/` directory listing. **No pass/fail count is claimed here**;
 the suite has not been run for this package.
 
-- **29** JavaScript files under `test/`, of which **25** match `*.test.js` (Hardhat + Mocha + Chai)
+- **31** JavaScript files under `test/`, of which **27** match `*.test.js` (Hardhat + Mocha + Chai)
 - **5** Foundry-style helper contracts at `test/` root (`DeadCoinStakingPoolTest.sol`,
   `GovernanceTest.sol`, `ResurgeTokenTest.sol`, `RewardDistributorTest.sol`,
   `StakingPoolManagerTest.sol`)
@@ -262,9 +268,9 @@ Hardhat files, by area:
   `StakingPoolManager`, `StakingPoolManagerAdvanced`, `ResurgenceGovernance`
 - Mint authorization: `MintAuthorizationHardening.test.js` (SP1 reward amount, relay limits,
   role gating), `SecurityRoles.test.js`, `BaaLSRelay.test.js`
-- Claims: `LegacyAssetClaimEngine.test.js`, `ExitDesk.test.js`, `ExitDeskParams.test.js`
-  (the launch values in `scripts/exitDesk/params.arbitrum.js` against the real contracts),
-  `BuybackBurner.test.js`
+- Claims: `LegacyAssetClaimEngine.test.js`, `ZkV2Claim.test.js`, `SP1DormancyVerifierV2.test.js`,
+  `ExitDesk.test.js`, `ExitDeskParams.test.js` (the launch values in
+  `scripts/exitDesk/params.arbitrum.js` against the real contracts), `BuybackBurner.test.js`
 - Integration: `integration/fullLifecycle`, `integration/LaceE2EIntegration`,
   `integration/GovernanceCycle`, `integration/StakingRewardCycle`, `integration/UpgradePreservation`
 - Cross-chain: `CrossChainCCIP.test.js`, `crosschain/CrossChain.test.js`

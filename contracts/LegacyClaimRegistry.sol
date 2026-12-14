@@ -8,6 +8,7 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "./utils/ReentrancyGuardUpgradeable.sol";
 import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
+import "./interfaces/ISP1DormancyVerifierV2.sol";
 
 /// @title LegacyClaimRegistry
 /// @author Resurgence Protocol
@@ -191,6 +192,14 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     error LegacyClaimRegistry_ZkRewardNotSet();
     /// @notice zk dormancy claims must arrive with a proof through submitZkDormancyClaim.
     error LegacyClaimRegistry_ZkClaimRequiresProof();
+    /// @notice The chain is not configured for the requested zk proof version.
+    error LegacyClaimRegistry_ZkProofVersionMismatch(bytes32 sourceChainId, uint8 expected, uint8 actual);
+    /// @notice setZkProofVersion accepts only 0 (off), 1 (v1), or 2 (v2).
+    error LegacyClaimRegistry_InvalidZkProofVersion(uint8 version);
+    /// @notice The v2 claim struct, legacy claim, and checkpoint disagree.
+    error LegacyClaimRegistry_ZkClaimMismatch();
+    /// @notice v2 requires a zero dormancy-seconds policy; the block threshold is the gate.
+    error LegacyClaimRegistry_ZkPolicyRequiresZeroSeconds();
 
     // ── Events ────────────────────────────────────────────────────────────────
 
@@ -228,6 +237,8 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
     event BurnAddressUpdated(bytes32 indexed sourceChainId, string burnAddress);
     /// @notice Emitted when the fixed zk claim reward for a source chain is updated.
     event ZkRewardPerClaimUpdated(bytes32 indexed sourceChainId, uint256 amount);
+    /// @notice Emitted when a chain moves between zk proof versions (0 off, 1 v1, 2 v2).
+    event ZkProofVersionUpdated(bytes32 indexed sourceChainId, uint8 version);
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
@@ -396,7 +407,8 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         campaign.rewardsMinted = newTotal;
     }
 
-    /// @notice Submits a zk-proof backed claim directly (trustless)
+    /// @notice Submits a zk-proof backed claim through the v1 verifier.
+    /// @dev Version-gated: reverts unless zkProofVersion[chain] == 1. New deployments use v2.
     function submitZkDormancyClaim(
         bytes calldata groth16Proof,
         bytes calldata publicInputs,
@@ -406,7 +418,65 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         uint64 thresholdBlocks,
         LegacyClaim calldata claim
     ) external whenNotPaused nonReentrant {
-        bytes32 claimId = getClaimId(claim);
+        _requireZkProofVersion(claim.sourceChainId, 1);
+        bytes32 claimId = _prepareZkClaim(claim);
+
+        IDormancyRewardController(rewardController).verifyZkProof(
+            groth16Proof,
+            publicInputs,
+            walletAddress,
+            dormantSinceBlock,
+            currentBlock,
+            thresholdBlocks,
+            claim
+        );
+
+        _finalizeZkClaim(claimId, claim);
+    }
+
+    /// @notice Submits a checkpoint-anchored v2 dormancy proof.
+    /// @dev Version-gated: reverts unless zkProofVersion[chain] == 2. The v2 claim fields,
+    ///      the legacy claim record, and the signed checkpoint must agree. The reward is the
+    ///      governance-set fixed bounty; the claimant never receives the dormant assets.
+    function submitZkDormancyClaimV2(
+        bytes calldata groth16Proof,
+        bytes calldata publicInputs,
+        ZkClaimV2 calldata zkClaim,
+        ZkCheckpoint calldata checkpoint,
+        bytes calldata checkpointSignature,
+        LegacyClaim calldata claim
+    ) external whenNotPaused nonReentrant {
+        _requireZkProofVersion(claim.sourceChainId, 2);
+
+        if (
+            zkClaim.sourceChainId != claim.sourceChainId ||
+            zkClaim.recipient != claim.evmWallet ||
+            keccak256(bytes(zkClaim.walletAddress)) != claim.sourceAddressHash ||
+            claim.lastSeenTimestamp != checkpoint.checkpointTime
+        ) revert LegacyClaimRegistry_ZkClaimMismatch();
+
+        ClaimPolicy memory policy = _getPolicy(claim.sourceChainId);
+        if (policy.minDormancySeconds != 0 || claim.dormancySeconds != 0) {
+            revert LegacyClaimRegistry_ZkPolicyRequiresZeroSeconds();
+        }
+
+        bytes32 claimId = _prepareZkClaim(claim);
+
+        IDormancyRewardController(rewardController).verifyZkProofV2(
+            groth16Proof,
+            publicInputs,
+            zkClaim,
+            checkpoint,
+            checkpointSignature,
+            claim
+        );
+
+        _finalizeZkClaim(claimId, claim);
+    }
+
+    /// @dev Shared consumed/reward/policy checks and state reservation for zk claims.
+    function _prepareZkClaim(LegacyClaim calldata claim) internal returns (bytes32 claimId) {
+        claimId = getClaimId(claim);
 
         if (consumedClaims[claimId] || claimStatus[claimId] != ClaimStatus.None) {
             revert LegacyClaimRegistry_ClaimAlreadyConsumed(claimId);
@@ -449,22 +519,20 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         }
         claimStatus[claimId] = ClaimStatus.Minted;
         _chargeCampaign(claim.campaignId, claim.rewardAmount);
+    }
 
-        // Verify ZK Proof via reward controller (which wraps verifier call)
-        IDormancyRewardController(rewardController).verifyZkProof(
-            groth16Proof,
-            publicInputs,
-            walletAddress,
-            dormantSinceBlock,
-            currentBlock,
-            thresholdBlocks,
-            claim
-        );
-
+    /// @dev Emits claim events and mints the fixed reward after proof verification.
+    function _finalizeZkClaim(bytes32 claimId, LegacyClaim calldata claim) internal {
         emit LegacyClaimSubmitted(claimId, claim.sourceChainId, claim.evmWallet, claim.claimType, claim.rewardAmount);
         emit ClaimMinted(claimId, claim.evmWallet, claim.rewardAmount);
 
         IDormancyRewardController(rewardController).mintReward(claim.evmWallet, claim.rewardAmount, claim.sourceChainId);
+    }
+
+    /// @dev Reverts unless the chain is pinned to the expected proof version.
+    function _requireZkProofVersion(bytes32 sourceChainId, uint8 expected) internal view {
+        uint8 actual = zkProofVersion[sourceChainId];
+        if (actual != expected) revert LegacyClaimRegistry_ZkProofVersionMismatch(sourceChainId, expected, actual);
     }
 
     /// @notice Clears a quarantined claim and mints the reward. Claim must be Quarantined.
@@ -618,6 +686,14 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
         epochRewardsMinted[scope][epoch] = minted + amount;
     }
 
+    /// @notice Pins a source chain to a zk proof version: 0 off, 1 v1, 2 v2.
+    /// @dev Both zk entrypoints are gated; setting 0 disables them without touching the policy.
+    function setZkProofVersion(bytes32 sourceChainId, uint8 version) external onlyRole(TIMELOCK_ROLE) {
+        if (version > 2) revert LegacyClaimRegistry_InvalidZkProofVersion(version);
+        zkProofVersion[sourceChainId] = version;
+        emit ZkProofVersionUpdated(sourceChainId, version);
+    }
+
     /// @dev Returns the effective policy for a chain: chain-specific once configured, else default.
     ///      A configured-but-disabled chain policy is returned as-is, so setting enabled=false
     ///      really disables the chain instead of silently falling back to the default policy.
@@ -679,6 +755,12 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
 
     /// @notice Length of a reward-cap epoch. A policy with maxRewardPerEpoch == 0 is uncapped.
     uint256 public constant REWARD_EPOCH_DURATION = 1 days;
+
+    // ── Storage appended in the zk v2 upgrade ────────────────────────────────
+    // Keep new state variables below this line to preserve the proxy storage layout.
+
+    /// @notice zk proof version per source chain: 0 = off, 1 = v1, 2 = v2.
+    mapping(bytes32 => uint8) public zkProofVersion;
 }
 
 interface IDormancyRewardController {
@@ -691,6 +773,15 @@ interface IDormancyRewardController {
         uint64 dormantSinceBlock,
         uint64 currentBlock,
         uint64 thresholdBlocks,
+        LegacyClaimRegistry.LegacyClaim calldata claim
+    ) external;
+
+    function verifyZkProofV2(
+        bytes calldata proof,
+        bytes calldata publicInputs,
+        ZkClaimV2 calldata zkClaim,
+        ZkCheckpoint calldata checkpoint,
+        bytes calldata checkpointSignature,
         LegacyClaimRegistry.LegacyClaim calldata claim
     ) external;
 }

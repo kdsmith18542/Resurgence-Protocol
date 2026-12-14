@@ -109,9 +109,11 @@ Order: in-repo contract changes first, so the audit sees frozen code; sibling-re
 5. **Audit engagement.** [ ] After 1–3 land: freeze, refresh `docs/audit-scope.md` (contract list, test count, live verification), engage a firm for a single-chain v1 audit. Legal review runs in parallel
 6. **zk re-enable (mostly ChronoNode, post-audit-scope).** Buildable spec:
   [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) (background: [`docs/zk-anchoring.md`](docs/zk-anchoring.md)).
-  [ ] Fix the current zk-path hash mismatches before anything else: BaaLS uses SHA-256 for
-  `sourceAddressHash` while the controller checks keccak, and BaaLS `proofHash` omits
-  `thresholdBlocks`; both are specified in §0.1/§4.2 of the plan. [ ] Claim model is a **dormancy
+  [x] Canonical Solidity hashes/vectors are landed: `SP1DormancyVerifierV2.sol` computes
+  `sourceAddressHash = keccak256(bytes(wallet))` and `proofHashV2` over the tip/root, with
+  `test/vectors/zk-v2-vectors.json` as the shared golden vector. [ ] BaaLS must still switch its
+  builders from SHA-256/omitted-threshold to those canonical values in the same release as the
+  v2 submitter. [ ] Claim model is a **dormancy
   bounty**: first valid claim wins, no source-key proof, UI/terms label “Dormancy bounty — first
   valid claim wins” and state that claiming does not transfer the dormant assets. Owner-only mode,
   if ever required, is a separate claim type. [ ] Guest v2 + host v2: BaaLS-signed checkpoint
@@ -121,8 +123,9 @@ Order: in-repo contract changes first, so the audit sees frozen code; sibling-re
   [ ] 32-bit Docker build (`sp1:v3.4.0`, `riscv32im`), program ID from `cargo prove vkey`, V2
   verifier deployment (timelock-owned) with a **separate** checkpoint signer: EOA on testnet,
   EIP-1271 Safe 2-of-3 on production; the claim submitter key never signs checkpoints.
-  [ ] Controller/registry upgrade to V2 + extended `proofHash` + `zkProofVersion` gating
-  (`checkUpgrades.js` green). [ ] BaaLS checkpoint endpoint + V2 submitter (checkpoint signer,
+  [x] Controller/registry V2 code: `submitZkDormancyClaimV2`, `verifyZkProofV2`, extended
+  `proofHashV2`, and `zkProofVersion` gating (0 off / 1 v1 / 2 v2); 9 wiring tests and
+  `checkUpgrades.js` green. Deployment/proposal still pending. [ ] BaaLS checkpoint endpoint + V2 submitter (checkpoint signer,
   registry `zkRewardPerClaim`, no local reward formula). [ ] Twin golden vectors (hashes, SMT,
   EIP-712/1271) + must-fail guest vectors + Sepolia V2 `ClaimMinted`. [ ] Governance re-enable on
   canary only (`minThresholdBlocks=10`, `zkRewardPerClaim=500`, `zkProofEnabled=true`,

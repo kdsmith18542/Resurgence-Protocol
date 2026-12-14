@@ -103,6 +103,7 @@ describe("Mint authorization hardening", function () {
     await registry.connect(timelock).grantRole(await registry.DORMANCY_ORACLE_ROLE(), oracle.address);
     await registry.connect(timelock).grantRole(await registry.RISK_MANAGER_ROLE(), riskManager.address);
     await registry.connect(timelock).setZkRewardPerClaim(BITCOIN, ZK_REWARD);
+    await registry.connect(timelock).setZkProofVersion(BITCOIN, 1);
 
     await registry.connect(timelock).setDefaultPolicy({
       enabled: true,
@@ -429,6 +430,8 @@ describe("Mint authorization hardening", function () {
     });
 
     it("rejects chains with no zk reward configured", async function () {
+      // Pin the chain to v1 so the version gate does not mask the missing-reward check.
+      await registry.connect(timelock).setZkProofVersion(DOGE, 1);
       await expect(registry.connect(user).submitZkDormancyClaim(
         PROOF, "0x01", WALLET, DS, CUR, TH, zkClaim({ sourceChainId: DOGE }),
       )).to.be.revertedWithCustomError(registry, "LegacyClaimRegistry_ZkRewardNotSet");

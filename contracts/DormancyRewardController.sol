@@ -8,6 +8,7 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "./LegacyClaimRegistry.sol";
 import "./interfaces/IRewardDistributor.sol";
 import "./interfaces/ISP1DormancyVerifier.sol";
+import "./interfaces/ISP1DormancyVerifierV2.sol";
 
 /// @title DormancyRewardController
 /// @author Resurgence Protocol
@@ -91,6 +92,10 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
 
     /// @notice The source wallet has already been rewarded through this controller.
     error DormancyRewardController_WalletAlreadyClaimed();
+    /// @notice The v2 claim and legacy claim describe different source chains.
+    error DormancyRewardController_ChainMismatch();
+    /// @notice The v2 claim recipient differs from the legacy claim recipient.
+    error DormancyRewardController_RecipientMismatch();
 
     // ── Events ────────────────────────────────────────────────────────────────
 
@@ -295,6 +300,51 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
         // Verification and minting happen in the same transaction, so marking here cannot
         // burn a wallet whose mint later fails: the whole transaction reverts together.
         claimedWallets[keccak256(abi.encode(claim.sourceChainId, walletAddress))] = true;
+    }
+
+    /// @notice Verifies a checkpoint-anchored v2 dormancy proof via the V2 verifier.
+    /// @dev Called exclusively by LegacyClaimRegistry during submitZkDormancyClaimV2.
+    ///      The claim and the v2 struct must agree, and one source wallet can be paid once.
+    /// @param proof               Raw SP1 Groth16 proof bytes.
+    /// @param publicInputs        Public values committed by the v2 guest.
+    /// @param zkClaim             Claim fields proven by the guest.
+    /// @param checkpoint          BaaLS-signed activity checkpoint.
+    /// @param checkpointSignature EIP-712 signature by the checkpoint signer.
+    /// @param claim               Stored legacy claim; proofHash must equal proofHashV2.
+    function verifyZkProofV2(
+        bytes calldata proof,
+        bytes calldata publicInputs,
+        ZkClaimV2 calldata zkClaim,
+        ZkCheckpoint calldata checkpoint,
+        bytes calldata checkpointSignature,
+        LegacyClaimRegistry.LegacyClaim calldata claim
+    ) external onlyRegistry {
+        if (zkClaim.sourceChainId != claim.sourceChainId) revert DormancyRewardController_ChainMismatch();
+        if (zkClaim.recipient != claim.evmWallet || claim.evmWallet == address(0)) {
+            revert DormancyRewardController_RecipientMismatch();
+        }
+        if (keccak256(bytes(zkClaim.walletAddress)) != claim.sourceAddressHash) {
+            revert DormancyRewardController_AddressMismatch();
+        }
+
+        bytes32 walletKey = keccak256(abi.encode(claim.sourceChainId, zkClaim.walletAddress));
+        if (claimedWallets[walletKey]) revert DormancyRewardController_WalletAlreadyClaimed();
+
+        address verifierAddress = distributor.sp1DormancyVerifier();
+        if (verifierAddress == address(0)) revert DormancyRewardController_VerifierNotSet();
+
+        bytes32 returnedProofHash = ISP1DormancyVerifierV2(verifierAddress).verifyDormancyProofV2(
+            proof,
+            publicInputs,
+            zkClaim,
+            checkpoint,
+            checkpointSignature
+        );
+        if (returnedProofHash != claim.proofHash) revert DormancyRewardController_ProofHashMismatch();
+
+        // Verification and minting happen in the same transaction, so marking here cannot
+        // burn a wallet whose mint later fails: the whole transaction reverts together.
+        claimedWallets[walletKey] = true;
     }
 
     /// @notice Returns whether a source wallet has already been rewarded through this controller.

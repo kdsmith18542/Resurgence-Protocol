@@ -81,6 +81,7 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
       maxRewardPerEpoch: ethers.parseEther("100000"),
       minConfidenceTier: 0
     };
+    await legacyClaimRegistry.connect(timelock).setZkProofVersion(BITCOIN_CHAIN, 1);
     await legacyClaimRegistry.connect(timelock).setDefaultPolicy(defaultPolicy);
   });
 
