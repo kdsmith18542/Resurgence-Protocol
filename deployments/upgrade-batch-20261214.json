@@ -1,0 +1,46 @@
+{
+  "schema": "resurgence:upgrade-batch:v1",
+  "generated_at_utc": "2026-12-14T04:52:20.511Z",
+  "git_commit": "e86fa9dcee75bf3627fee60a8cd9701e216e7928",
+  "description": "Upgrade six UUPS proxies to the round-1 decision fixes (blended lock, boost settlement, dead-coin retirement accounting, wallet registry, quarantine cleanup)",
+  "deployments": {
+    "ResurgeStakingPool": {
+      "proxy": "0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018",
+      "implementation": "0xe09Ef7eFC0deCb47d49fe13452f563ab8cAD3085",
+      "tx": "0xeb6a6bc2169583c7ba53876764b5eb122719ca24c12742373d021a56eda49c99"
+    },
+    "DeadCoinStakingPool": {
+      "proxy": "0xc3FD7768A43cE0d28E018534Dc0B705D7F172314",
+      "implementation": "0xf7285Bd83Fe06f28F0F1104cE9f62658eb5C1790",
+      "tx": "0x93bd2bfa785c3d4b4b597d04f06f161be4b4996d6e5b63eedec40c7f730bff45"
+    },
+    "StakingPoolManager": {
+      "proxy": "0x94016FA59457705fEBeEDf2D2872d6ea14216417",
+      "implementation": "0x32e34Bf819053e799B11c44af6B31E224aCa908E",
+      "tx": "0x00468924376379804744eacc7827f4acd69f3cfc8ce2aa6b63df846c1ada7083"
+    },
+    "LegacyClaimRegistry": {
+      "proxy": "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E",
+      "implementation": "0x8c2A1678c8C5EB32700A9BcaACaE39acEE4C442A",
+      "tx": "0x09c180d8ddef6564fb3ec174544363f319031d398c51507bd445e1249a19af6c"
+    },
+    "DormancyRewardController": {
+      "proxy": "0x381866a63B43918B968ddF2F659abbe9c72919aB",
+      "implementation": "0x299C4cfF0925351DA475Bbb30D5eF280B6738be9",
+      "tx": "0x532183ab13fd9d1174d11610e194bd7272dbf1d25e78de53b9b3374f99c3f342"
+    },
+    "RewardDistributor": {
+      "proxy": "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8",
+      "implementation": "0xE35Edd98Ad5b16C0adBd61A4aEa7A6B031172662",
+      "tx": "0x14e0f00bf1088f11f0690ea2d5e51e682d1a2e3512fa7aa0f317ac5f5c4d92f6"
+    }
+  },
+  "governance": {
+    "proposal_id": "17095967061137542159331817876113594162262289741312941885039435154334482495082",
+    "propose_tx": "0x8d313fc8465505e85c70709712bb1982b8542d76b42e48d4178cf35b8bced117",
+    "vote_tx": "0xe32ecb38f182135105d851d137f18718a5bb48b8284f947171c536961b5e1dce",
+    "queue_tx": "0x14b40928bab1de672f36e3adf3ba712c1afb10219e192f8594e07f50ac2d79f3",
+    "execute_tx": "0xef7e6825f2fb736c71eb1d44051555e3808856acb6db2a1eedde985caaea0333",
+    "executed_at_utc": "2026-12-14T05:24:00Z"
+  }
+}

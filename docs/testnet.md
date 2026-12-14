@@ -247,6 +247,36 @@ read `zk=false`; caps and the attested claim types are unchanged. For example: r
 a non-empty window, check header proof-of-work, and commit the tip block hash so the contract can
 compare it with an oracle-attested checkpoint.
 
+### Round-1 contract upgrade (2026-12-14)
+
+The six UUPS proxies were upgraded through governance in one batch: proposal
+`17095967061137542159331817876113594162262289741312941885039435154334482495082`, propose tx
+`0x8d313fc8465505e85c70709712bb1982b8542d76b42e48d4178cf35b8bced117`, vote tx
+`0xe32ecb38f182135105d851d137f18718a5bb48b8284f947171c536961b5e1dce`, queue tx
+`0x14b40928bab1de672f36e3adf3ba712c1afb10219e192f8594e07f50ac2d79f3`, execute tx
+`0xef7e6825f2fb736c71eb1d44051555e3808856acb6db2a1eedde985caaea0333`.
+
+| Proxy | New implementation |
+|---|---|
+| ResurgeStakingPool | `0xe09Ef7eFC0deCb47d49fe13452f563ab8cAD3085` |
+| DeadCoinStakingPool (DEADTEST) | `0xf7285Bd83Fe06f28F0F1104cE9f62658eb5C1790` |
+| StakingPoolManager | `0x32e34Bf819053e799B11c44af6B31E224aCa908E` |
+| LegacyClaimRegistry | `0x8c2A1678c8C5EB32700A9BcaACaE39acEE4C442A` |
+| DormancyRewardController | `0x299C4cfF0925351DA475Bbb30D5eF280B6738be9` |
+| RewardDistributor | `0xE35Edd98Ad5b16C0adBd61A4aEa7A6B031172662` |
+
+The batch blends the staking lock on top-up, settles boosts at the old multiplier before a boost
+change, adds `totalAccrued`/`totalClaimed`/`outstandingRewards()` to the dead-coin pool and makes
+retirement require zero outstanding rewards, moves the one-claim-per-wallet marker into the
+controller and distributor, removes the unreachable `markClaimQuarantined`, and deprecates
+`minHistoricalBalance` in place for storage safety. Post-upgrade reads: dead-coin totals `0/0`,
+outstanding `0`, both wallet markers `false`, `zkRewardPerClaim(bitcoin)=500`,
+`minThresholdBlocks(bitcoin)=10`, and the bitcoin policy still `zkProofEnabled=false`.
+
+The live `SP1DormancyVerifier` remains the old non-upgradeable deployment; its wallet marker is now
+unused by the upgraded consumers. A replacement verifier ships with the zk re-enable batch, after
+the guest is anchored to real chain data.
+
 ## Known gaps
 
 - No CCIP receiver or spoke in this deployment; cross-chain paths are offline.
@@ -254,9 +284,10 @@ compare it with an oracle-attested checkpoint.
   historical last-activity is provider-backfilled, not a full genesis archive.
 - The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk path is
   **off** (`zkProofEnabled=false` since 2026-12-13); the 10-block canary values
-  (`minThresholdBlocks=10`, `zkRewardPerClaim=500`) remain set. A real proof cannot verify yet: the vendored guest ELF is RISC-V 64-bit
-  while SP1 3.4 expects 32-bit, so it must be rebuilt with the matching toolchain and the verifier
-  program ID updated. The prover also fetches every block in the dormancy window, so a five-year
-  proof needs a sparse design before the threshold is raised.
+  (`minThresholdBlocks=10`, `zkRewardPerClaim=500`) remain set. The 32-bit guest is rebuilt and
+  produces the golden-vector public values, but it is deliberately not on chain: it does not
+  anchor blocks to the real chain, so an empty window would let anyone mint for made-up addresses.
+  The prover also fetches every block in the dormancy window, so a five-year proof needs a sparse
+  design before the threshold is raised.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.
