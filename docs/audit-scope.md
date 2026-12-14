@@ -338,7 +338,7 @@ forge test                                          # Foundry suites under test/
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 
-Last run on `main`, 2026-12-14: `hardhat test` **637 passing, 1 pending** (the pending case is the
+Last run on `main`, 2026-12-14: `hardhat test` **645 passing, 1 pending** (the pending case is the
 Arbitrum fork rehearsal, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test`
 **69 passing**, `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 19/19.
 Live checks on the same date: `verifyDeployedBytecode` 8/8, `auditLiveAuthority` 0 failures

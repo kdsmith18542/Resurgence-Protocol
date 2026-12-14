@@ -57,11 +57,24 @@ single EOA on mainnet.
 ## 4. Backfill, index, and independent checkpoints
 
 1. Run ChronoNode against the synced local Bitcoin Core node: complete archive backfill from
-   `indexedFromHeight` through tip, `index-activity`, and one full 6h ingest cycle. Record coverage
-   and leaves.
+   `indexedFromHeight` (genesis `0` for full-history production coverage) through tip,
+   `index-activity`, and one full 6h ingest cycle. Record coverage and leaves. Keep a periodic
+   `chrononode-cli checkpoint-publish --chain bitcoin --min-interval-seconds 240 --out
+   <data>/latest_checkpoint.json` timer running every 5 minutes so `maxCheckpointAge<=900s` is
+   actually maintained; pair it with `scripts/monitorOperations.js` / an alert webhook.
 2. Produce `BACKFILL_EVIDENCE` JSON with `guest_program_id`, `guest_elf_sha256` matching the
    manifest, and `chains[]` entries (`source_chain_id`, `indexed_from_height`, `indexed_height`,
-   `tip_hash`, `activity_root`, `complete: true`) for every chain whose threshold is enabled.
+   `tip_hash`, `activity_root`, `complete: true`) for every chain whose threshold is enabled:
+   ```bash
+   node scripts/createBackfillEvidence.js \
+     --checkpoint /path/to/latest_checkpoint.json \
+     --expected-from 0 \
+     --confirm-complete \
+     --cycle-completed-at <ISO timestamp after the 6h cycle> \
+     --out /secure/backfill-evidence.json
+   ```
+   Do not pass `--expected-from` a narrower canary start on mainnet; the readiness checker records
+   the acknowledged start height and production thresholds require full history.
 3. Run a second independent indexer/operator with its own signer (or an audited challenge window
    + bond if that path is chosen instead). Fetch each operator's signed
    `POST /api/v1/oracle/checkpoint` response and build evidence:
@@ -116,6 +129,7 @@ record fresh `auditLiveAuthority.js`, `verifyDeployedBytecode.js`, `checkUpgrade
 1. Only after the gate check is green, run the separate governance proposal to set production
    thresholds (`262,800` BTC; `2,628,000` DOGE when enabled) and the published claim caps/reward
    schedule. Keep `maxBoostBps=10000` and `0.25/s` unless a separate budget vote changes them.
-2. Monitor checkpoint freshness/publishing (~5–10 min), minted amounts per claim path, pool rates
-   vs. budget, and the scheduled rate-review/stop-rate proposal. Publish the live values and
-   update `docs/economics.md`, `docs/tokenomics-review.md`, and `docs/testnet.md` evidence.
+2. Monitor checkpoint freshness/publishing (~5–10 min via `chrononode-cli checkpoint-publish`
+   and `scripts/monitorOperations.js`), minted amounts per claim path, pool rates vs. budget, and
+   the scheduled rate-review/stop-rate proposal. Publish the live values and update
+   `docs/economics.md`, `docs/tokenomics-review.md`, and `docs/testnet.md` evidence.

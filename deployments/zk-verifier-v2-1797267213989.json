@@ -24,7 +24,7 @@
   "guestElfSha256": "88255a49154808b8e1e9aaf4272277eec5fe0ab0983cb675292fa507dc3bfb7e",
   "guestElfTarget": "riscv32im-succinct-zkvm-elf",
   "bitcoinMinThresholdBlocks": "10",
-  "maxCheckpointAge": "3600",
+  "maxCheckpointAge": "600",
   "nonceLag": "3",
   "authorizedCaller": "0x381866a63B43918B968ddF2F659abbe9c72919aB",
   "checkpointSigner": "0x8F62d657bcE256aC5d383e226118F77cA9E4192F",
@@ -45,5 +45,17 @@
     "threshold": 2,
     "owners": 3,
     "note": "Testnet rehearsal only: rotated checkpointSigner to a canonical Safe v1.4.1 2-of-3 with fresh testnet keys; production requires independently held owners and governance setup."
+  },
+  "maxCheckpointAgeTightening": {
+    "previousMaxCheckpointAge": "3600",
+    "newMaxCheckpointAge": "600",
+    "proposalId": "46282233006422699762504695296265043778950836180094462685937344716998050016786",
+    "proposeTx": "0xf80306aa9799054343b22a3fc26e91309635a93325a49ac9ea78976ba4863588",
+    "voteTx": "0x9d035dd91832650218b36574f1fce9bfc79025af07961a6cab29a1f1553b10fc",
+    "queueTx": "0x9e6e1702b960ab1c3af3b31c5f599543b68c814ee627ea3084310f3aecc90088",
+    "executeTx": "0x7238ebb2c1bd20d076f2ca12ecaeb11f593389953d775c3583606e1e2ddbd94e",
+    "executedAt": "2026-12-14T22:41:42Z",
+    "script": "scripts/proposeCheckpointFreshness.js",
+    "note": "Production freshness gate rehearsal on the testnet canary after the 5-minute ChronoNode checkpoint publisher and operations monitor went live. Production maxCheckpointAge must stay 600-900s."
   }
 }

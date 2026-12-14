@@ -26,7 +26,7 @@ program must send. It does not touch contracts, the zk program, or the frontend.
 | `zkRewardPerClaim(bitcoin)` / `(dogecoin)` | 500 / 0 |
 | `minThresholdBlocks(bitcoin)` / `(dogecoin)` | 10 / 0 |
 | Claim paths | attested **on**, zk v2 **testnet canary on** (BTC 10 blocks, 500 bounty), relay/bridge/direct SP1 **off** |
-| Verifier program ID | `SP1DormancyVerifierV2` `0x22C9…FD6E`, SP1 verifier `0xE780…3Ced1`, program `0x003a5fbe…f986d6`, BTC threshold 10, freshness 3600s, nonceLag 3; real canary `ClaimMinted` 500 verified 2026-12-14; v1 verifier retired from the path |
+| Verifier program ID | `SP1DormancyVerifierV2` `0x22C9…FD6E`, SP1 verifier `0xE780…3Ced1`, program `0x003a5fbe…f986d6`, BTC threshold 10, freshness 600s (tightened 2026-12-14), nonceLag 3; real canary `ClaimMinted` 500 verified 2026-12-14; v1 verifier retired from the path |
 
 The live caps are tighter than the contract defaults (100k/1M/1M per 7 days) and are testnet
 rehearsal values, not the mainnet proposal. The zk path is a **dormancy bounty** (first valid claim

@@ -1,6 +1,6 @@
 # Mainnet readiness gates
 
-> **Status: NOT READY for mainnet (7 gate(s) open on the testnet canary, 2026-12-14).** The
+> **Status: NOT READY for mainnet (6 gate(s) open on the testnet canary, 2026-12-14).** The
 > Arbitrum Sepolia hub is a testnet canary. This checklist is enforced by
 > `node scripts/checkMainnetReadiness.js`; the script fails closed while any gate is open. Mainnet
 > deployment remains prohibited until every item is evidenced and audited.
@@ -55,7 +55,11 @@
    governance on 2026-12-14, so the mechanical check passes; production still requires
    independently held owners, governance configuration, and the remaining gates.
 4. **Freshness tightened.** Production `maxCheckpointAge <= 900` seconds and `nonceLag >= 3`;
-   checkpoint publisher runs at least every 5–10 minutes.
+   checkpoint publisher runs at least every 5–10 minutes. **Testnet canary rehearsal closed
+   2026-12-14:** ChronoNode `checkpoint-publish` timer publishes Safe-signed checkpoints every
+   5 min and governance tightened `maxCheckpointAge` from 3600 s to 600 s (proposal
+   `46282233…016786`, execute tx `0x7238ebb2…bd94e`); readiness check now prints
+   `maxCheckpointAge=600s` PASS and `NOT READY (6 gate(s) open)`.
 5. **Backfill + complete index coverage.** ChronoNode activity index covers every address with
    activity from `indexedFromHeight` through the tip; provider backfill evidence for old history
    is recorded; bytecode/hash of the deployed guest matches `sp1-elf/VKEY-v2`. Provide JSON via
@@ -80,7 +84,9 @@
    distributor.
 9. **Operational checks.** `auditLiveAuthority.js` zero failures, `verifyDeployedBytecode.js`
    matches the audited commit, `checkUpgrades.js` green, `cargo audit` clean, monitoring/alerts
-   on minted amounts and checkpoint freshness, Dedi binary/glibc compatibility verified, timelock
+   on minted amounts and checkpoint freshness (`scripts/monitorOperations.js` + the host
+   `resurgence-monitor.timer`, with `ALERT_WEBHOOK_URL` wired in production; see
+   `monitoring/operations-monitor.md`), Dedi binary/glibc compatibility verified, timelock
    `getMinDelay() >= 2 days`, and the configured `sp1Verifier` address has deployed code with the
    on-chain v2 program ID matching the audited manifest. (`checkMainnetReadiness.js` fails closed
    on a no-code SP1 verifier, a short timelock delay, or a shared/exposed submitter key; the first

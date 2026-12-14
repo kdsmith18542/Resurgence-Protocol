@@ -96,4 +96,77 @@ function validateBackfillEvidence(data, { expectedProgramId, expectedElfSha256, 
   };
 }
 
-module.exports = { validateBackfillEvidence };
+/**
+ * Build BACKFILL_EVIDENCE from a signed BaaLS checkpoint response and verifier manifest.
+ * `confirmComplete` and `expectedFromHeight` are explicit operator assertions so a partial
+ * canary index cannot accidentally be labelled full-history production coverage.
+ */
+function buildBackfillEvidence({
+  checkpointResponse,
+  manifest,
+  chain = null,
+  expectedFromHeight = null,
+  confirmComplete = false,
+  leaves = null,
+  cycleCompletedAt = null,
+  generatedAt = new Date().toISOString(),
+  notes = null,
+}) {
+  if (confirmComplete !== true) {
+    throw new Error("confirmComplete must be true (verify coverage, leaves, root and ingest cycle first)");
+  }
+  if (!checkpointResponse || typeof checkpointResponse !== "object") {
+    throw new Error("checkpointResponse is required");
+  }
+  const cp = checkpointResponse.checkpoint && typeof checkpointResponse.checkpoint === "object"
+    ? checkpointResponse.checkpoint
+    : checkpointResponse;
+  if (!manifest || typeof manifest !== "object") throw new Error("manifest is required");
+  if (!manifest.programIdV2 || !manifest.guestElfSha256) {
+    throw new Error("manifest needs programIdV2 and guestElfSha256");
+  }
+  const sourceChain = chain || cp.source_chain_id;
+  if (!sourceChain) throw new Error("chain/source_chain_id is required");
+  const record = {
+    source_chain_id: sourceChain,
+    indexed_from_height: cp.indexed_from_height,
+    indexed_height: cp.indexed_height,
+    tip_hash: cp.tip_hash,
+    activity_root: cp.activity_root,
+    complete: true,
+  };
+  if (expectedFromHeight !== null) {
+    const expected = asNonNegativeInt(expectedFromHeight, "expectedFromHeight");
+    if (asNonNegativeInt(cp.indexed_from_height, "checkpoint.indexed_from_height") !== expected) {
+      throw new Error(
+        `checkpoint indexed_from_height ${cp.indexed_from_height} does not match expected ${expected}`
+      );
+    }
+  }
+  if (leaves !== null) {
+    record.leaves = asNonNegativeInt(leaves, "leaves");
+  }
+  if (checkpointResponse.signature) {
+    record.checkpoint_nonce = cp.nonce;
+    record.checkpoint_time = cp.checkpoint_time;
+    record.checkpoint_digest = checkpointResponse.digest || null;
+  }
+  if (cycleCompletedAt) record.six_hour_cycle_completed_at = cycleCompletedAt;
+  const evidence = {
+    schema: "resurgence:backfill-evidence:v1",
+    generated_at_utc: generatedAt,
+    guest_program_id: manifest.programIdV2,
+    guest_elf_sha256: manifest.guestElfSha256,
+    guest_elf_target: manifest.guestElfTarget || null,
+    chains: [record],
+  };
+  if (notes) evidence.notes = notes;
+  validateBackfillEvidence(evidence, {
+    expectedProgramId: manifest.programIdV2,
+    expectedElfSha256: manifest.guestElfSha256,
+    requiredChains: [sourceChain],
+  });
+  return evidence;
+}
+
+module.exports = { validateBackfillEvidence, buildBackfillEvidence };

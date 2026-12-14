@@ -479,8 +479,10 @@ rose from 12,000 to 12,500 RESURGE.
   `isValidSignature`, prlt EOA via ECDSA recovery) and wrote
   `deployments/indexer-evidence-421614.json`; `checkMainnetReadiness.js` with
   `INDEXER_EVIDENCE` now passes the signed two-indexer gate and reports **NOT READY (7 gate(s)
-  open)**. Remaining: audit, freshness (3600s), submitter separation/attested roles, backfill/ELF
-  evidence, timelock delay (60s), vesting delegate, attestation signoff.
+  open)**. After the freshness tightening (below: `maxCheckpointAge` 3600s -> 600s, proposal
+  `46282233…016786`, execute tx `0x7238ebb2…bd94e`) it reports **NOT READY (6 gate(s) open)**:
+  audit, submitter separation/attested roles, backfill/ELF evidence, timelock delay (60s),
+  vesting delegate, attestation signoff.
 - **Production caveat:** this is a 13-block canary rehearsal with public Esplora; production
   thresholds still require full-history backfill + independent full-node/provider evidence (or
   an audited challenge window). The 75 GB host cannot hold an unpruned Bitcoin Core node or
@@ -502,7 +504,7 @@ was built with bounded page concurrency and synced to Dedi before proving.
 - The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk path is
   a **bounded testnet v2 canary**: BTC min threshold 10 blocks, fixed 500 RESURGE bounty,
   `zkProofEnabled=true`, `zkProofVersion=2`, V2 verifier timelock-owned, 2-of-3 EIP-1271 Safe
-  checkpoint signer, 1h freshness, `nonceLag=3`; real Groth16 proof verified and `ClaimMinted` 500 to the
+  checkpoint signer, 600 s freshness (tightened from 1h on 2026-12-14), `nonceLag=3`; real Groth16 proof verified and `ClaimMinted` 500 to the
   test wallet on 2026-12-14. The initial V2 deployment's inherited `sp1Verifier` had no code; it
   was repaired by governance and the proof re-relayed successfully. Production thresholds
   (`262,800` BTC / `2,628,000` DOGE)
@@ -536,10 +538,37 @@ was built with bounded page concurrency and synced to Dedi before proving.
   backfill/ELF evidence, timelock delay (60s), vesting delegate, attestation signoff; the
   EIP-1271 2-of-3 Safe signer check passes. After supplying the two-host
   `deployments/indexer-evidence-421614.json` (see below), the signed two-indexer gate also
-  passes and the script reports `NOT READY (7 gate(s) open)`. Verification that day: Hardhat
-  `637 passing, 1 pending`,
+  passes and the script reports `NOT READY (7 gate(s) open)`. After executing the freshness
+  proposal (`46282233…016786`, txs `0xf80306aa…63588` propose / `0x9d035dd9…10fc` vote /
+  `0x9e6e1702…90088` queue / `0x7238ebb2…bd94e` execute, block timestamp
+  `2026-12-14T22:41:42Z`), `maxCheckpointAge()` reads back `600` s and readiness reports
+  `NOT READY (6 gate(s) open)`. Verification that day: Hardhat `645 passing, 1 pending`,
   Foundry `69 passed`, `checkUpgrades` OK (12 implementations, 3 manifests),
   `verifyDeployedBytecode` 8/8, `auditLiveAuthority` 0 failures/4 warnings,
   `checkAuditRefs` 19/19.
+- **Periodic checkpoint publisher + operations monitor (2026-12-14):** ChronoNode now has a
+  `checkpoint-publish` command (commit `f116cbb` plus SMT root cache `c5f4742`, binary sha256
+  `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
+  tip/root to BaaLS. On Dedi, `chrononode-resurge-checkpoint.service` + `.timer` run every 5 min
+  with `--min-interval-seconds 240` and write
+  `/var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json`. Live timer runs published
+  Safe-signed EIP-1271 checkpoints nonce 9/10/11 (130-byte blobs) for tip 980056 / root
+  `0x00231e32…44d91`; the cached SMT root is computed in ~5 s and 54 MB RSS instead of rebuilding
+  the node map (1.6 GB). The operations monitor `scripts/monitorOperations.js` is deployed at
+  `/opt/resurgence-monitor` (`resurgence-monitor.timer`, every 5 min) and re-verifies the BaaLS
+  checkpoint signature/signer, freshness vs the on-chain `maxCheckpointAge`, nonce window,
+  `totalResurgeMinted`/`maxMintSupply` (cap warning 80%), the `totalSupply == premint + minted -
+  burned` invariant, and the pool/dormancy tokenomics readbacks; alerts go to its log and optional
+  `ALERT_WEBHOOK_URL`. First live monitor run: `HEALTHY` (checkpoint age 41–57 s, minted 2,500 /
+  500,000,000 RESURGE = 0 bps, supply invariant 1,002,500 matched). Config/tests:
+  `monitoring/operations-monitor.md`, `test/OperationsMonitor.test.js`. See
+  [`attestation-signoff-resolution.md`](attestation-signoff-resolution.md) for gate 8 (draft, not
+  adopted).
+- **Backfill evidence tooling (2026-12-14):** `scripts/createBackfillEvidence.js` builds
+  `BACKFILL_EVIDENCE` from a signed BaaLS checkpoint and the verifier manifest, requiring
+  `--confirm-complete` and matching `--expected-from` so a partial canary index cannot be
+  mislabeled as full-history production coverage; covered by `test/CreateBackfillEvidence.test.js`.
+  Dedi Bitcoin Core IBD is still running; the local-RPC cutover, activity index advance, and 6h
+  ingest cycle remain pending `initialblockdownload=false` and `blocks==headers`.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.

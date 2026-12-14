@@ -5,7 +5,8 @@
 > feed/submitter are deployed on Arbitrum Sepolia. The live testnet canary is BTC 10 blocks /
 > 500 RESURGE, `zkProofVersion(bitcoin)=2`, `zkProofEnabled=true`, timelock-owned V2 verifier,
 > 2-of-3 EIP-1271 Safe checkpoint signer (`0x8F62…192F`, rotated from a separate EOA on
-> 2026-12-14), 1h freshness, nonceLag 3. A real SP1 Groth16 proof verified
+> 2026-12-14), 600 s freshness (tightened from 1h by governance on 2026-12-14), nonceLag 3. A real
+> SP1 Groth16 proof verified
 > and emitted `ClaimMinted` 500 RESURGE to the test wallet on 2026-12-14 (tx
 > `0x21fdcd40…fbc19f`); the V2 verifier's inherited no-code SP1 verifier address was repaired
 > by governance first.
@@ -38,7 +39,7 @@
   `0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6` (v2 ELF).
 - Live zk policy (BTC canary): `minThresholdBlocks(bitcoin)=10`, `zkRewardPerClaim(bitcoin)=500`,
   `zkProofVersion(bitcoin)=2`, `zkProofEnabled=true`, `minDormancySeconds=0`,
-  `maxCheckpointAge=3600`, `nonceLag=3`; DOGE remains off. Production intent is `262,800` BTC
+  `maxCheckpointAge=600`, `nonceLag=3`; DOGE remains off. Production intent is `262,800` BTC
   blocks (~5y) and `2,628,000` DOGE blocks (~5y); do not set those until the mainnet gates pass.
 - Guest v1 (`0x003d5af2…1532`, `0x000820d4…63d3`) is historical and **must not go on chain**;
   the 32-bit v2 ELF is `sha256=88255a49…3bfb7e` and commits the v2 public-values blob
@@ -525,8 +526,16 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
    (independent BaaLS signer `0x7887…a9F`; independent ChronoNode index matched Dedi root
    `0x00231e32…44d91`, 47,090 leaves; fresh checkpoints collected in
    `deployments/indexer-evidence-421614.json`; readiness check now passes the signed
-   two-indexer gate on the 13-block canary and reports 7 gates open). Production still needs
+   two-indexer gate on the 13-block canary and reports 6 gates open). Production still needs
    full-history backfill and independent full-node/provider evidence (or challenge window).
+   Freshness operations landed on Dedi 2026-12-14: ChronoNode `checkpoint-publish` timer every
+   5 min (Safe-signed nonces 9–11; root cached in ~5 s/54 MB), `scripts/monitorOperations.js`
+   timer every 5 min (checkpoint freshness/signer/nonce + minted-supply invariants), and the
+   freshness governance proposal tightened the canary `maxCheckpointAge` from 3600 s to 600 s
+   (proposal `46282233…016786`, execute tx `0x7238ebb2…bd94e`; readiness now passes freshness and
+   reports 6 gates open).
+   `scripts/createBackfillEvidence.js` requires explicit complete/range confirmation; the
+   full 6h local-RPC backfill still waits on Bitcoin Core IBD.
 
 Rollback: `zkProofEnabled=false` (one proposal); rotate the V2 program ID/signer; no proxy
 rollback needed because V1 remains but is version-gated.
