@@ -218,6 +218,29 @@ bincode struct in `zk_proof_bincode` for its off-chain verifier. The prover also
 every block in the dormancy window, so a five-year proof needs a sparse design before the
 threshold can be raised from the 10-block canary.
 
+### 32-bit rebuild (2026-12-13) — do not put this program ID on chain yet
+
+ChronoNode's guest was rebuilt with the pinned `ghcr.io/succinctlabs/sp1:v3.4.0` image (32-bit
+`riscv32im`, reproducible across two clean builds):
+
+```text
+program_id = 0x000820d4668c0872145b65c9c45c3aa4979a1c28b51dc758dda7b07735ca63d3
+elf_sha256 = b7f7c731dbceab4a3cf3cd55f12f39cb7ed180bf02771dfff9103c89f308ba65
+```
+
+Executing it on the golden vector commits exactly the 288 bytes `expectedPublicValues` builds
+(keccak `0xac0bd8…68ca00`). The earlier program ID `0x003d5af2…1532` matched no valid ELF.
+
+**The verifier must not be switched to this ID yet.** The guest proves only arithmetic over data the
+prover supplies. With an empty `blocks` list it skips every chain check, and even with blocks it
+never checks proof-of-work or ties any block hash to a trusted header. The golden-vector run
+proves 50,000 blocks of dormancy with no blocks at all. `LegacyClaimRegistry`'s zk entry point
+needs no role, so once the verifier carries this ID, anyone could mint `zkRewardPerClaim` for
+made-up addresses (limited only by epoch caps). Today the stale ID means no proof verifies. Leave it
+as is, or set `zkProofEnabled=false`, until the guest anchors to real chain data. For example: require
+a non-empty window, check header proof-of-work, and commit the tip block hash so the contract can
+compare it with an oracle-attested checkpoint.
+
 ## Known gaps
 
 - No CCIP receiver or spoke in this deployment; cross-chain paths are offline.
