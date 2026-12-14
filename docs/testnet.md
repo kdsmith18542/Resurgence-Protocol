@@ -19,6 +19,7 @@ deployments are historical. Everything below was verified from the host and the 
 | Contract | Address |
 | --- | --- |
 | ResurgeToken | `0x235dc81977E6293e0F4a5A57E7f52bE064c9397c` |
+| ResurgeVesting (premint, timelock-owned) | `0xC72576ba6f4B3032B9D5ed613026dDBd4781f291` |
 | ResurgenceTimelockController | `0xe404D4A415b956804383b0252C56C4aC8Fd7792B` |
 | RewardDistributor | `0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8` |
 | StakingPoolManager | `0x94016FA59457705fEBeEDf2D2872d6ea14216417` |
