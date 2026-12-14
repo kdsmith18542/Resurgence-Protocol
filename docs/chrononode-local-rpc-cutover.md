@@ -13,6 +13,11 @@ sudo bitcoin-cli -conf=/etc/bitcoin/bitcoin.conf getblockchaininfo \
 # require: initialblockdownload=false, blocks == headers
 ```
 
+Historical prevout readback was pre-verified during IBD on 2026-12-14: `getblock <hash> 3` for
+block `500000` returned 4,370 inputs with `vin[].prevout.scriptPubKey.address` (e.g.
+`type=scripthash`) despite `txindex=0` and `blocksonly=1`, because `prune=0` retains the undo
+data. Genesis-to-tip historical indexing with local RPC is therefore supported without txindex.
+
 Pending local-RPC configs already exist (mode 0600, contain RPC credentials):
 - `/var/lib/chrononode-resurge/config.toml.rpc`
 - `/var/lib/chrononode-zk/config.toml.rpc`
@@ -42,23 +47,34 @@ publisher runs from `/var/lib/chrononode-resurge` and is independent of ingest.
    archive tip than the activity index.
 3. Advance the activity index through the archive tip (this uses archived blocks; new local-RPC
    blocks include prevout addresses). The existing 980044–980056 leaves were built from the
-   provider refresh with prevout data, so keep them:
+   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `898abce`, which skips
+   UTXO fallback lookups when prevout addresses are present and batches full-file saves; for a
+   long backlog `--flush-every 10000` is recommended (default 1000):
    ```bash
    CHRONONODE_DATA_DIR=/var/lib/chrononode-resurge CHRONONODE_STORAGE_BACKEND=local_fs \
-     chrononode-cli index-activity --chain bitcoin
+     chrononode-cli index-activity --chain bitcoin --flush-every 10000
    ```
    Verify printed coverage equals tip, record leaf count, and compare the root with the next
    signed checkpoint from `chrononode-cli checkpoint-publish --force --out
    /var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json`. The SMT root computation is
    memory-safe and cached in `activity_index.json`; publisher timer runs stay fast when no new
    block arrived.
-4. Smoke-test the typical proof path (mock proof, fresh BaaLS Safe checkpoint):
+4. Refresh and smoke-test the proof path:
    ```bash
+   # Refresh the signed checkpoint (or wait for the 5-minute timer) and confirm GET latest/bitcoin
+   # returns the same nonce/root with the Safe EIP-1271 signature.
    CHRONONODE_DATA_DIR=/var/lib/chrononode-resurge CHRONONODE_STORAGE_BACKEND=local_fs \
      chrononode-cli checkpoint-publish --chain bitcoin --force \
        --out /var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json
-   # confirm GET latest/bitcoin returns the same nonce/root with EIP-1271 Safe signature
+
+   # Pick a leaf with last_activity <= tip - 10 from activity_index.json, then run a mock v2 proof:
+   CHRONONODE_DATA_DIR=/var/lib/chrononode-resurge CHRONONODE_STORAGE_BACKEND=local_fs \
+     chrononode-cli prove --chain bitcoin --address <bitcoin-address> \
+       --recipient 0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E \
+       --zkvm sp1v2 --threshold-blocks 10 --mock --out /tmp/zk-v2-mock.json
    ```
+   Confirm the output carries the current checkpoint nonce, tip/root, 130-byte Safe signature,
+   and a 256-sibling activity proof. Never pair `--mock` with `--submit`.
 5. Test the dormancy scan unit and leave ingest running for one full 6h cycle:
    ```bash
    sudo systemctl start chrononode-resurge-dormancy-scan@bitcoin.service
