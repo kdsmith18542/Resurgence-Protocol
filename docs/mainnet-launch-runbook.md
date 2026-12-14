@@ -78,6 +78,11 @@ single EOA on mainnet.
    ```
    The collector rejects duplicate operator/signer pairs, mismatched
    chain/tip/coverage/root, timestamp skew > 900s, and invalid EOA/EIP-1271 signatures.
+   Public Esplora endpoints (Blockstream, mempool.space, mempool.emzy.de) have no API-key
+   authentication tier and enforce tight rate limits, so they are acceptable only for the
+   testnet canary range. For the production backfill/checkpoint cycle, the second operator needs
+   an independent unpruned Bitcoin Core node via local RPC (or a self-hosted Esplora/paid
+   provider with enough quota); plan for ~1 TB+ for a full unpruned node, not a 75 GB host.
 
 ## 5. Readiness gate — must print ALL GATES EVIDENCED
 

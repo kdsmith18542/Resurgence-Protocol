@@ -38,6 +38,10 @@
    `indexed_height`/`activity_root`, and timestamp skew <= 900 s) and pass the output as
    `INDEXER_EVIDENCE`. `checkMainnetReadiness.js` re-verifies every signature under the live
    `SP1DormancyVerifierV2` address and hub chain id instead of trusting the file's fields.
+   Public Blockstream/mempool.space Esplora endpoints are free and unauthenticated — there is no
+   Blockstream API-key tier — but they are rate-limited and only suitable for the testnet canary
+   range; a production second indexer needs its own unpruned Bitcoin Core node / local RPC (or an
+   equivalent independent paid/self-hosted provider with sufficient quota).
 3. **EIP-1271 Safe checkpoint signer.** `SP1DormancyVerifierV2.checkpointSigner` must be a
    contract with `getThreshold() >= 2` and `getOwners().length >= 3`, owned/configured by the
    governance multisig, not an EOA. `SUBMITTER_ADDRESS` must be supplied and must be a distinct

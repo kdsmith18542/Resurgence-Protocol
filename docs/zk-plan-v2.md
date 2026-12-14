@@ -510,15 +510,19 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
    implementations are recorded in `docs/testnet.md`. (BaaLS automatic first relay reverted on
    the inherited no-code SP1 verifier; after governance repair, the same proof/checkpoint was
    relayed by the BaaLS submitter key with a fresh checkpoint.)
-8. **In progress:** public Esplora rate limits block a complete archive on Dedi. An unpruned
-   Bitcoin Core 32.1 full node is syncing on Dedi (`prune=0`, `blocksonly=1`, RPC loopback) and
-   ChronoNode `1edbdbf` supports local JSON-RPC `getblock` verbosity 3 prevouts; once IBD
-   finishes, switch the ChronoNode BTC adapter to local RPC and run the backfill plus one full
-   6h ingest cycle. Only then consider 262,800 (separate proposal, challenge window/independent
-   indexers, audit/backfill gates). The two-indexer tooling is ready:
-   `scripts/collectIndexerEvidence.js` produces signed evidence and
+8. **In progress:** public Esplora rate limits block a complete archive on Dedi. Public
+   Blockstream/mempool.space Esplora endpoints are free and unauthenticated (no API-key tier),
+   rate-limited, and suitable only for the testnet canary range. An unpruned Bitcoin Core 32.1
+   full node is syncing on Dedi (`prune=0`, `blocksonly=1`, RPC loopback) and ChronoNode
+   supports local JSON-RPC `getblock` verbosity 3 prevouts; once IBD finishes, switch the
+   ChronoNode BTC adapter to local RPC and run the backfill plus one full 6h ingest cycle. A
+   production second indexer needs its own unpruned node / independent provider (or the
+   challenge-window path), not a 75 GB host. Only then consider 262,800 (separate proposal,
+   challenge window/independent indexers, audit/backfill gates). The two-indexer tooling is
+   ready: `scripts/collectIndexerEvidence.js` produces signed evidence and
    `scripts/checkMainnetReadiness.js` re-verifies it (plus backfill/ELF, tokenomics, timelock,
-   and submitter-separation checks).
+   and submitter-separation checks). The testnet two-host rehearsal is in progress on
+   `prlt-vps` (independent BaaLS signer `0x7887…a9F`; BTC ingest via public mempool.space).
 
 Rollback: `zkProofEnabled=false` (one proposal); rotate the V2 program ID/signer; no proxy
 rollback needed because V1 remains but is version-gated.
