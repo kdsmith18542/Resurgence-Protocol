@@ -237,7 +237,13 @@ never checks proof-of-work or ties any block hash to a trusted header. The golde
 proves 50,000 blocks of dormancy with no blocks at all. `LegacyClaimRegistry`'s zk entry point
 needs no role, so once the verifier carries this ID, anyone could mint `zkRewardPerClaim` for
 made-up addresses (limited only by epoch caps). Today the stale ID means no proof verifies. Leave it
-as is, or set `zkProofEnabled=false`, until the guest anchors to real chain data. For example: require
+as is, or set `zkProofEnabled=false`, until the guest anchors to real chain data.
+
+**zk claims are now off (2026-12-13).** `scripts/proposeZkDisable.js` re-set the bitcoin policy with
+only `zkProofEnabled` changed (proposal `75130416…9420`; queue tx
+`0x43586fca2ca3eb6370fbaac0fe67bc608ae407a15ec5019521a9191cab885ca1`, execute tx
+`0xca9ab0cc12d7c56870cf2c770286c71433ab1bf7f7ab3f85d9fb16a1509040e4`). Both bitcoin and dogecoin now
+read `zk=false`; caps and the attested claim types are unchanged. For example: require
 a non-empty window, check header proof-of-work, and commit the tip block hash so the contract can
 compare it with an oracle-attested checkpoint.
 
@@ -247,8 +253,8 @@ compare it with an oracle-attested checkpoint.
 - The Resurgence ChronoNode archives only recent blocks (BTC from 980,044, DOGE from 6,497,200);
   historical last-activity is provider-backfilled, not a full genesis archive.
 - The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk path is
-  armed only for a 10-block testnet canary (`minThresholdBlocks=10`, `zkRewardPerClaim=500`,
-  `zkProofEnabled=true`). A real proof cannot verify yet: the vendored guest ELF is RISC-V 64-bit
+  **off** (`zkProofEnabled=false` since 2026-12-13); the 10-block canary values
+  (`minThresholdBlocks=10`, `zkRewardPerClaim=500`) remain set. A real proof cannot verify yet: the vendored guest ELF is RISC-V 64-bit
   while SP1 3.4 expects 32-bit, so it must be rebuilt with the matching toolchain and the verifier
   program ID updated. The prover also fetches every block in the dormancy window, so a five-year
   proof needs a sparse design before the threshold is raised.
