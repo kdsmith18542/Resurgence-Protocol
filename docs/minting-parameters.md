@@ -1,16 +1,35 @@
 # Minting parameters — proposal for governance review
 
-> **Status: proposal. Nothing here is deployed, scheduled, voted on, or audited.** The numbers live in
+> **Status: proposal + live testnet snapshot.** The numbers in
 > [`scripts/minting/params.testnet.js`](../scripts/minting/params.testnet.js) and
-> [`scripts/minting/params.mainnet.js`](../scripts/minting/params.mainnet.js);
-> [`scripts/minting/printMintingPlan.js`](../scripts/minting/printMintingPlan.js) turns them into timelock
-> calldata without sending anything, and [`test/MintingParams.test.js`](../test/MintingParams.test.js)
-> checks them against the contracts' own validation. `[CODE]` marks a value that exists on chain today,
-> quoted with `file:line`; `[PROPOSED]` marks a choice made here.
+> [`scripts/minting/params.mainnet.js`](../scripts/minting/params.mainnet.js) are the pre-agreed
+> launch/whenEnabled plan, not a live read. The live Arbitrum Sepolia hub currently runs a smaller
+> attested-claim canary with different epoch caps and staged zk values; the table below is the live
+> read on 2026-12-14. `[CODE]` = a value in the contracts; `[PROPOSED]` = a choice made here.
+> See [`economics.md`](economics.md) §0 and [`tokenomics-review.md`](tokenomics-review.md).
 
 This covers the open Phase A item: choose the per-chain reward and dormancy limits, the epoch caps, the
 relayer limits, leave the non-staking claim types off on testnets, and write down what the external zk
 program must send. It does not touch contracts, the zk program, or the frontend.
+
+### Live testnet values (2026-12-14)
+
+| Setting | Live Arbitrum Sepolia |
+|---|---|
+| `epochDuration` | 86,400 s (1 day) |
+| `maxRewardPerWalletPerEpoch` | 10,000 RESURGE |
+| `maxRewardPerChainPerEpoch` | 20,000 RESURGE |
+| `maxRewardGlobalPerEpoch` | 50,000 RESURGE |
+| Relay limits | 0 / 0 / 0 (off) |
+| `sp1RewardAmount` | 0 (direct path off) |
+| `zkRewardPerClaim(bitcoin)` / `(dogecoin)` | 500 / 0 |
+| `minThresholdBlocks(bitcoin)` / `(dogecoin)` | 10 / 0 |
+| Claim paths | attested **on**, zk **off**, relay/bridge/direct SP1 **off** |
+| Verifier program ID | old `0x003d5af2…1532`; zk off, do not use |
+
+The live caps are tighter than the contract defaults (100k/1M/1M per 7 days) and are testnet
+rehearsal values, not the mainnet proposal. The zk path is a **dormancy bounty** (first valid claim
+wins, no owner proof); see [`economics.md`](economics.md) §4.5.
 
 ## (a) The mint paths, their guards, and their state at launch
 
@@ -26,7 +45,8 @@ program must send. It does not touch contracts, the zk program, or the frontend.
 
 Two things follow from the table. First, the only path with no epoch or period cap and a caller-supplied
 amount is the staking-pool path, which this document does not change. Second, the zk claim path has four
-independent off switches, and the launch plan turns all four off.
+independent off switches, and the launch plan turns all four off. The live testnet currently has the
+attested path on and the zk path off; do not confuse the staged canary values with a live claim path.
 
 ## (b) The numbers
 
@@ -57,7 +77,7 @@ defaults are live today and are the single largest issuance allowance in the sys
 |---|---|---|---|---|
 | `zkRewardPerClaim(bitcoin)` | 25 | 250 | Per claim, fixed by governance; the claimant cannot choose it (`LegacyClaimRegistry.sol:404-406`) | BTC dormancy is the scarce, well-understood case; DOGE wallets are far more numerous, so the DOGE amount is smaller |
 | `zkRewardPerClaim(dogecoin)` | 25 | 150 | as above | as above |
-| `minThresholdBlocks(bitcoin)` | 1,440 (≈10 days at 10 min) | 262,800 (≈5 years) | How old the dormancy must be — the cheapest sybil filter (`SP1Verifier.sol:157-162`) | A five-year window makes buying an eligible wallet expensive. Note: the contract's example comment says 26,280 ≈ 5 years (`DormancyRewardController.sol:230`), but 26,280 × 10 min ≈ 182 days; see §f |
+| `minThresholdBlocks(bitcoin)` | 1,440 (≈10 days at 10 min) | 262,800 (≈5 years) | How old the dormancy must be — the cheapest sybil filter (`SP1Verifier.sol:157-162`) | A five-year window makes buying an eligible wallet expensive. The contract's NatSpec now says 262,800 blocks ≈ 5 years (`DormancyRewardController.sol:241`); earlier drafts used 26,280 (~182 days) by mistake. |
 | `minThresholdBlocks(dogecoin)` | 14,400 (≈10 days at 1 min) | 2,628,000 (≈5 years) | as above | DOGE has 1-minute blocks, so the same wall-clock window needs 10× the blocks |
 | `epochDuration` | 1 day | 7 days | Caps reset cadence | as above |
 | `maxRewardPerWalletPerEpoch` | 50 | 1,000 | One wallet: 2 testnet claims / 4 BTC claims | A wallet may claim for many source addresses; this caps the total |
@@ -76,7 +96,7 @@ and every mainnet number >= the testnet number.
 |---|---|---|---|
 | `TIMELOCK_ROLE` (and `DEFAULT_ADMIN_ROLE`) | `RewardDistributor.sol:29`, `DormancyRewardController.sol:20`, `LegacyClaimRegistry.sol:22` | The timelock, and nothing else. Its proposer/executor should be a multisig smart account | Every setter in this document is behind it (`RewardDistributor.sol:318`, `DormancyRewardController.sol:312-336`, `LegacyClaimRegistry.sol:562`). `initialize` grants the deployer a temporary copy (`RewardDistributor.sol:211-212`, `DormancyRewardController.sol:145-146`, `LegacyClaimRegistry.sol:246-248`); confirm it was renounced, as `scripts/checkRoles.js` does |
 | `SP1_VERIFIER_ROLE` (`RewardDistributor.sol:39`) | `RewardDistributor` | **Nobody at launch. If it is ever granted, only to a reviewed relayer contract — never an EOA** | `verifyAndMint` has no epoch cap (`:490-493`) and mints a fixed amount per call, so the role is a direct, uncapped mint key. The public zk claim path does not need it: `submitZkDormancyClaim` goes through `DormancyRewardController.mintReward` and its epoch caps (`LegacyClaimRegistry.sol:429-442`) |
-| `DORMANCY_ORACLE_ROLE` | `RewardDistributor.sol:35`, `LegacyClaimRegistry.sol:24` | On `LegacyClaimRegistry`: the BaaLS EVMSubmitter (`0x201624cBa366250D08bCdA95e6eF64151687A447`, the address `scripts/proposeRelayMinterRole.js:16` uses), and only while the attested-claim path is open. On `RewardDistributor`: **no holder** | The `RewardDistributor` copy is now dead — its only consumer `submitDormancyProof` always reverts (`:478-488`). On the registry it still gates `submitLegacyClaim` (`:274`) and the EIP-712 attestations for permissionless transfer claims (`:358-371`) |
+| `DORMANCY_ORACLE_ROLE` | `RewardDistributor.sol:35`, `LegacyClaimRegistry.sol:24` | On `LegacyClaimRegistry`: the rotated BaaLS EVMSubmitter (`0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc`; the old `0x2016…a447` key is exposed and retired), and only while the attested-claim path is open. On `RewardDistributor`: **no holder** | The `RewardDistributor` copy is now dead — its only consumer `submitDormancyProof` always reverts (`:478-488`). On the registry it still gates `submitLegacyClaim` (`:274`) and the EIP-712 attestations for permissionless transfer claims (`:358-371`) |
 | `RELAY_MINTER_ROLE` (`RewardDistributor.sol:37`) | `RewardDistributor` | Nobody at launch. The BaaLS EVMSubmitter when the relay ships, granted by timelock proposal | `scripts/proposeRelayMinterRole.js:34-40` already builds that `grantRole` call. Even then the relay caps (§b) bound the key. The BaaLS `RelayWatcher` should hold nothing on the hub: it only watched spokes |
 | `RISK_MANAGER_ROLE` (`LegacyClaimRegistry.sol:26`) | `LegacyClaimRegistry` | The timelock at launch; a separate multisig once a review desk exists | It can release quarantined claims, which mints (`:459-476`). It should not share a key with the oracle that submits them |
 | `EMERGENCY_PAUSER` (`RewardDistributor.sol:31`) | `RewardDistributor` | A separate guardian multisig | It can stop minting but not start or redirect it (`:557-560`); `unpause` needs `DEFAULT_ADMIN_ROLE` (`:563-565`) |
@@ -104,10 +124,11 @@ abi.encode(bytes32 chainId, string walletAddress, uint64 dormantSinceBlock,
   by the proof; without it a proof for a dormant wallet could be replayed to a different recipient. This is
   the field the minting-hardening PR added (`SP1Verifier.sol:100-113`, interface
   `ISP1DormancyVerifier.sol:10-19`), and the reason the claim paths stay off.
-- **What the program must change:** include `recipient` in the committed encoding, bump to the 6-field
-  order above, and rebuild. The resulting program ID (the SP1 vkey, `SP1Verifier.sol:11`, `:35`) changes;
-  the timelock must call `setDormancyProgramId` (`:270-274`) — and `setSP1Verifier` (`:246-250`) if the
-  Succinct verifier contract itself changes.
+- **What the program must change:** `recipient` is already committed in the rebuilt 32-bit guest; the
+  remaining blocker is checkpoint/SMT anchoring, not the encoding. See
+  [`zk-plan-v2.md`](zk-plan-v2.md). The resulting program ID (the SP1 vkey, `SP1Verifier.sol:11`, `:35`)
+  changes; the timelock must call `setDormancyProgramId` (`:270-274`) — and `setSP1Verifier`
+  (`:246-250`) if the Succinct verifier contract itself changes.
 - **The bytes go to Succinct verbatim.** `verifyDormancyProof` passes `publicInputs` and `proof` straight to
   `ISP1Verifier.verifyProof(programVKey, publicValues, proofBytes)` (`SP1Verifier.sol:177-181`), and the
   wrapper's own commitment check is keccak, so the guest must commit this exact string as the program's
@@ -151,12 +172,14 @@ Until the program in §d ships and the relay has its own review, **keep `zkDorma
 accident:
 
 - Relay: all three limits 0 (`RewardDistributor.sol:290-292`) and no `RELAY_MINTER_ROLE` holder.
-- SP1 direct: `sp1DormancyVerifier == address(0)`, `sp1RewardAmount == 0`, no `SP1_VERIFIER_ROLE` holder
-  (`:513-514`).
+- SP1 direct: no `SP1_VERIFIER_ROLE` holder and `sp1RewardAmount == 0` (`:513-514`). The live
+  testnet has the old verifier address set for the zk path, but the direct path is off because the
+  role is unheld and the amount is 0.
 - Bridge: `authorizedBridges` empty (`:346`).
-- zk claims: `zkRewardPerClaim(chain) == 0` (`LegacyClaimRegistry.sol:404-406`), the default policy left
-  all-false so `zkProofEnabled` is false (`:589`, `:609-611`), and `minThresholdBlocks == 0` on the
-  verifier (`SP1Verifier.sol:157-158`).
+- zk claims: the policy's `zkProofEnabled` is false (`:589`, `:609-611`). The canary values
+  `zkRewardPerClaim(bitcoin)=500` and `minThresholdBlocks(bitcoin)=10` are staged but the policy flag
+  is the switch; do not treat a nonzero staged value as enabled. The program ID on the live verifier
+  is still the old 64-bit-era value and no proof verifies.
 - Legacy dormancy: `submitDormancyProof` reverts unconditionally (`RewardDistributor.sol:487`).
 
 Verify with reads only (`npx hardhat console --network arbitrumSepolia`, then paste):
@@ -174,9 +197,11 @@ const p = await r.defaultPolicy(); console.log("defaultPolicy.enabled", p.enable
 console.log("SP1_VERIFIER_ROLE held?", (await rd.getRoleMemberCount(await rd.SP1_VERIFIER_ROLE())) > 0n);
 ```
 
-Expected: every number 0, `sp1DormancyVerifier` zero address, `enabled`/`zkProofEnabled` false, no role
-members. `scripts/checkRoles.js` rebuilds role holders from `RoleGranted`/`RoleRevoked` and is the better
-check for the role rows.
+For the **proposal** values, every number is 0, `sp1DormancyVerifier` is unset, `enabled`/`zkProofEnabled`
+are false, and no role is held. The **live testnet** is different: caps 10k/20k/50k per day, zk
+values 500/10, the verifier address is set, the attested policy is enabled, and the zk policy is
+false. Use the live table above; `scripts/checkRoles.js` rebuilds role holders from
+`RoleGranted`/`RoleRevoked` and is the better check for the role rows.
 
 ## (f) Where the code does not match the docs or TODO
 
@@ -188,8 +213,8 @@ check for the role rows.
    grant it there, while the live grant is on the registry (`scripts/proposeLaceConfig.js:50-61`,
    `LegacyClaimRegistry.sol:24`, `:274`). Granting the `RewardDistributor` copy now buys nothing; the
    registry one is the decision that matters.
-3. **The 5-year example is wrong by 20×.** `DormancyRewardController.sol:230` says "26280 for ~5yr BTC";
-   26,280 blocks at 10 minutes is ≈182 days. Five years is ≈262,800. Mainnet params use 262,800.
+3. **The 5-year example was wrong by 20× — fixed.** The NatSpec now says 262,800 blocks ≈ 5 years
+   (`DormancyRewardController.sol:241`); the mainnet params use 262,800 and 2,628,000 DOGE.
 4. **`submitLegacyClaim` no longer mints a `ZkDormancyProof` claim.** Fixed: the oracle path now
    refuses that claim type with `LegacyClaimRegistry_ZkClaimRequiresProof`
    (`LegacyClaimRegistry.sol:284`); zk claims must arrive through `submitZkDormancyClaim`, which
@@ -209,7 +234,7 @@ check for the role rows.
 8. **`maxRewardPerChainPerEpoch` is redundant at its initialize default.** It equals
    `maxRewardGlobalPerEpoch` (both 1,000,000, `DormancyRewardController.sol:151-152`), so at defaults the
    per-chain number never binds. This proposal sets per-chain well below global so it does.
-9. **The recorded testnet controller address is not an address.** `plan.md:560` records
-   `0x7fC5c1f56D1E0D5Fa17A83A44f61f5F1A0Ea23e`, which is 39 hex characters, so
-   `params.testnet.js` cannot default to it and requires `MINTING_DORMANCY_CONTROLLER` from the
-   environment instead. Read the controller from the live deployment before scheduling anything.
+9. **The recorded testnet controller address was not an address.** `plan.md:560` had a 39-hex
+   string; `scripts/minting/params.testnet.js` now defaults to the fresh hub controller
+   `0x381866a63B43918B968ddF2F659abbe9c72919aB` and the other fresh hub addresses. Always re-read
+   them from `deployments/resurgence-deployment-manifest-20261213T190000Z.json` before queueing.

@@ -1,3 +1,5 @@
+// LEGACY v4 script: addresses/flow are from the retired v4 hub.
+// Do not run against the fresh 2026-12-13 hub without reviewing docs/testnet.md.
 const hre = require("hardhat");
 
 const GOVERNANCE_ADDRESS  = "0xfb6dD507a5a8e49b49C15CB851A488DB957c269B"; // Governor
@@ -48,7 +50,7 @@ async function main() {
   };
 
   const DORMANCY_ORACLE_ROLE = await registry.DORMANCY_ORACLE_ROLE();
-  const ORACLE_ADDRESS = "0x201624cBa366250D08bCdA95e6eF64151687A447";
+  const ORACLE_ADDRESS = process.env.ORACLE_ADDRESS || "0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc"; // rotated key; never the exposed 0x2016…a447
 
   // Build the list of proposal actions
   const calldatas = [

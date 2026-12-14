@@ -4,11 +4,11 @@
   <img src="resurgencelogo.png" alt="Resurgence Protocol Logo" width="360" />
 </p>
 
-**Proof-of-Dormancy staking for abandoned ERC-20 tokens.**
+**Proof-of-Dormancy staking for abandoned ERC-20 tokens — plus a dormancy bounty for non-EVM wallets.**
 
-Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed by RESURGE holders through a time-locked DAO.
+Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol also pays a fixed RESURGE **bounty** for proving that a non-EVM wallet has been dormant; the bounty is first-valid-claim-wins and does **not** transfer the dormant assets. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed through a time-locked DAO.
 
-> **Status:** Pre-audit. 570 passing (Hardhat) plus 71 Foundry fuzz tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete.
+> **Status:** Pre-audit. 590 Hardhat tests and 69 Foundry tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, and zk claims off pending the v2 anchoring plan.
 
 ---
 
@@ -50,10 +50,11 @@ User Wallet
 - Upgrades require a governance vote + timelock delay
 - `MINTER_ROLE` on RESURGE token held exclusively by `RewardDistributor`
 
-> This is the intended mainnet model. The current testnet deployment does not fully match it yet:
-> `scripts/checkRoles.js` found that `ResurgeToken` is still administered by an orphaned 60-second
-> timelock and that an EOA retains admin roles on the active CCIP receiver. The evidence and the
-> remediation steps are in [`docs/role-check.md`](docs/role-check.md); the strict check is a mainnet gate.
+> This is the intended mainnet model. The fresh Arbitrum Sepolia hub passes the authority audit
+> (**0 failures, 4 warnings**): a legacy-timelock EOA canceller (not the current timelock), a
+> hub-only deployment with no CCIP receiver, and the disclosed premint. Testnet governance is
+> operator-controlled through the 990k vesting delegation; mainnet must use a governance-controlled
+> multisig/timelock. See [`docs/role-check.md`](docs/role-check.md).
 
 ---
 
@@ -65,7 +66,8 @@ User Wallet
 | `DeadCoinStakingPool` | Per-second reward accrual for a single dead coin. One instance per coin. | UUPS |
 | `ResurgeStakingPool` | Native RESURGE staking with boost multipliers and early-unstake penalty (5% burned). | UUPS |
 | `StakingPoolManager` | Registry that deploys and configures `DeadCoinStakingPool` instances. | UUPS |
-| `RewardDistributor` | Mints RESURGE to stakers on claim. Chainlink oracle multiplier (1×–2×). | UUPS |
+| `RewardDistributor` | Mints RESURGE to stakers on claim. Optional Chainlink oracle multiplier (1×–2×), disabled after initialization. | UUPS |
+| `ResurgeVesting` | Timelock-owned premint custody: 4-year linear vest, 1-year cliff, non-revocable; delegates votes without moving tokens. | None |
 | `ResurgenceGovernance` | OZ Governor with a block-based voting window (deployed from durations: 1-day delay, 7-day vote — `scripts/lib/governanceTiming.js` converts per chain), 4% quorum and a 1,000 RESURGE proposal threshold. | — |
 | `ResurgenceTimelockController` | ≥2-day minimum delay on mainnet (shorter on testnets so the cycle stays usable). | — |
 
@@ -103,7 +105,7 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 ## Testing
 
 ```bash
-# Run full suite (570 tests, ~1min)
+# Run full suite (590 tests, ~2min)
 npx hardhat test
 
 # Run with gas report
@@ -279,8 +281,7 @@ npx hardhat run scripts/queueAndExecuteProposal.js --network polygon
 - `TimelockController` enforces a ≥2-day delay on mainnet for all privileged actions
   (`scripts/lib/timelockDelay.js` raises a too-short value instead of shipping it)
 - Chainlink oracle staleness validated (max age: 1 hour) before applying emission multiplier
-- No pre-mine by default and no team allocation — the deploy script only mints beyond rewards when
-  `PREMINT_AMOUNT` is explicitly set, so a default deployment starts with 100% of supply entering via rewards
+- The deploy script can run without a premint, but the current testnet hub has a **1,000,000 RESURGE bootstrap premint** (0.1% of the 1B cap): 990,000 in `ResurgeVesting` (4-year vest, 1-year cliff, timelock-owned) and 10,000 in the test wallet. It is disclosed in [`docs/economics.md`](docs/economics.md) §4.4 and [`docs/tokenomics-review.md`](docs/tokenomics-review.md). There is no team allocation.
 
 ### Pool safety rules
 
@@ -305,7 +306,15 @@ These are enforced in the contracts and covered by regression tests:
   `RoleGranted`/`RoleRevoked` logs and flags any EOA holding a privileged role that is not
   explicitly approved.
 
-**Audit status:** Pre-audit. See [`docs/audit-scope.md`](docs/audit-scope.md) for the full submission package including in-scope contracts, critical invariants, and known issues.
+### Dormancy bounty
+
+Non-EVM dormancy claims are a **bounty, not an owner distribution**: the first valid claim wins, the
+reward is a fixed RESURGE amount, and the claimant never receives the dormant wallet or its assets.
+The owner-signed `SignatureDormancyProof` (type 4) remains for owners who can sign. The UI/terms
+must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.md`](docs/economics.md)
+§4.5 and [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) §1.1.
+
+**Audit status:** Pre-audit. See [`docs/audit-scope.md`](docs/audit-scope.md) for the full submission package including in-scope contracts, critical invariants, and known issues. Tokenomics review: [`docs/tokenomics-review.md`](docs/tokenomics-review.md).
 
 **Bug bounty:** Immunefi program to be launched after audit completes.
 
@@ -321,15 +330,19 @@ These are enforced in the contracts and covered by regression tests:
 | [`docs/post-quantum.md`](docs/post-quantum.md) | Post-quantum readiness: signature inventory, hybrid TLS/SSH, swappable verifiers, attestation migration |
 | [`docs/dns.md`](docs/dns.md) | Hostnames and A records for the consolidated deployment, and what must stay private |
 | [`docs/minting-parameters.md`](docs/minting-parameters.md) | Chosen minting limits, role decisions and the zk-program hand-off |
-| [`docs/economics.md`](docs/economics.md) | Emission schedule proposal, pool admission rules, launch bootstrap, fee disclosure |
+| [`docs/economics.md`](docs/economics.md) | Live testnet snapshot, emission schedule proposal, pool admission rules, launch bootstrap, fee disclosure |
+| [`docs/tokenomics-review.md`](docs/tokenomics-review.md) | Tokenomics soundness review: live supply/emissions, boost and native-rate findings, premint/governance gates |
+| [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) | Buildable zk v2 plan: checkpoint/SMT anchoring, bounty model, signer split, rollout gates |
+| [`docs/zk-anchoring.md`](docs/zk-anchoring.md) | Background: why v1 zk is unsafe and why v2 uses a signed checkpoint |
 | [`docs/exit-desk.md`](docs/exit-desk.md) | Exit desk design, safety properties and deployment order |
 | [`docs/exit-desk-review.md`](docs/exit-desk-review.md) | Independent exit desk review: findings, dispositions, what was verified |
 | [`docs/contract-reviews.md`](docs/contract-reviews.md) | Pre-audit reviews of the pools, minting and claims contracts: findings and dispositions |
 | [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md) | Exit desk launch values, roles, sanctions screening and token rules |
 | [`docs/security-checklist.md`](docs/security-checklist.md) | Pre-audit self-review checklist |
-| [`docs/formaltech.md`](docs/formaltech.md) | Formal technical specification |
-| [`docs/cross-chain.md`](docs/cross-chain.md) | Cross-chain architecture research |
-| [`plan.md`](plan.md) | Development roadmap and phase status |
+| [`docs/formaltech.md`](docs/formaltech.md) | Historical formal design note (earlier global-emission architecture) |
+| [`docs/cross-chain.md`](docs/cross-chain.md) | Cross-chain architecture research (Phase E; no live receiver/spoke) |
+| [`docs/Legacy_Asset_Claim_Engine_Tech_Spec.md`](docs/Legacy_Asset_Claim_Engine_Tech_Spec.md) | Historical LACE design spec; current zk bounty plan is in `docs/zk-plan-v2.md` |
+| [`plan.md`](plan.md) | Historical development roadmap; current status is in `TODO.md` |
 
 ---
 

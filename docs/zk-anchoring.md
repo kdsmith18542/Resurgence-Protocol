@@ -49,7 +49,7 @@ The signer is trusted for data availability and index completeness, the same cla
 the attested path; zk proves the dormancy computation and binds the claimant to the signed root.
 A single signer is a testnet interim; production requires a Safe and a challenge window or two
 independent indexers. Still deferred: Bitcoin PoW in-guest (v2.1), Dogecoin Scrypt, trustless
-header relay, cross-chain spoke proofs, and the 262,800 BTC / 2,103,840 DOGE production
+header relay, cross-chain spoke proofs, and the 262,800 BTC / 2,628,000 DOGE production
 thresholds.
 
 See `zk-plan-v2.md` §9 for the must-pass vectors and §10 for the testnet rollout.

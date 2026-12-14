@@ -1,3 +1,6 @@
+// LEGACY v4 script: the addresses/flow below are from the retired v4 hub.
+// Do not run against the fresh 2026-12-13 Arbitrum Sepolia hub. Use docs/testnet.md
+// and deployments/resurgence-deployment-manifest-20261213T190000Z.json.
 const hre = require("hardhat");
 const TOKEN = "0xa95D4aD543BCfCeee94CdF3F4CcFb3826280AfE0";
 const WALLET = "0x42060A5Fc138ee019BC3F777B51c6490A1b881f0";

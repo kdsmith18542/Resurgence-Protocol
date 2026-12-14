@@ -68,6 +68,11 @@ The Mocks are listed so the auditor can confirm no mock reaches a production pat
 `MockSP1DormancyVerifier` accepts every proof and must never be set as `sp1DormancyVerifier` on a
 live chain; `MockSP1Groth16Verifier` accepts only registered triples.
 
+The planned v2 checkpoint/SMT verifier and the V2 claim path are **not yet implemented and are not
+in this audit scope**. When they land, add the V2 verifier and the controller/registry deltas to the
+scope before the next audit; see [`zk-plan-v2.md`](zk-plan-v2.md). The zk claim model is a
+**dormancy bounty**, not an owner distribution (same file §1.1).
+
 ### Out of Scope
 
 - Frontend (`frontend/`), subgraph (`subgraph/`), deployment and operations scripts (`scripts/`)
@@ -82,7 +87,7 @@ live chain; `MockSP1Groth16Verifier` accepts only registered triples.
 User Wallet
   ├─ stake / unstake / claim → DeadCoinStakingPool (one per dead coin)
   ├─ stake / unstake / claim → ResurgeStakingPool (RESURGE)
-  ├─ dormant-wallet claim    → LegacyClaimRegistry → DormancyRewardController
+  ├─ dormancy bounty claim   → LegacyClaimRegistry → DormancyRewardController
   │                                                  └→ SP1DormancyVerifier
   ├─ sell dead tokens        → ExitDesk → DeskVault (storage only; burn via timelock)
   │                              └─ fee split → treasury / BuybackBurner
@@ -127,9 +132,9 @@ Everything that creates or destroys RESURGE, with the guard and the rate limit o
 | `mintAndDistribute(to, amount)` | `RewardDistributor.sol:242` | `authorizedStakingPools[msg.sender]`, `whenNotPaused`, `nonReentrant` | `maxMintSupply` only — **no per-tx or per-period cap** | Live for authorized pools |
 | `mintForBridge(user, amount)` | `RewardDistributor.sol:356` | `authorizedBridges[msg.sender]` | `maxMintSupply`; the receiver's `maxBridgeMintPerMessage` (100,000) is a **per-message** cap only (`CrossChainReceiver.sol:56`, `:79`) | Off: no receiver deployed or authorized |
 | `mintForRelay(user, amount, chainId, sender, nonce)` | `RewardDistributor.sol:259` | `RELAY_MINTER_ROLE`, approved `(sourceChainId, crossChainSender)`, replay key | `maxRelayMintPerTx` + `maxRelayMintPerPeriod` per period ≤ 30 days, **fails closed at 0** (`:289-301`) | Off: limits unset, no role holder |
-| `verifyAndMint(...)` | `RewardDistributor.sol:514` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:502-503`); one claim per source wallet (`RewardDistributor.sol:531`, `DormancyRewardController.sol:259`) | Off: verifier unset, amount 0 |
+| `verifyAndMint(...)` | `RewardDistributor.sol:514` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:502-503`); one claim per source wallet (`RewardDistributor.sol:531`, `DormancyRewardController.sol:259`) | Off: role unheld and amount 0; the live verifier is set for the zk path |
 | `submitDormancyProof(...)` | `RewardDistributor.sol:489` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:498`) |
-| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:311` | `onlyRegistry` + `whenNotPaused` | Per-wallet 100k, per-chain 1M and **global 1M per 7-day epoch** (`:160-162`, `:318-324`); epochs advance lazily (`:169-175`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:654`) |
+| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:311` | `onlyRegistry` + `whenNotPaused` | Contract defaults are 100k/1M/1M per 7-day epoch (`:160-162`, `:318-324`); the live testnet is **10k/20k/50k per 1-day epoch**; epochs advance lazily (`:169-175`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:654`) |
 | `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `releaseClaim` | `LegacyClaimRegistry.sol:280`, `:290`, `:400`, `:472` | Oracle role or EIP-712 attestation; zk claim needs an SP1 proof and a governance-set fixed reward (`:424-426`) | Policy caps (`maxRewardPerClaim`, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget (`:392-396`), then the controller's epoch caps | On only if policies, controller and zk rewards are configured |
 
 ### 4.2 Burn paths
@@ -149,10 +154,11 @@ cannot leave the burner except by burning.
 
 ### 4.3 Disabled at launch
 
-`mintForRelay`, `mintForBridge` and `verifyAndMint` are intended to stay off until Phase A is
-completed outside the contracts (zk program fields, chosen limits, role holders) and until Phase E
-for the bridge. `submitDormancyProof` is disabled in code. At launch, only `mintAndDistribute`
-through governance-authorized pools should be able to mint. Verify each of these on the deployed
+`mintForRelay`, `mintForBridge` and the direct `verifyAndMint` path are intended to stay off until
+the relay/bridge are audited and the zk path passes the v2 gates. The public zk claim path
+(`submitZkDormancyClaim`) is off by policy until the checkpoint/SMT anchoring lands
+([`zk-plan-v2.md`](zk-plan-v2.md)). `submitDormancyProof` is disabled in code. At launch, only
+`mintAndDistribute` through governance-authorized pools should be able to mint. Verify each of these on the deployed
 addresses rather than trusting this table.
 
 ## 5. Key Invariants (Critical to Verify)

@@ -1,3 +1,7 @@
+// LEGACY v4 script: the addresses/flow below are from the retired v4 hub.
+// Do not run against the fresh 2026-12-13 Arbitrum Sepolia hub. Use docs/testnet.md
+// and deployments/resurgence-deployment-manifest-20261213T190000Z.json.
+// submitDormancyProof is disabled by design in the fresh contracts.
 const hre = require("hardhat");
 const { ethers, upgrades } = require("hardhat");
 

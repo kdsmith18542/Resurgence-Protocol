@@ -1,5 +1,8 @@
 # Resurgence Protocol — Cross-Chain Strategy
 
+> **Status: Phase E design.** The fresh Arbitrum Sepolia hub has **no CCIP receiver and no spoke**;
+> the relay and CCIP paths are offline. This document is the target architecture, not a live state.
+
 **Decision locked**: Chainlink CCIP — hub on Arbitrum, spokes on Polygon/BSC/Base/Ethereum/Optimism/Avalanche.
 
 > The earlier LayerZero evaluation is superseded by this document. `contracts/crosschain/LayerZeroBridge.sol` and related files are retained as reference but are not part of the production architecture.
@@ -20,7 +23,7 @@ HUB (Arbitrum One — chain ID 42161)
 ├── RewardDistributor     mintAndDistribute() + mintForBridge() for cross-chain claims
 ├── CrossChainReceiver    CCIPReceiver — validates spoke messages, triggers mint
 ├── ResurgenceGovernance  OZ Governor — governs all chains via Timelock
-├── TimelockController    ≥1hr delay on all privileged ops
+├── TimelockController    ≥2 days on mainnet (shorter on testnets)
 └── ResurgeStakingPool    RESURGE native staking (hub only)
 
 SPOKE (each additional chain)

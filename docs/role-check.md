@@ -18,7 +18,7 @@ RPC_URL=https://arbitrum-sepolia-rpc.publicnode.com node scripts/auditLiveAuthor
 ROLE_CHECK_STRICT=1 npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
 
 # Approve the two service keys that are meant to be EOAs
-ROLE_CHECK_ALLOW="DORMANCY_ORACLE_ROLE=0x201624cBa366250D08bCdA95e6eF64151687A447,RELAY_MINTER_ROLE=0x201624cBa366250D08bCdA95e6eF64151687A447" \
+ROLE_CHECK_ALLOW="DORMANCY_ORACLE_ROLE=0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc,RELAY_MINTER_ROLE=0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc" \
   npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
 
 # Probe addresses directly when the grant predates the 5,000,000-block scan window
@@ -48,6 +48,9 @@ warn  1,000,000 RESURGE testnet premint (990,000 held after sending 10,000 to th
 
 A DEADTEST demo pool was then created through governance at `0xc3FD7768A43cE0d28E018534Dc0B705D7F172314` (60s timelock after the wiring proposal shortened it from 1 hour).
 ```
+
+> That premint warning was captured before the 2026-12-14 vesting move. The current read is in
+> §Premint vesting rehearsal: 990,000 in the timelock-owned vesting wallet, 10,000 in the test wallet.
 
 The older runs below are kept as history; their orphaned-timelock and EOA findings describe the
 **previous** v4 deployment, not the fresh hub.
@@ -185,6 +188,8 @@ directly instead.
 The Amoy spoke timelock is entirely one EOA's: it can propose, execute and cancel on its own. That
 is acceptable for a rehearsal chain but is the opposite of the governance model the docs describe,
 and it must not be carried into a promoted spoke.
+
+> **v4 history:** the `0x2016…a447` key in this table is the exposed key; it is retired and must never be reused. The fresh hub uses `0x01DD…B6Bc`.
 
 | Contract | Role | Holder | Expected? |
 | --- | --- | --- | --- |

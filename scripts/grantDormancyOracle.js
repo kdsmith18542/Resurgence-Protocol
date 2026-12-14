@@ -25,7 +25,7 @@ const GOVERNANCE_ADDRESS        = process.env.GOVERNANCE_ADDRESS        || "0x2E
 const REWARD_DISTRIBUTOR_ADDRESS= process.env.REWARD_DISTRIBUTOR_ADDRESS|| "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed";
 const TIMELOCK_ADDRESS          = process.env.TIMELOCK_ADDRESS          || "0x65ddC4419c34cCe678a9A6D44E05666af2B1D869";
 // ChronoNode operator address derived from private key 76cf1b0bff9468e5d60b78b4f341dd1934868447975e4af057781dea14a01c04
-const ORACLE_ADDRESS            = process.env.ORACLE_ADDRESS            || "0x201624cBa366250D08bCdA95e6eF64151687A447";
+const ORACLE_ADDRESS            = process.env.ORACLE_ADDRESS            || "0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc"; // rotated key; never the exposed 0x2016…a447
 const POLL_MS                   = parseInt(process.env.POLL_INTERVAL_MS || "30000");
 
 const STATE_NAMES = ["Pending","Active","Canceled","Defeated","Succeeded","Queued","Expired","Executed"];

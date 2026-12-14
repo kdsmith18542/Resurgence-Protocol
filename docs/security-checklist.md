@@ -1,6 +1,10 @@
 # Resurgence Protocol — Security Audit Checklist
 
-Per `docs/formaltech.md` Section VII and `rpbp.txt` Security Strategy.
+> This is the intended mainnet checklist. The fresh testnet has one legacy-timelock EOA canceller
+> warning (historical) and a hub-only deployment with no CCIP receiver; see `docs/role-check.md`.
+> `docs/formaltech.md` is a historical design note, not the deployed architecture.
+
+Per the historical `docs/formaltech.md` Section VII and `rpbp.txt` Security Strategy.
 
 ## Pre-Audit Self-Review
 
@@ -9,7 +13,7 @@ Per `docs/formaltech.md` Section VII and `rpbp.txt` Security Strategy.
 - [x] DEFAULT_ADMIN_ROLE transferred to Timelock post-deployment
 - [x] MINTER_ROLE only held by RewardDistributor
 - [x] PAUSER_ROLE held by Timelock for governance-controlled pause
-- [x] No single EOA holds privileged roles post-deployment
+- [x] No single EOA holds admin/upgrade/pause roles post-deployment; the approved BaaLS oracle and submitter service keys are EOAs and are documented in `docs/role-check.md`
 - [x] UUPS upgrade authorization restricted to Timelock
 
 ### Token (ResurgeToken)

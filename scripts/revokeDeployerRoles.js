@@ -1,3 +1,5 @@
+// LEGACY v4 script: addresses/flow are from the retired v4 hub.
+// Do not run against the fresh 2026-12-13 hub without reviewing docs/testnet.md.
 /**
  * revokeDeployerRoles.js
  *
@@ -37,7 +39,7 @@ const TIMELOCK = process.env.TIMELOCK_ADDRESS || "0xf412aD48e83a2537f017b0CbeA5A
 const RECEIVER = process.env.RECEIVER_ADDRESS || "0x5B807951Ea4B0443b98867E49A2D5d188f1B1A5F";
 const DISTRIBUTOR = process.env.DISTRIBUTOR_ADDRESS || "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed";
 const DEPLOYER_EOA = process.env.DEPLOYER_EOA || "0x42060A5Fc138ee019BC3F777B51c6490A1b881f0";
-const DORMANCY_ORACLE_EOA = process.env.DORMANCY_ORACLE_EOA || "0x201624cBa366250D08bCdA95e6eF64151687A447";
+const DORMANCY_ORACLE_EOA = process.env.DORMANCY_ORACLE_EOA || "0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc"; // rotated key; 0x2016…a447 is retired
 
 const DRY_RUN = (process.env.DRY_RUN || "true").toLowerCase() !== "false";
 const POLL_MS = parseInt(process.env.POLL_INTERVAL_MS || "15000", 10);

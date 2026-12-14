@@ -17,7 +17,7 @@
   timelock `0xe404D4A415b956804383b0252C56C4aC8Fd7792B`.
 - zk policy: `minThresholdBlocks(bitcoin)=10`, `zkRewardPerClaim(bitcoin)=500`,
   `zkProofEnabled=false` since 2026-12-13 (tx `0xca9ab0cc…040e4`). Production intent is
-  ~262,800 BTC blocks (~5y) and ~2,103,840 DOGE blocks (~4y); do not set those until v2 lands.
+  ~262,800 BTC blocks (~5y) and ~2,628,000 DOGE blocks (~5y); do not set those until v2 lands.
 - Guest v1 commits one 288-byte `abi.encode(chainId, walletAddress, dormantSince, current,
   threshold, recipient)` (keccak `0xac0bd8…68ca00`) but only checks heights/linkage when
   `blocks` is non-empty; empty list skips everything; no PoW, no trusted header. The 32-bit

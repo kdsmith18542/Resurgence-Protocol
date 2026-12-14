@@ -11,9 +11,10 @@
 // scripts/checkRegistryState.js:9 use. See docs/minting-parameters.md §d for the encoding the
 // external zk program must use.
 //
-// At launch every non-staking claim path is OFF, exactly as on the testnet: the zk program does
-// not yet commit the recipient field and the relay has no audit. The `whenEnabled` block holds
-// the numbers to set when that work lands. Mainnet values are never smaller than the testnet
+// At launch every non-staking claim path is OFF, exactly as on the testnet. The recipient field is
+// already committed by the guest; the remaining zk blocker is checkpoint/SMT anchoring
+// (docs/zk-plan-v2.md). The relay has no audit. The `whenEnabled` block holds the numbers to set
+// when that work lands. Mainnet values are never smaller than the testnet
 // ones (test/MintingParams.test.js enforces this), so enabling on mainnet cannot silently open a
 // smaller limit than the rehearsal used.
 
@@ -73,9 +74,8 @@ module.exports = {
 
   // ── Which claim paths are on at launch ─────────────────────────────────────
   claimPaths: {
-    // LegacyClaimRegistry.submitZkDormancyClaim path. OFF: the external SP1 program does not
-    // commit the recipient field that SP1DormancyVerifier binds into the proof
-    // (SP1Verifier.sol:100-113, :164-168); TODO.md Phase A keeps it off until it does.
+    // LegacyClaimRegistry.submitZkDormancyClaim path. OFF: the guest commits the recipient, but
+    // it does not yet anchor blocks to a signed checkpoint (docs/zk-plan-v2.md).
     zkDormancy: false,
     // RewardDistributor.mintForRelay. OFF: no RELAY_MINTER_ROLE holder, all relay limits 0
     // (:290-292), so the relay is fail-closed.
@@ -87,7 +87,7 @@ module.exports = {
     sp1Direct: false,
     rationale:
       "Mainnet launches with the same four paths closed as the testnet: the zk program has not " +
-      "shipped the recipient commitment, the relay and bridge have no audit, and the direct SP1 " +
+      "passed the v2 checkpoint/SMT gates, the relay and bridge have no audit, and the direct SP1 " +
       "path has no epoch cap. The numbers below are pre-agreed so that switching a path on is a " +
       "vote about timing, not about economics.",
   },

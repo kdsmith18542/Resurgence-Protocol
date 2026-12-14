@@ -1,12 +1,30 @@
 # Resurgence Protocol — Economics
 
-> **Status: proposal for governance review. Nothing in this document is deployed.**
+> **Status: mixed. The core contracts and a testnet canary are deployed; the emission schedule,
+> pool budgets and mainnet values below are proposals. `[CODE]` = a value in the contracts today;
+> `[LIVE]` = an Arbitrum Sepolia read on 2026-12-14; `[PROPOSAL]` = not deployed. See
+> [`tokenomics-review.md`](tokenomics-review.md) for the soundness review.
 >
-> Numbers below are **recommendations**, not deployed values, unless marked **[CODE]** — a value that
-> exists in the contracts today, with a `file:line` citation. **[OPEN]** marks an unanswered question.
-> Nothing here has been audited, voted on, or executed.
+> Nothing here has been audited for mainnet. Testnet values are rehearsal values, not an emission plan.
 
 ---
+
+## 0. Live testnet snapshot (2026-12-14)
+
+| Item | Live value |
+|---|---|
+| `totalSupply()` / cap | 1,002,000 / 1,000,000,000 RESURGE |
+| Bootstrap premint | 1,000,000 (990,000 in `ResurgeVesting`, 10,000 test wallet) |
+| Distributor minted / max | 2,000 / 500,000,000 |
+| Native pool | 1 RESURGE/s, 0 staked |
+| Dead-coin pool (DEADTEST) | 0.001 RESURGE/s, 100 staked, 10% fee |
+| Claim controller caps | 10,000/wallet, 20,000/chain, 50,000 global per 1-day epoch |
+| zk canary | reward 500, max claim 2,000, min threshold 10, `zkProofEnabled=false` |
+| Governance votes | 990,000 delegated to the bootstrap signer (98.8% of 1,002,000) |
+
+The contract defaults are 100k/1M/1M per 7-day epoch; the live testnet was configured tighter.
+The live values are not the mainnet proposal. See [`tokenomics-review.md`](tokenomics-review.md)
+for the full assessment.
 
 ## 1. Emission model as implemented today
 
@@ -15,8 +33,10 @@
 All RESURGE is created by `ResurgeToken.mint` (`contracts/ResurgeToken.sol:78`), gated by
 `MINTER_ROLE`. The deployment script ends with that role held only by `RewardDistributor` (granted
 at `scripts/deployResurgenceProtocol.js:58`) and revokes the deployer's `MINTER_ROLE`, `PAUSER_ROLE`
-and `TIMELOCK_ROLE` (`:190-195`). There is no other mint function, so every mint goes through one of
-the five `RewardDistributor` entry points below.
+and `TIMELOCK_ROLE` (`:190-195`). Every **reward** mint goes through one of the five
+`RewardDistributor` entry points below. The one exception is the **1,000,000 bootstrap premint**,
+minted directly by the deployer before the minter role was handed over; it is disclosed in §4.4.
+Live supply is 1,002,000 = 1,000,000 premint + 2,000 distributor mints.
 
 | # | Entry point | Caller gate | Amount | Per-tx cap | Per-period cap |
 |---|---|---|---|---|---|
@@ -28,8 +48,10 @@ the five `RewardDistributor` entry points below.
 
 `DormancyRewardController.mintReward` (`contracts/DormancyRewardController.sol:284`) is not a sixth
 entry point: it is `onlyRegistry`, checks epoch caps, then calls `distributor.mintAndDistribute`. It is
-the rate-limited public claim path for non-EVM claims: 100,000 RESURGE per wallet, 1,000,000 per chain
-and 1,000,000 globally per 7-day epoch (`:149-152`).
+the rate-limited public claim path for non-EVM claims. The contract initializes **100,000 per wallet,
+1,000,000 per chain and 1,000,000 globally per 7-day epoch** (`:149-152`), but the live testnet is
+**10,000 / 20,000 / 50,000 per 1-day epoch**. The mainnet proposal is in
+[`minting-parameters.md`](minting-parameters.md); do not treat the defaults as live.
 
 ### 1.2 Two supply ceilings, shared by all paths
 
@@ -49,9 +71,9 @@ except by holding `MINTER_ROLE` on the token itself.
   capped check (`ResurgeToken.sol:104-106`), so `totalSupply() + totalBurned` is constant and
   `cap() - totalSupply()` never grows. `totalResurgeMinted` is monotonic too: written only in the
   four live mint functions, never reduced (`RewardDistributor.sol:242`, `:280`, `:349`, `:532`).
-- **500M of the 1B cap is unreachable by rewards.** Issuance is capped at
+- **About 499M of the 1B cap is unreachable by rewards.** Issuance is capped at
   `min(cap() - totalSupply(), maxMintSupply - totalResurgeMinted)`; the 1B cap is a backstop, not the
-  emission budget, and the other 500M needs a vote.
+  emission budget. The 1M premint plus the 500M distributor budget leaves ~499M unreachable without a vote.
 
 ### 1.3 Paths with no per-epoch or per-period cap, ranked by risk
 
@@ -60,8 +82,11 @@ USD or TVL limit; the caller supplies `_amount` and authority is the only gate
 (`RewardDistributor.sol:237`). A pool derives it from `rewardRatePerSecond` and `totalStakedSupply`
 (`DeadCoinStakingPool.sol:158`), so a high rate with thin stake mints a whole accrual in one claim.
 `ResurgeStakingPool` is authorized at deploy with 1 RESURGE/s (`scripts/deployResurgenceProtocol.js:91`,
-`:108`) = 31,536,000 RESURGE/year, and per-user boost up to 30,000 bps (`ResurgeStakingPool.sol:143`), with a `MAX_BOOST_BPS_CEILING` of 100,000 bps (10x) as a hard ceiling that governance cannot exceed
-is minted in full at claim (`:292`), so up to 3× the raw stream.
+`:108`) = 31,536,000 RESURGE/year at 1×; the live testnet also reads 1/s. The bootstrap proposal is
+0.25/s (§4.2). Per-user boost is up to 30,000 bps (`ResurgeStakingPool.sol:143`), with a
+`MAX_BOOST_BPS_CEILING` of 100,000 bps (10x) as a hard ceiling governance cannot exceed; boosted
+rewards are minted in full at claim (`:292`), so the native stream can be up to 3× when
+`maxBoostBps=30000`. See the boost reserve in §2.3 and §2.5.
 
 **2. `mintForBridge` — second.** [CODE] Only `maxMintSupply` is enforced in the distributor
 (`:347-348`). The only rate limit anywhere is `CrossChainReceiver.maxBridgeMintPerMessage`, default
@@ -71,8 +96,9 @@ number. Live only if a receiver is deployed and authorized, which the deploy scr
 
 **3. `verifyAndMint` — third.** [CODE] Each call mints exactly `sp1RewardAmount` (0 until set,
 `:553-555`), so per-transaction exposure is fixed. No epoch cap, as the NatSpec states (`:491-493`).
-The bound is eligible wallets: `SP1DormancyVerifier` allows one claim per source wallet
-(`SP1Verifier.sol:171`), so exposure is `wallets × sp1RewardAmount`, spendable as fast as proofs arrive.
+The bound is eligible wallets: the one-claim-per-wallet marker now lives in
+`DormancyRewardController` and `RewardDistributor` (not the replaceable verifier), so exposure is
+`wallets × sp1RewardAmount`, spendable as fast as proofs arrive.
 
 **4. `mintForRelay` — capped and fail-closed.** [CODE] `_consumeRelayAllowance` reverts when any of
 the three limits is zero (`:290-292`), checks the per-tx cap (`:293`), rolls the period (`:294-297`)
@@ -130,8 +156,15 @@ its budget rather than overspending it.
 
 Year-1 issuance of 111,536,000 is **22.3%** of `maxMintSupply` (500,000,000). The native-pool rate is
 the value the deploy script uses (`scripts/deployResurgenceProtocol.js:91`) and is marked [CODE]; the
-dead-coin rows and placeholder names are recommendations. Keep at least 20% headroom for boosts and
-the oracle multiplier, and never let live rates exceed the Year-1 total without a vote.
+dead-coin rows and placeholder names are recommendations.
+
+The table is at **base boost** and assumes 1 RESURGE/s for the full year. Two corrections:
+
+- If Phase 0 runs at 0.25/s for 14 days and then 1/s, the native total is 30.6288M (Year-1 total
+  110.6288M); if it stays 0.25/s, the native total is 7.884M.
+- At the 3× boost cap the native pool can mint 94.608M, so the worst case is **174.608M
+  (34.9% of maxMint)**, not 111.5M. Either launch with `maxBoostBps=10000` until a budget reserves
+  the 3× case, or publish 174.6M as the maximum. Do not describe 111.5M as the maximum.
 
 ### 2.4 How a budget maps to `setRewardRate`
 
@@ -154,7 +187,8 @@ the oracle multiplier, and never let live rates exceed the Year-1 total without 
   `dynamicRateEnabled` is true. That flag is false after initialization (`:120`). If enabled, an
   effective rate can be **2× the published rate**: keep it off for v1 or halve the published rate.
 - **Per-user boost** (up to 3×) is minted, not transferred (`ResurgeStakingPool.sol:143`, `:285-286`),
-  so it consumes `maxMintSupply`. Budget for it explicitly.
+  so it consumes `maxMintSupply`. Budget for it explicitly **or launch with `maxBoostBps=10000`**
+  until the 3× reserve is voted.
 
 ### 2.6 How governance should record a budget [RECOMMENDATION]
 
@@ -209,7 +243,7 @@ adds the field, the proposal description is the only record; adding one is recom
 | External audit complete | `TODO.md` Phase D | Report published; findings fixed or accepted in writing. |
 | Timelock delay ≥ 2 days | `TODO.md` Phase B; `scripts/exitDesk/params.arbitrum.js:67` uses `2 * DAY` | `getMinDelay() >= 172800`. The deploy script floors mainnet at 2 days through `resolveTimelockDelay` (`scripts/deployResurgenceProtocol.js:28`, floor at `scripts/lib/timelockDelay.js:15`) and raises a too-low `TIMELOCK_MIN_DELAY` with a warning (`:62-70`); testnets stay short. |
 | Relay path off | fails closed when limits are unset (`RewardDistributor.sol:290-292`) | No `RELAY_MINTER_ROLE` holder; all three relay limits 0. |
-| SP1 path off | needs verifier + role holder (`:513-514`) | `sp1DormancyVerifier == address(0)`, `sp1RewardAmount == 0`, no `SP1_VERIFIER_ROLE` holder. |
+| SP1 path off | needs verifier + role holder (`:513-514`) | No `SP1_VERIFIER_ROLE` holder and `sp1RewardAmount == 0`; the live verifier is set for the zk path, but the direct path is off. |
 | Bridge path off | needs an authorized receiver | `authorizedBridges` empty; no hub `CrossChainReceiver`. |
 | Non-EVM caps decided | controller defaults to 1M/epoch (`DormancyRewardController.sol:152`) | Set `maxRewardGlobalPerEpoch` explicitly; set registry zk reward per chain or zk claims revert (`LegacyClaimRegistry.sol:404-406`). |
 | Dynamic rate disabled | false after init (`StakingPoolManager.sol:120`) | `dynamicRateEnabled() == false`, or halve published rates. |
@@ -221,7 +255,7 @@ adds the field, the proposal description is the only record; adding one is recom
 
 | Phase | Timing | Pools open | Rate / budget | Gate to next phase |
 |---|---|---|---|---|
-| 0 — bootstrap | Week 0 | Native RESURGE pool only, reduced rate | 0.25 RESURGE/s = 7,884,000/yr (25% of the 1 RESURGE/s default) | 14 days, no incident, claims work, monitoring clean |
+| 0 — bootstrap | Week 0 | Native RESURGE pool only, reduced rate | 0.25 RESURGE/s = 7,884,000/yr (25% of the 1 RESURGE/s deploy default; do not ship the 1/s default on mainnet) | 14 days, no incident, claims work, monitoring clean |
 | 1 — first dead coin | Weeks 1–13 | Native + 1 dead-coin pool | 5,000,000 over 90 days = 0.643004115 RESURGE/s = 55,555.56/day | 30-day review (4.3) passes |
 | 2 — small basket | Weeks 14–26 | Up to 4 pools | Half of each Year-1 budget for the first quarter | Two consecutive reviews pass |
 | 3 — steady state | Week 27+ | Up to 10 pools | Section 2.3 budgets, quarterly review | Annual re-vote per pool |
@@ -244,9 +278,8 @@ for over 24 hours.
 
 ### 4.4 Bootstrap premint vesting [RECOMMENDATION]
 
-The 990,000 RESURGE bootstrap premint (99% of the initial 1,000,000 supply) is held by the bootstrap
-signer on testnet today. Before mainnet it moves into `ResurgeVesting`, an OpenZeppelin
-`VestingWalletCliff` with:
+The 1,000,000 RESURGE bootstrap premint (0.1% of the 1B cap) was minted at deployment; 990,000 of
+it is now in `ResurgeVesting`, an OpenZeppelin `VestingWalletCliff`, with:
 
 - a **four-year linear vest** and a **one-year cliff**;
 - the **timelock/treasury** as owner and beneficiary;
@@ -257,8 +290,10 @@ The premint is already part of `totalSupply`; vesting changes custody, not issua
 rehearsal moved the full 990,000 into `ResurgeVesting` at
 `0xC72576ba6f4B3032B9D5ed613026dDBd4781f291` and delegated its votes back to the bootstrap signer
 so the fast-cycle testnet governance keeps working (fund tx
-`0x82b7cd1f4238d26bc131fa69923e95360cf9620ffe7a11ddd10c4457da1f3671`). The mainnet deployment
-repeats this at launch with the production treasury as beneficiary.
+`0x82b7cd1f4238d26bc131fa69923e95360cf9620ffe7a11ddd10c4457da1f3671`). That gives the signer
+990,000 of 1,002,000 votes (98.8%) — a testnet convenience, not a mainnet model. The mainnet
+deployment repeats this with the production treasury as beneficiary and a governance-controlled
+multisig/timelock as delegate.
 
 ### 4.5 Dormancy bounty model [DECIDED 2026-12-14]
 
@@ -347,12 +382,19 @@ and any USD net figure: there is no USD price feed in the claim path.
 - **[OPEN] Boost and oracle multiplier are unbudgeted.** Boost up to 3× per user
   (`ResurgeStakingPool.sol:143`) and the oracle multiplier up to 2× (`RewardDistributor.sol:442-457`,
   applied only when `dynamicRateEnabled` is true) both draw on `maxMintSupply` outside any published
-  pool budget (`StakingPoolManager.sol:120`, `:397`).
+  pool budget (`StakingPoolManager.sol:120`, `:397`). Decision needed: launch with
+  `maxBoostBps=10000`, or publish the 3× reserve (174.6M worst-case Year 1). The live testnet max
+  boost is 30,000 bps; the oracle multiplier is off.
 - **[OPEN] No link between fee revenue and buyback size.** The desk's $50 per-buy cap and hourly interval
   (`scripts/exitDesk/params.arbitrum.js:59-60`) bound the burn; nothing ties it to emission or to RESURGE
   price, and buys cannot run until a market and a written price source exist.
-- **[OPEN] Non-EVM claim caps are the real issuance brake.** 1,000,000 per 7-day epoch
-  (`DormancyRewardController.sol:152`) is ~52M/yr at best, and epochs only advance on claims
-  (`:159-165`). Decide the value explicitly rather than inheriting it.
+- **[OPEN] Non-EVM claim caps are the real issuance brake.** The contract default is 1,000,000 per
+  7-day epoch (`DormancyRewardController.sol:152`), ~52M/yr at best; the live testnet is
+  50,000/day (~18.25M/yr max if fully exploited); the mainnet proposal is 25,000/week (~1.3M/yr).
+  Epochs only advance on claims (`:159-165`). Decide the value explicitly rather than inheriting
+  the default.
 - **[OPEN] Stakers have no claim on revenue; only inflation.** Whether that is acceptable is a
   governance question, not a bug. The legal characterization of RESURGE itself is not addressed here.
+- **[OPEN] Testnet governance is centralized.** The bootstrap signer controls 98.8% of votes via the
+  vesting delegation. Mainnet must delegate to a governance-controlled multisig/timelock; do not
+  carry the testnet delegation model forward.

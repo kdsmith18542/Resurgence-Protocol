@@ -1,8 +1,8 @@
 const hre = require("hardhat");
 
 async function main() {
-  const REGISTRY_ADDRESS = "0xa7FacCdA878b7C25e445f239d44411E33dDf2D3F";
-  const ORACLE_ADDRESS = "0x201624cBa366250D08bCdA95e6eF64151687A447"; // BaaLS EVM Submitter EOA
+  const REGISTRY_ADDRESS = process.env.REGISTRY_ADDRESS || "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E"; // fresh hub
+  const ORACLE_ADDRESS = process.env.ORACLE_ADDRESS || "0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc"; // rotated BaaLS EVM submitter (never 0x2016…a447)
 
   const registry = await hre.ethers.getContractAt("LegacyClaimRegistry", REGISTRY_ADDRESS);
   const role = await registry.DORMANCY_ORACLE_ROLE();

@@ -2,7 +2,7 @@
  * proposeRelayMinterRole.js
  *
  * Governance proposal to grant RELAY_MINTER_ROLE on RewardDistributor to the
- * BaaLS EVMSubmitter address (0x201624cBa366250D08bCdA95e6eF64151687A447).
+ * BaaLS EVMSubmitter address (rotated key; the old 0x2016…a447 is exposed and retired).
  *
  * Steps:
  *   STEP=1  npx hardhat run scripts/proposeRelayMinterRole.js --network arbitrumSepolia  # propose

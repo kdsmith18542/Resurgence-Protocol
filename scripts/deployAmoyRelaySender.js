@@ -56,7 +56,7 @@ async function main() {
   log("\n=== Amoy Relay Sender Deployed ===");
   log(`CrossChainSender: ${senderAddr}`);
   log("\nNext steps:");
-  log("  1. Resurgence Phase 13.4 governance proposal — grantRole(RELAY_MINTER_ROLE, 0x201624cBa...)");
+  log("  1. Resurgence Phase 13.4 governance proposal — grantRole(RELAY_MINTER_ROLE, the rotated BaaLS EVM submitter (BAALS_EVM_SUBMITTER))");
   log("  2. BaaLS VPS config: add [relay] section pointing to this sender");
   log("  3. Update Amoy pool crossChainSender via governance proposal (for pool-initiated relay claims)");
   log(`  4. E2E test: npx hardhat run scripts/testRelayE2E.js --network amoy with SENDER=${senderAddr}`);

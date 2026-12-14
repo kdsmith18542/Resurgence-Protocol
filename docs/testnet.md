@@ -124,7 +124,7 @@ service:
 
 Both follow from a recent height (BTC `980044`, DOGE `6497200`) and record watched-address
 activity. The dedicated operator key is `6a7b53e2…40d6` and is stored `0600`. The dormancy
-thresholds are **262,800 BTC blocks (~5 years)** and **2,103,840 DOGE blocks (~4 years)**; the
+thresholds are **262,800 BTC blocks (~5 years)** and **2,628,000 DOGE blocks (~5 years at 1-minute blocks)**; the
 old 26,280 value was ~6 months, and the old `bitcoin-light` config key never matched the scanner's
 `bitcoin` chain id (fixed in ChronoNode `40fb68d`).
 

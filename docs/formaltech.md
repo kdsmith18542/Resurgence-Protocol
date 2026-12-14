@@ -1,3 +1,11 @@
+# Resurgence Protocol — Historical Formal Design Note
+
+> **Historical (2026).** This document describes an earlier global-emission/`EMISSION_MANAGER_ROLE`
+> design that was **not deployed**. The live architecture is `RewardDistributor` plus per-pool
+> `rewardRatePerSecond`, with no global emission manager. Current economics: [`economics.md`](economics.md);
+> current contract scope: [`audit-scope.md`](audit-scope.md); tokenomics review:
+> [`tokenomics-review.md`](tokenomics-review.md).
+
 While this specification uses detailed Markdown, for truly critical sections (e.g., reward calculation logic in DeadCoinStakingPool), a formal specification language like TLA+ or Alloy could be used to mathematically prove properties, and should be considered in a dedicated docs/formal_specs directory.
 
 I. RESURGE Token (ERC-20)

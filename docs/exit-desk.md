@@ -1,5 +1,8 @@
 # Exit desk (phase 1)
 
+> **Status: design; not deployed on the fresh hub.** There is no RESURGE market, no price source and
+> no buyback route yet. Treat this as the phase-1 design, not a live product.
+
 A one-way desk that buys tokens from failed projects for a tiny fixed price and charges a flat fee.
 Fees go half to the treasury and half to buying RESURGE on the market and burning it. Stakers
 get no share of fees. Nothing in the desk mints RESURGE.

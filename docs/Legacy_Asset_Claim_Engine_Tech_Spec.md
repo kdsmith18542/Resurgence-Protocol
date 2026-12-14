@@ -1,11 +1,15 @@
 # Resurgence Legacy Asset Claim Engine — Technical Specification
 
-**Version:** v0.1  
-**Status:** Design spec / append-ready  
-**Primary Project:** Resurgence Protocol  
-**Supporting Projects:** ChronoNode, BaaLS, CanvasContracts  
-**Feature Family:** Proof-of-Dormancy, Legacy Asset Claims, Non-Token Dormant Value Rewards  
-**Intended Stage:** Testnet-first, audit before mainnet value  
+> **Current implementation status (2026-12-14).** The LACE registry/controller is deployed on
+> Arbitrum Sepolia; attested claims are on, zk claims are **off**. The zk path is a
+> **checkpoint-anchored dormancy bounty**, not a trustless owner distribution: first valid claim
+> wins, fixed `zkRewardPerClaim`, no custody of the dormant assets. The public zk path is
+> `LegacyClaimRegistry.submitZkDormancyClaim` → `DormancyRewardController` → verifier; the direct
+> `RewardDistributor.verifyAndMint` path is role-unheld/deprecated. `dormancySeconds` and
+> `confidenceTier` are not security inputs; the block threshold is. See
+> [`zk-plan-v2.md`](zk-plan-v2.md), [`economics.md`](economics.md) §4.5 and
+> [`tokenomics-review.md`](tokenomics-review.md). The rest of this file is the original design
+> spec and may describe superseded flows.
 
 ---
 
@@ -54,7 +58,7 @@ If the old chain cannot move funds:
     user proves wallet ownership and dormancy for a lower-tier reward.
 
 If the proof can be generated in zkVM:
-    ChronoNode produces a cryptographic proof and Resurgence can verify it trustlessly.
+    ChronoNode produces a cryptographic proof and Resurgence verifies it against a BaaLS-signed checkpoint (oracle-anchored; not trustless).
 
 If only explorer/RPC evidence exists:
     reward is allowed only at lower confidence tiers with stricter caps.
@@ -778,7 +782,7 @@ Use light adapter, public RPC, explorer API, or provider-specific historical API
 
 ### 12.1 Status
 
-ChronoNode Phase 7 introduced SP1 Groth16 zkVM proof mode for trustless dormancy verification.
+ChronoNode Phase 7 introduced SP1 Groth16 zkVM proof mode. The current v2 design is checkpoint-anchored, not trustless (see zk-plan-v2.md).
 
 Completed capabilities include:
 
@@ -812,7 +816,8 @@ User registers legacy address
 -> SP1 guest verifies dormancy
 -> Groth16 proof generated
 -> SP1DormancyVerifier validates proof
--> RewardDistributor.verifyAndMint mints RESURGE
+-> DormancyRewardController.mintReward mints RESURGE
+   (legacy RewardDistributor.verifyAndMint is role-unheld/deprecated)
 -> proof hash marked consumed
 ```
 
@@ -828,7 +833,7 @@ Real mode:
 - uses built SP1 ELF
 - generates real Groth16 proof
 - slower
-- required for trustless production path
+- required for the checkpoint-anchored production path
 ```
 
 ---

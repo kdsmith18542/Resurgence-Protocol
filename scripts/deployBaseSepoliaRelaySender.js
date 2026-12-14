@@ -48,7 +48,7 @@ async function main() {
   log(`CrossChainSender: ${senderAddr}`);
   log("\nNext steps:");
   log("  1. BaaLS VPS config: add this sender under [[relay.spokes]] for base-sepolia");
-  log("  2. grantRole(RELAY_MINTER_ROLE, 0x201624cBa...) via governance on hub");
+  log("  2. grantRole(RELAY_MINTER_ROLE, the rotated BaaLS EVM submitter (BAALS_EVM_SUBMITTER)) via governance on hub");
   log(`  3. E2E test: SENDER=${senderAddr} npx hardhat run scripts/testRelayE2E.js --network baseSepolia`);
 }
 

@@ -1,9 +1,12 @@
-// Launch values for the RESURGE minting limits on the Arbitrum Sepolia hub.
+// Proposal values for the RESURGE minting limits on the Arbitrum Sepolia hub.
 //
-// These are the values the timelock should set on the testnet deployment. Nothing here has
-// been executed: this file is a proposal for governance review, not deployed truth. The
-// reasoning for every value is in docs/minting-parameters.md; test/MintingParams.test.js
-// checks that the numbers respect the contracts' own validation.
+// These are *proposal* values, not a live snapshot. The live hub currently runs a small
+// attested-claim canary with different epoch caps and zk values; read them from chain (see
+// docs/minting-parameters.md §Live testnet values). This file is the pre-agreed launch/whenEnabled
+// plan, and test/MintingParams.test.js checks it against the contracts' own validation.
+//
+// Addresses below are the fresh 2026-12-13 hub, not the retired v4 deployment. Always re-read
+// them from deployments/resurgence-deployment-manifest-20261213T190000Z.json before queueing.
 //
 // Units: RESURGE has 18 decimals, so every amount below is wei. Durations are seconds.
 // Chain keys are ethers.encodeBytes32String("bitcoin") / ("dogecoin") — ASCII, right-padded
@@ -85,10 +88,9 @@ module.exports = {
     // no verifier wired, reward 0 (:513-514, :530-531).
     sp1Direct: false,
     rationale:
-      "Keep every non-staking mint path off on the testnet until the external zk program commits " +
-      "the recipient field required by SP1Verifier.expectedPublicValues and the relay/SP1 keys have " +
-      "their own review (TODO.md Phase A). A testnet that mints through these paths would rehearse " +
-      "the wrong proof format and could hide a mis-bound proof until mainnet.",
+      "Keep every non-staking mint path off on the testnet until the v2 checkpoint/SMT anchoring " +
+      "plan lands (docs/zk-plan-v2.md) and the relay/SP1 keys have their own review. The recipient " +
+      "field is already committed; the remaining blocker is anchoring, not proof encoding.",
   },
 
   // ── Values to set once the program ships (NOT for launch) ──────────────────
@@ -134,12 +136,12 @@ module.exports = {
   // queueing: an unreviewed address in a timelock proposal is the whole risk of this script.
   // Any MINTING_* env var overrides the recorded value.
   addresses: {
-    rewardDistributor: process.env.MINTING_REWARD_DISTRIBUTOR || "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed",
+    rewardDistributor: process.env.MINTING_REWARD_DISTRIBUTOR || "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8",
     // Required from the environment: the only recorded controller address (plan.md:560,
     // "0x7fC5c1f56D1E0D5Fa17A83A44f61f5F1A0Ea23e") is 39 hex characters, i.e. not an address.
-    dormancyController: process.env.MINTING_DORMANCY_CONTROLLER || undefined,
-    claimRegistry: process.env.MINTING_CLAIM_REGISTRY || "0xa7FacCdA878b7C25e445f239d44411E33dDf2D3F",
-    sp1DormancyVerifier: process.env.MINTING_SP1_VERIFIER || "0xaB6897dFb7f5269b0Fe8771a61A1b13f1E191676",
+    dormancyController: process.env.MINTING_DORMANCY_CONTROLLER || "0x381866a63B43918B968ddF2F659abbe9c72919aB",
+    claimRegistry: process.env.MINTING_CLAIM_REGISTRY || "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E",
+    sp1DormancyVerifier: process.env.MINTING_SP1_VERIFIER || "0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F",
   },
   addressEnv: {
     rewardDistributor: "MINTING_REWARD_DISTRIBUTOR",

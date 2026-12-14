@@ -1,3 +1,7 @@
+// LEGACY v4 script: the addresses/flow below are from the retired v4 hub.
+// Do not run against the fresh 2026-12-13 Arbitrum Sepolia hub. Use docs/testnet.md
+// and deployments/resurgence-deployment-manifest-20261213T190000Z.json.
+// This migrates the v4 token only; the fresh hub was deployed with the current roles.
 /**
  * migrateTokenAuthority.js
  *
