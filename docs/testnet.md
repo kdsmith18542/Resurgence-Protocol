@@ -288,6 +288,7 @@ the guest is anchored to real chain data.
   produces the golden-vector public values, but it is deliberately not on chain: it does not
   anchor blocks to the real chain, so an empty window would let anyone mint for made-up addresses.
   The prover also fetches every block in the dormancy window, so a five-year proof needs a sparse
-  design before the threshold is raised.
+  design before the threshold is raised. The anchoring model, guest input v2 and sparse address
+  index are specified in [`zk-anchoring.md`](zk-anchoring.md).
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.
