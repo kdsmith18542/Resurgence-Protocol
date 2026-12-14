@@ -242,6 +242,24 @@ whether a large balance came from a mint; and whether the dead coin became valua
 5%, one staker holds more than half the pool, the issuer regains mint or freeze power, or claims fail
 for over 24 hours.
 
+### 4.4 Bootstrap premint vesting [RECOMMENDATION]
+
+The 990,000 RESURGE bootstrap premint (99% of the initial 1,000,000 supply) is held by the bootstrap
+signer on testnet today. Before mainnet it moves into `ResurgeVesting`, an OpenZeppelin
+`VestingWalletCliff` with:
+
+- a **four-year linear vest** and a **one-year cliff**;
+- the **timelock/treasury** as owner and beneficiary;
+- **non-revocable** terms (no admin path returns the tokens);
+- a delegation hook so the locked tokens can vote **without leaving custody**.
+
+The premint is already part of `totalSupply`; vesting changes custody, not issuance. The testnet
+rehearsal moved the full 990,000 into `ResurgeVesting` at
+`0xC72576ba6f4B3032B9D5ed613026dDBd4781f291` and delegated its votes back to the bootstrap signer
+so the fast-cycle testnet governance keeps working (fund tx
+`0x82b7cd1f4238d26bc131fa69923e95360cf9620ffe7a11ddd10c4457da1f3671`). The mainnet deployment
+repeats this at launch with the production treasury as beneficiary.
+
 ---
 
 ## 5. Treasury fee disclosure

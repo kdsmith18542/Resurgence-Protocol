@@ -32,16 +32,17 @@ scope. Line counts are exact (`wc -l`) in the working tree this package was writ
 | Contract | File | Lines | Area | Proxy? | Priority |
 |---|---|---|---|---|---|
 | `ResurgeToken` | `contracts/ResurgeToken.sol` | 123 | Token | UUPS | **Critical** |
-| `RewardDistributor` | `contracts/RewardDistributor.sol` | 579 | Minting | UUPS | **Critical** |
-| `DeadCoinStakingPool` | `contracts/DeadCoinStakingPool.sol` | 452 | Pool | UUPS (one `ERC1967Proxy` per coin, deployed by the manager) | **Critical** |
-| `ResurgeStakingPool` | `contracts/ResurgeStakingPool.sol` | 463 | Pool | UUPS | **Critical** |
-| `DormancyRewardController` | `contracts/DormancyRewardController.sol` | 356 | Claims / minting | UUPS | **Critical** |
-| `LegacyClaimRegistry` | `contracts/LegacyClaimRegistry.sol` | 639 | Claims / minting | UUPS | **Critical** |
-| `SP1DormancyVerifier` | `contracts/SP1Verifier.sol` | 275 | Claims / proof verification | None (`Ownable2Step`, constructor) | **Critical** |
+| `ResurgeVesting` | `contracts/ResurgeVesting.sol` | 43 | Premint custody | None (Ownable, OZ `VestingWalletCliff`) | High |
+| `RewardDistributor` | `contracts/RewardDistributor.sol` | 599 | Minting | UUPS | **Critical** |
+| `DeadCoinStakingPool` | `contracts/DeadCoinStakingPool.sol` | 485 | Pool | UUPS (one `ERC1967Proxy` per coin, deployed by the manager) | **Critical** |
+| `ResurgeStakingPool` | `contracts/ResurgeStakingPool.sol` | 515 | Pool | UUPS | **Critical** |
+| `DormancyRewardController` | `contracts/DormancyRewardController.sol` | 387 | Claims / minting | UUPS | **Critical** |
+| `LegacyClaimRegistry` | `contracts/LegacyClaimRegistry.sol` | 696 | Claims / minting | UUPS | **Critical** |
+| `SP1DormancyVerifier` | `contracts/SP1Verifier.sol` | 261 | Claims / proof verification | None (`Ownable2Step`, constructor) | **Critical** |
 | `ExitDesk` | `contracts/exitdesk/ExitDesk.sol` | 446 | Exit desk | UUPS | **Critical** |
 | `BuybackBurner` | `contracts/exitdesk/BuybackBurner.sol` | 284 | Exit desk / burn | UUPS | **Critical** |
 | `DeskVault` | `contracts/exitdesk/DeskVault.sol` | 70 | Exit desk / custody | UUPS | **Critical** |
-| `StakingPoolManager` | `contracts/StakingPoolManager.sol` | 456 | Factory / registry | UUPS | High |
+| `StakingPoolManager` | `contracts/StakingPoolManager.sol` | 480 | Factory / registry | UUPS | High |
 | `ResurgenceGovernance` | `contracts/ResurgenceGovernance.sol` | 237 | Governance | None | High |
 | `ResurgenceTimelockController` | `contracts/ResurgenceTimelockController.sol` | 24 | Governance | None | High |
 | `DeadTokenRegistry` | `contracts/exitdesk/DeadTokenRegistry.sol` | 144 | Exit desk allow-list | UUPS | High |

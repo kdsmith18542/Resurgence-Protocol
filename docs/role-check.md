@@ -100,9 +100,31 @@ left as the scripted governance signer:
 | Sweep 0.032080496581373268 ETH to fresh signer | `0xc9777a654f49513006261c3f313cb463bcf490cbbf834b47cf318d49366a954c` |
 | Delegate the fresh signer to itself | `0xf103fa07d8077c76e9673f310a708180b5909d186a6aa7f6619c136fbbcb5fd8` |
 
-The new signer is `0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911`; it holds 990,000 RESURGE and
+The new signer is `0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911`; it held 990,000 RESURGE and
 990,000 votes. The retired address holds 0 RESURGE, 0 votes, and `0.00000042` ETH dust (below the
 cost of a sweep transaction). `.env` points only at the new signer and is mode `0600`.
+
+On 2026-12-14 the premint moved into the timelock-owned vesting wallet (see the next section), so
+the signer now holds 0 RESURGE and 990,000 delegated votes.
+
+## Premint vesting rehearsal — 2026-12-14
+
+`ResurgeVesting` is an OpenZeppelin `VestingWalletCliff` with a four-year linear schedule and a
+one-year cliff. It is owned by the timelock and delegates its votes back to the bootstrap signer so
+the fast-cycle testnet governance still reaches quorum.
+
+| Action | Tx |
+| --- | --- |
+| Deploy `0xC72576ba6f4B3032B9D5ed613026dDBd4781f291` | `0x243841c4c79fd076c49c921073fcc232bec147692a80af1b92c759f57096a6e4` |
+| Delegate the vesting votes to the signer | `0x90c273a2a5224f8adbdf8ba5e718d03b4a562ff25474d2caed6e399a400f0371` |
+| Transfer ownership to the timelock | `0xd7d545fbb53a379a5982a9f4fcc85ab06bd09d356cec84bb9d4fbc1b55bd13f8` |
+| Fund with 990,000 RESURGE | `0x82b7cd1f4238d26bc131fa69923e95360cf9620ffe7a11ddd10c4457da1f3671` |
+
+Post-move reads: owner/beneficiary `0xe404…792B`, balance 990,000, delegatee `0x37eA…b911`,
+signer votes 990,000, vested 0 before the cliff (cliff timestamp `1828761150`). This is the
+testnet rehearsal for the mainnet gate; the mainnet deployment must repeat it against the
+production treasury. `CANCELLER_ROLE` on the timelock is held by the governance contract, not an
+EOA, so that half of the gate is already satisfied.
 
 The same retired key was then swept on the v4 spokes: 1,044,092 old RESURGE, 990,000 DEADTEST and
 50 LINK on Arbitrum Sepolia; 97.404 MATIC, 1,400 DEADTEST and 27 LINK on Amoy; 42 LINK and

@@ -1,0 +1,17 @@
+{
+  "schema": "resurgence:vesting:v1",
+  "generated_at_utc": "2026-12-14T05:11:38.467Z",
+  "token": "0x235dc81977E6293e0F4a5A57E7f52bE064c9397c",
+  "vesting": "0xC72576ba6f4B3032B9D5ed613026dDBd4781f291",
+  "beneficiary": "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+  "amount": "990000000000000000000000",
+  "start": "1797225150",
+  "cliff_seconds": "31536000",
+  "duration_seconds": "126144000",
+  "owner": "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+  "votes_delegatee": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+  "deploy_tx": "0x243841c4c79fd076c49c921073fcc232bec147692a80af1b92c759f57096a6e4",
+  "delegate_tx": "0x90c273a2a5224f8adbdf8ba5e718d03b4a562ff25474d2caed6e399a400f0371",
+  "transfer_ownership_tx": "0xd7d545fbb53a379a5982a9f4fcc85ab06bd09d356cec84bb9d4fbc1b55bd13f8",
+  "fund_tx": "0x82b7cd1f4238d26bc131fa69923e95360cf9620ffe7a11ddd10c4457da1f3671"
+}
