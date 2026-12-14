@@ -1,6 +1,7 @@
 # ZK dormancy anchoring and sparse proofs
 
-> **Status: design for work plan item 6. zk claims stay off until this lands.**
+> **Background note (2026-12-14): this doc is the threat sketch. The buildable spec is
+> [`zk-plan-v2.md`](zk-plan-v2.md), referenced from `TODO.md` work-plan 6.**
 >
 > The 32-bit guest at program ID `0x000820d4…63d3` is reproducible and commits the right
 > ABI-encoded public values, but it proves only arithmetic over prover-supplied data. This

@@ -107,7 +107,16 @@ Order: in-repo contract changes first, so the audit sees frozen code; sibling-re
 3. **Attestation on chain + EIP-712 scheme binding (coordinated with BaaLS).** [ ] `LegacyClaimRegistry` verifies the BaaLS attestation signature instead of discarding it; one submitter key with tight epoch caps. [ ] Bind the signature scheme into the EIP-712 digest in the same format change that adds the ML-DSA keys. Needs a matching BaaLS signer release
 4. **Testnet spoke.** [ ] Redeploy one spoke (Base Sepolia) against the fresh hub and re-run the relay and CCIP E2E paths
 5. **Audit engagement.** [ ] After 1–3 land: freeze, refresh `docs/audit-scope.md` (contract list, test count, live verification), engage a firm for a single-chain v1 audit. Legal review runs in parallel
-6. **zk re-enable (mostly ChronoNode, post-audit-scope).** Design and migration steps: [`docs/zk-anchoring.md`](docs/zk-anchoring.md). [ ] Guest checks header PoW and linkage and commits the tip block hash; the contract compares it with a BaaLS-attested hash (oracle checkpoint). [ ] Address index proof: ChronoNode commits a per-address activity Merkle root at each checkpoint, and the guest proves no entry after the last activity. [ ] New program ID, verifier update, governance proposal to set `zkProofEnabled=true`. Keep zk off until all three are done
+6. **zk re-enable (mostly ChronoNode, post-audit-scope).** Buildable spec:
+  [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) (background: [`docs/zk-anchoring.md`](docs/zk-anchoring.md)).
+  [ ] Guest v2 + host v2: BAA​LS-signed checkpoint + sparse last-activity SMT; empty leaf always
+  fails; one v2 `abi.encode` blob (keep v1 encoder for regression). [ ] 32-bit Docker build
+  (`sp1:v3.4.0`, `riscv32im`), program ID from `cargo prove vkey`, V2 verifier deployment
+  (timelock-owned). [ ] Controller/registry upgrade to V2 + extended `proofHash`
+  (`checkUpgrades.js` green). [ ] BaaLS checkpoint endpoint + V2 submitter. [ ] Twin golden
+  vectors + six must-fail guest vectors + Sepolia V2 `ClaimMinted`. [ ] Governance re-enable on
+  canary only (`minThresholdBlocks=10`, `zkRewardPerClaim=500`, `zkProofEnabled=true`). Keep zk
+  off until all are done; production 262,800 needs backfill + audit first
 7. **Sibling-repo hygiene.** [x] Merge ChronoNode PR #7 (tracked `Cargo.lock`, CI audit). [x] Merge BaaLS PR #28 (CI fixes and the round-robin consensus fix); merged as `a505457`, full CI green. [x] Clear the BaaLS advisories with major upgrades: `tiny_http_dh` replaces `tiny_http` (rustls 0.23), `k256` 0.14, `ed25519-dalek` 3.0, `lru` 0.18, and refreshed tokio/rustix; `cargo audit` reports 0 vulnerabilities (5 allowed warnings). [ ] Clear the remaining ChronoNode 14 documented in `.cargo/audit.toml` (ethers → alloy, reqwest 0.12, sqlx, `object_store`, `utoipa-swagger-ui`, `ed25519-dalek`). [x] Redeploy `baalsd` to dedi from master (`a505457`, binary sha256 `c02453c4…bacc6`); service active, health 200, backup kept.
 
 ### ⛔ Launch blockers from the December 2026 review
