@@ -454,7 +454,9 @@ rose from 12,000 to 12,500 RESURGE.
   (tip 980056, coverage 980044..980056, root
   `0x00231e32…44d91`); RPC verification against the deployed Safe returned EIP-1271 `ok=true`.
   `checkMainnetReadiness.js` now passes the EIP-1271 2-of-3 Safe signer check and still reports
-  **NOT READY (8 gate(s) open)**.
+  **NOT READY (8 gate(s) open)**. A follow-up `chrononode-cli prove --mock --zkvm sp1v2` on Dedi
+  against the live BaaLS fetched checkpoint nonce 6 and attached its 130-byte Safe signature,
+  confirming the ChronoNode EIP-1271 client path end-to-end.
 
 **Service/runtime checks:** BaaLS and ChronoNode release binaries were built on the operator
 workstation (Ubuntu 24.04, glibc 2.39) and ran on Dedi (Ubuntu 26.04, glibc 2.43) after deploy:
