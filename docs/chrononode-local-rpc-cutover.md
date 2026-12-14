@@ -1,0 +1,99 @@
+# ChronoNode local Bitcoin Core RPC cutover + canary backfill runbook (Dedi)
+
+> **Status (2026-12-14): blocked on Bitcoin Core IBD.** `bitcoind` is syncing mainnet with
+> `blocksonly=1`, `prune=0`, RPC loopback `127.0.0.1:8332`. Do not switch the live ChronoNode
+> ingest adapter until `initialblockdownload=false` and `blocks == headers`, otherwise historical
+> `getblock(..., 3)` calls fail or return incomplete data. Never print RPC credentials.
+
+## Preconditions
+
+```bash
+sudo bitcoin-cli -conf=/etc/bitcoin/bitcoin.conf getblockchaininfo \
+  | grep -E 'blocks|headers|verificationprogress|initialblockdownload'
+# require: initialblockdownload=false, blocks == headers
+```
+
+Pending local-RPC configs already exist (mode 0600, contain RPC credentials):
+- `/var/lib/chrononode-resurge/config.toml.rpc`
+- `/var/lib/chrononode-zk/config.toml.rpc`
+
+Both use `[adapters.bitcoin-light] mode="rpc"`, `rpc_url="http://127.0.0.1:8332"` and local
+ChronoNode loopback BaaLS `http://127.0.0.1:18080`. The active `chrononode-resurge-bitcoin`
+service was stopped during IBD to stop public-Esplora rate-limit churn; the 5-minute checkpoint
+publisher runs from `/var/lib/chrononode-resurge` and is independent of ingest.
+
+## Cutover
+
+1. Back up current configs and install the RPC configs:
+   ```bash
+   sudo cp -a /var/lib/chrononode-resurge/config.toml /var/lib/chrononode-resurge/config.toml.pre-rpc-cutover
+   sudo cp -a /var/lib/chrononode-zk/config.toml /var/lib/chrononode-zk/config.toml.pre-rpc-cutover
+   sudo install -m 0600 -o ubuntu -g ubuntu /var/lib/chrononode-resurge/config.toml.rpc /var/lib/chrononode-resurge/config.toml
+   sudo install -m 0600 -o ubuntu -g ubuntu /var/lib/chrononode-zk/config.toml.rpc /var/lib/chrononode-zk/config.toml
+   sudo systemctl daemon-reload
+   ```
+2. Restart the archive ingest service against local RPC:
+   ```bash
+   sudo systemctl enable --now chrononode-resurge-bitcoin.service
+   sudo journalctl -u chrononode-resurge-bitcoin -f -n 20
+   ```
+   Expect the next new block at/after `980056` to archive from `getblock <hash> 3` with
+   `vin[].prevout.scriptPubKey` preserved. Do not point `chrononode-zk` proving at a different
+   archive tip than the activity index.
+3. Advance the activity index through the archive tip (this uses archived blocks; new local-RPC
+   blocks include prevout addresses). The existing 980044–980056 leaves were built from the
+   provider refresh with prevout data, so keep them:
+   ```bash
+   CHRONONODE_DATA_DIR=/var/lib/chrononode-resurge CHRONONODE_STORAGE_BACKEND=local_fs \
+     chrononode-cli index-activity --chain bitcoin
+   ```
+   Verify printed coverage equals tip, record leaf count, and compare the root with the next
+   signed checkpoint from `chrononode-cli checkpoint-publish --force --out
+   /var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json`. The SMT root computation is
+   memory-safe and cached in `activity_index.json`; publisher timer runs stay fast when no new
+   block arrived.
+4. Smoke-test the typical proof path (mock proof, fresh BaaLS Safe checkpoint):
+   ```bash
+   CHRONONODE_DATA_DIR=/var/lib/chrononode-resurge CHRONONODE_STORAGE_BACKEND=local_fs \
+     chrononode-cli checkpoint-publish --chain bitcoin --force \
+       --out /var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json
+   # confirm GET latest/bitcoin returns the same nonce/root with EIP-1271 Safe signature
+   ```
+5. Test the dormancy scan unit and leave ingest running for one full 6h cycle:
+   ```bash
+   sudo systemctl start chrononode-resurge-dormancy-scan@bitcoin.service
+   sudo journalctl -u chrononode-resurge-dormancy-scan@bitcoin -n 40 --no-pager
+   sudo systemctl list-timers chrononode-resurge-dormancy-scan@bitcoin.timer
+   ```
+   Watch `chrononode-resurge-bitcoin`, `chrononode-resurge-checkpoint`, and
+   `resurgence-monitor` logs for 6 hours; require no ingest errors/gaps and healthy checkpoints.
+
+## Record BACKFILL_EVIDENCE (only after the full 6h cycle is clean)
+
+```bash
+cp /var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json /tmp/bitcoin-checkpoint.json
+# leaf count from activity_index.json
+python3 - <<'PY'
+import json
+d=json.load(open('/var/lib/chrononode-resurge/data/bitcoin/activity_index.json'))
+print(d['indexed_from_height'], d['indexed_height'], len(d['leaves']), d.get('cached_root'))
+PY
+```
+Copy the checkpoint to the protocol host and run:
+```bash
+node scripts/createBackfillEvidence.js \
+  --checkpoint /tmp/bitcoin-checkpoint.json \
+  --expected-from 980044 \
+  --confirm-complete \
+  --leaves <leaf_count> \
+  --cycle-completed-at "$(date -u +%FT%TZ)" \
+  --notes "testnet canary coverage from 980044; production requires full history from genesis" \
+  --out deployments/backfill-evidence-421614.json
+```
+Then run `checkMainnetReadiness.js` with `INDEXER_EVIDENCE` and
+`BACKFILL_EVIDENCE=deployments/backfill-evidence-421614.json`: gate 5 should pass for the canary
+and the report should drop to the remaining external/operational gates. **Production
+`BACKFILL_EVIDENCE` must use `--expected-from 0` after a full genesis backfill**, not the canary
+start. Creating this evidence does not authorize production thresholds (`262,800` BTC /
+`2,628,000` DOGE): audit, submitter separation/attested roles, timelock >=2d, vesting delegate,
+and attestation signoff gates remain open.
