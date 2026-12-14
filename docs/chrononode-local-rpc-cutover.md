@@ -17,6 +17,10 @@ Historical prevout readback was pre-verified during IBD on 2026-12-14: `getblock
 block `500000` returned 4,370 inputs with `vin[].prevout.scriptPubKey.address` (e.g.
 `type=scripthash`) despite `txindex=0` and `blocksonly=1`, because `prune=0` retains the undo
 data. Genesis-to-tip historical indexing with local RPC is therefore supported without txindex.
+An isolated `/tmp` dry run using `config.toml.rpc` then ingested blocks 499999–500011 via local
+RPC (~1 MB compressed archive per block) and `index-activity` for block 500000 produced 7,879
+leaves, exactly matching the unique output + prevout address set from raw `getblock ... 3`.
+The temporary data directory was removed; live data/services were untouched.
 
 Pending local-RPC configs already exist (mode 0600, contain RPC credentials):
 - `/var/lib/chrononode-resurge/config.toml.rpc`
