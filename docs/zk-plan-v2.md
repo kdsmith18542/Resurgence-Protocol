@@ -423,8 +423,10 @@ for a compromised or mistaken indexer; a multisig alone does not prove completen
 **Landed 2026-12-14:** canonical hashes and reward read in `src/evm_submitter.rs`; exact v2
 calldata encoder (`encode_submit_zk_dormancy_v2`) verified against `test/vectors/zk-v2-calldata.json`;
 EIP-712 checkpoint digest/signer/recover in `src/checkpoint.rs` verified against the ethers vector
-(`digest 0xf8cc…b310`, signature `0x3ed9…1c1b`). Still pending: `POST /oracle/checkpoint`, the
-checkpoint queue/storage, and calling the v2 submitter from the EVMSubmitter loop.
+(`digest 0xf8cc…b310`, signature `0x3ed9…1c1b`). `POST /api/v1/oracle/checkpoint` is also
+landed (loopback-only, monotonic nonce, persisted feed, separate key, fails closed without the
+verifier/domain env). Still pending: calling the v2 submitter from the EVMSubmitter loop and the
+live deployment/proposal.
 
 - New `POST /oracle/checkpoint` (loopback/authenticated, rate-limited): accepts
   `{source_chain_id, tip_height, tip_hash, indexed_from_height, indexed_height, activity_root}`,
