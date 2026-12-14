@@ -44,7 +44,10 @@
    key/role (and never the exposed retired key `0x2016…a447`). Safe owners still need to sign
    the EIP-712 `SafeMessage` wrapping the checkpoint digest and their signatures must be
    assembled into the Safe EIP-1271 format; the verifier already accepts arbitrary-length
-   EIP-1271 blobs, while BaaLS currently signs locally with one EOA key.
+   EIP-1271 blobs, and BaaLS now supports a Safe signing mode (`BAALS_CHECKPOINT_SAFE_ADDRESS`
+   plus at least two `BAALS_CHECKPOINT_SAFE_OWNER_KEYS`, emitting the sorted Safe signature
+   blob; `docs/ZK_CHECKPOINT_FEED.md` in the BaaLS repo). Deploying the actual 2-of-3 Safe and
+   wiring its address through governance remains an operational gate.
 4. **Freshness tightened.** Production `maxCheckpointAge <= 900` seconds and `nonceLag >= 3`;
    checkpoint publisher runs at least every 5–10 minutes.
 5. **Backfill + complete index coverage.** ChronoNode activity index covers every address with
