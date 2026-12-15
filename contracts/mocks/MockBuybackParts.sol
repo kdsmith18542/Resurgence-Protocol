@@ -35,9 +35,15 @@ contract MockSwapRouter02 {
     /// @dev First token of the path => RESURGE wei per input wei, times 1e18.
     mapping(address => uint256) public rate;
     bytes public lastPath;
+    /// @dev Uniswap v3 factory, as SwapRouter02 exposes it; read by the TWAP price source.
+    address public factory;
 
     constructor(address _resurge) {
         resurge = _resurge;
+    }
+
+    function setFactory(address _factory) external {
+        factory = _factory;
     }
 
     function setRate(address tokenIn, uint256 r) external {
