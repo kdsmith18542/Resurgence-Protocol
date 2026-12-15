@@ -29,7 +29,13 @@ function assertHex32(value, label) {
 
 function validateBackfillEvidence(
   data,
-  { expectedProgramId, expectedElfSha256, requiredChains, requireFromGenesis = false } = {}
+  {
+    expectedProgramId,
+    expectedElfSha256,
+    requiredChains,
+    requireFromGenesis = false,
+    requireCycleCompletedAt = false,
+  } = {}
 ) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("backfill evidence must be a JSON object");
@@ -84,6 +90,20 @@ function validateBackfillEvidence(
           `(got indexed_from_height=${from})`
       );
     }
+    const cycleAt = raw.six_hour_cycle_completed_at ?? raw.sixHourCycleCompletedAt ?? null;
+    if (cycleAt !== null) {
+      if (
+        typeof cycleAt !== "string" ||
+        !/\d{4}-\d{2}-\d{2}/.test(cycleAt) ||
+        Number.isNaN(Date.parse(cycleAt))
+      ) {
+        throw new Error(`${chain}: six_hour_cycle_completed_at must be an ISO timestamp`);
+      }
+    } else if (requireCycleCompletedAt) {
+      throw new Error(
+        `${chain}: production backfill evidence requires six_hour_cycle_completed_at after a clean 6h ingest cycle`
+      );
+    }
     if (raw.complete !== true) throw new Error(`${chain}: complete must be true`);
     const tipHash = assertHex32(raw.tip_hash ?? raw.tipHash, `${chain}: tip_hash`);
     const root = assertHex32(raw.activity_root ?? raw.activityRoot, `${chain}: activity_root`);
@@ -93,6 +113,7 @@ function validateBackfillEvidence(
       indexed_height: height,
       tip_hash: tipHash,
       activity_root: root,
+      ...(cycleAt !== null ? { six_hour_cycle_completed_at: cycleAt } : {}),
     });
   }
   for (const chain of requiredChains || []) {

@@ -103,7 +103,11 @@ async function checkIndexerEvidence(domain, provider) {
   }
 }
 
-async function checkBackfillEvidence(manifest, requiredChains, { requireFromGenesis = false } = {}) {
+async function checkBackfillEvidence(
+  manifest,
+  requiredChains,
+  { requireFromGenesis = false, requireCycleCompletedAt = false } = {}
+) {
   const file = nonEmptyFileEnv("BACKFILL_EVIDENCE");
   if (!file.ok) return { ok: false, reason: file.reason };
   let data;
@@ -118,6 +122,7 @@ async function checkBackfillEvidence(manifest, requiredChains, { requireFromGene
       expectedElfSha256: manifest && manifest.guestElfSha256,
       requiredChains,
       requireFromGenesis,
+      requireCycleCompletedAt,
     });
     const chains = result.chains
       .map((c) => `${c.source_chain_id} ${c.indexed_from_height}..${c.indexed_height}`)
@@ -282,6 +287,7 @@ async function main() {
   if (dogeMin > 0) requiredChains.push("dogecoin");
   const backfill = await checkBackfillEvidence(manifest, requiredChains, {
     requireFromGenesis: productionThresholds,
+    requireCycleCompletedAt: productionThresholds,
   });
   if (backfill.ok) pass(`backfill/index coverage: ${backfill.summary}`);
   else fail(`backfill/index coverage + guest hash: ${backfill.reason}`);

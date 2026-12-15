@@ -57,7 +57,7 @@ describe("Mainnet backfill evidence validation", function () {
     ).to.throw("missing complete coverage for dogecoin");
   });
 
-  it("requires genesis start height when production thresholds are enabled", function () {
+  it("requires genesis start height and a clean 6h cycle timestamp for production thresholds", function () {
     const canary = {
       ...VALID,
       chains: [{ ...VALID.chains[0], indexed_from_height: 980044, indexed_height: 980056 }],
@@ -66,10 +66,26 @@ describe("Mainnet backfill evidence validation", function () {
     expect(() =>
       validateBackfillEvidence(canary, { ...opts, requireFromGenesis: true })
     ).to.throw("full-history backfill from genesis height 0");
-    expect(
-      validateBackfillEvidence(VALID, { ...opts, requireFromGenesis: true }).chains[0]
-        .indexed_from_height
-    ).to.equal(0);
+    expect(() =>
+      validateBackfillEvidence(VALID, { ...opts, requireCycleCompletedAt: true })
+    ).to.throw("six_hour_cycle_completed_at");
+    const withCycle = {
+      ...VALID,
+      chains: [{ ...VALID.chains[0], six_hour_cycle_completed_at: "2026-12-15T00:00:00Z" }],
+    };
+    expect(() =>
+      validateBackfillEvidence(
+        { ...withCycle, chains: [{ ...VALID.chains[0], six_hour_cycle_completed_at: "not-a-date" }] },
+        { ...opts, requireCycleCompletedAt: true }
+      )
+    ).to.throw("ISO timestamp");
+    const result = validateBackfillEvidence(withCycle, {
+      ...opts,
+      requireFromGenesis: true,
+      requireCycleCompletedAt: true,
+    });
+    expect(result.chains[0].indexed_from_height).to.equal(0);
+    expect(result.chains[0].six_hour_cycle_completed_at).to.equal("2026-12-15T00:00:00Z");
   });
 
   it("rejects wrong program/ELF, incomplete coverage, and malformed ranges", function () {
