@@ -441,7 +441,9 @@ rose from 12,000 to 12,500 RESURGE.
   `SafeMessage(bytes)` wrapper hash, signs with >=2 configured owner keys, sorts signatures by
   owner address, returns a 130-byte Safe blob with `signer`=Safe address); `c340849` adds
   read-only `GET /api/v1/oracle/checkpoint/latest/{chain}`. Deployed `baalsd` sha256
-  `f0e3df6dfdfa40164d22db765e36b8fa4ebed1574c22ba146199080fa57277f5`. ChronoNode `81159db`
+  `f0e3df6dfdfa40164d22db765e36b8fa4ebed1574c22ba146199080fa57277f5` (later superseded on
+  2026-12-15 by `d431f51`, sha256 `25521a4c36b27bbbf344b9342367532cd12b5769a9379f35636bb998cc894e76`,
+  which raised the relay `mintForRelay` gas limit and enabled the relay watcher). ChronoNode `81159db`
   accepts variable-length EIP-1271 checkpoint signatures (no longer hard-coded to 65 bytes);
   rebuilt release binary installed on Dedi.
 - **Pre-wire verification:** a temporary BaaLS instance in Safe mode produced a 130-byte
