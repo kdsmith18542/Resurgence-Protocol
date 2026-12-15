@@ -76,7 +76,12 @@ async function main() {
   if (step === "vote") {
     if (state !== 1) throw new Error(`not Active (state ${STATE[state]})`);
     if (await gov.hasVoted(proposalId, signer.address)) return log("already voted");
-    const tx = await gov.castVoteWithReason(proposalId, 1, "Tighten checkpoint freshness to 600s", { gasLimit });
+    const tx = await gov.castVoteWithReason(
+      proposalId,
+      1,
+      `Tighten checkpoint freshness to ${newAge}s`,
+      { gasLimit }
+    );
     await tx.wait();
     log(`voted ${tx.hash}`);
     return;
