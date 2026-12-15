@@ -53,6 +53,9 @@ Exit codes: `0` healthy, `1` at least one alert, `2` configuration/RPC error. Ru
   `OnBootSec=2min`, `Persistent=true`).
 - First live run: `HEALTHY` for BTC checkpoint nonce 9/10 (EIP-1271 Safe signer verified), minted
   `2,500 / 500,000,000 RESURGE` (0 bps), advertised supply invariant `1,002,500` matched.
+- Updated 2026-12-15: trust-config checks deployed (`EXPECTED_VERIFIER_OWNER` pinned to timelock
+  `0xe404D4A4…792B`; observed Safe 2-of-3, `maxCheckpointAge=600`, `nonceLag=3`, owner match,
+  `HEALTHY`).
 
 For production, point `RPC_URL`/`BAALS_URL` at the mainnet hub and host-local BaaLS, set
 `MONITOR_STATE_FILE`, and wire `ALERT_WEBHOOK_URL` to the on-call channel before enabling any

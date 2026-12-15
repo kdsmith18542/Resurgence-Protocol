@@ -57,7 +57,7 @@ Available evidence for the engagement:
 - Repository: <https://github.com/kdsmith18542/Resurgence-Protocol> (plus sibling ChronoNode and
   BaaLS repositories for the v2 path). Exact audited commit(s) will be frozen and recorded before
   kickoff.
-- Local verification already run: Hardhat suite (652 passing, 1 pending), Foundry suite (69
+- Local verification already run: Hardhat suite (656 passing, 1 pending), Foundry suite (69
   passing), `checkUpgrades`, `checkAuditRefs`, `verifyDeployedBytecode`, `auditLiveAuthority`,
   and the fail-closed `checkMainnetReadiness.js` (6 gates open). Evidence is in
   [`audit-scope.md`](audit-scope.md) §9 and [`testnet.md`](testnet.md).

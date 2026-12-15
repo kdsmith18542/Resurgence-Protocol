@@ -21,6 +21,7 @@
 
 const hre = require("hardhat");
 const { isMainnetChainId } = require("./guardMainnetDeploys");
+const { requireMainnetEnvAddresses } = require("./lib/governanceGuard");
 const {
   RESOLUTION_ID,
   loadResolutionText,
@@ -44,22 +45,18 @@ async function main() {
       "Refusing mainnet: set ALLOW_MAINNET_GOVERNANCE=1 only after the production deployment and readiness procedure reach gate 8"
     );
   }
-  if (mainnet) {
-    const required = [
+  requireMainnetEnvAddresses({
+    mainnet,
+    env: process.env,
+    keys: [
       "GOVERNANCE_ADDRESS",
       "TOKEN_ADDRESS",
       "REGISTRY_ADDRESS",
       "DISTRIBUTOR_ADDRESS",
       "TIMELOCK_ADDRESS",
       "SUBMITTER_ADDRESS",
-    ];
-    const missing = required.filter((key) => !process.env[key]);
-    if (missing.length) {
-      throw new Error(
-        `Refusing mainnet: set explicit production address env var(s): ${missing.join(", ")}`
-      );
-    }
-  }
+    ],
+  });
   const submitterRaw = process.env.SUBMITTER_ADDRESS || process.env.BAALS_SUBMITTER_ADDRESS;
   if (!submitterRaw) throw new Error("SUBMITTER_ADDRESS (or BAALS_SUBMITTER_ADDRESS) is required");
 

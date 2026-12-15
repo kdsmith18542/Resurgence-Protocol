@@ -545,14 +545,15 @@ was built with bounded page concurrency and synced to Dedi before proving.
   proposal (`46282233…016786`, txs `0xf80306aa…63588` propose / `0x9d035dd9…10fc` vote /
   `0x9e6e1702…90088` queue / `0x7238ebb2…bd94e` execute, block timestamp
   `2026-12-14T22:41:42Z`), `maxCheckpointAge()` reads back `600` s and readiness reports
-  `NOT READY (6 gate(s) open)`. Verification that day: Hardhat `652 passing, 1 pending`,
+  `NOT READY (6 gate(s) open)`. Verification that day: Hardhat `656 passing, 1 pending`,
   Foundry `69 passed`, `checkUpgrades` OK (12 implementations, 3 manifests),
   `verifyDeployedBytecode` 10/10 active contracts, `auditLiveAuthority` 0 failures/4 warnings,
   `checkAuditRefs` 19/19.
 - **Periodic checkpoint publisher + operations monitor (2026-12-14):** ChronoNode now has a
-  `checkpoint-publish` command (commit `f116cbb`, SMT root cache `c5f4742`, activity-index
-  batching/prevout fast path `898abce`, and skip-path local checkpoint refresh `f64f3a4`; current
-  Dedi binary sha256 `95eadea2…bf48`, superseding `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
+  `checkpoint-publish` command (commits `f116cbb`, `c5f4742`, `898abce`, `f64f3a4`, `2992194`:
+  root cache, activity-index batching/prevout fast path, skip-path local checkpoint refresh, and
+  single-pass `extra_data` parsing/canonicalization; current Dedi binary sha256 `8a685dd1…47e9`,
+  superseding `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
   tip/root to BaaLS. On Dedi, `chrononode-resurge-checkpoint.service` + `.timer` run every 5 min
   with `--min-interval-seconds 240` and write
   `/var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json`. Live timer runs published
@@ -565,7 +566,8 @@ was built with bounded page concurrency and synced to Dedi before proving.
   `/opt/resurgence-monitor` (`resurgence-monitor.timer`, every 5 min) and re-verifies the BaaLS
   checkpoint signature/signer, freshness vs the on-chain `maxCheckpointAge`, nonce window,
   `totalResurgeMinted`/`maxMintSupply` (cap warning 80%), the `totalSupply == premint + minted -
-  burned` invariant, and the pool/dormancy tokenomics readbacks; alerts go to its log and optional
+  burned` invariant, freshness/lag ceilings, Safe 2-of-3 signer config, verifier-owner pinning,
+  and the pool/dormancy tokenomics readbacks; alerts go to its log and optional
   `ALERT_WEBHOOK_URL`. First live monitor run: `HEALTHY` (checkpoint age 41–57 s, minted 2,500 /
   500,000,000 RESURGE = 0 bps, supply invariant 1,002,500 matched). Config/tests:
   `monitoring/operations-monitor.md`, `test/OperationsMonitor.test.js`. See

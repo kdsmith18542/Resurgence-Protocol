@@ -15,6 +15,7 @@
 
 const hre = require("hardhat");
 const { isMainnetChainId } = require("./guardMainnetDeploys");
+const { requireMainnetEnvAddresses } = require("./lib/governanceGuard");
 
 const GOVERNANCE = process.env.GOVERNANCE_ADDRESS || "0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3";
 const V2_VERIFIER = process.env.V2_VERIFIER_ADDRESS || "0x22C9ba523096F232ed5bC7130B240f461F90FD6E";
@@ -31,11 +32,17 @@ function resolveAge(raw) {
 
 async function main() {
   const network = await hre.ethers.provider.getNetwork();
-  if (isMainnetChainId(network.chainId) && process.env.ALLOW_MAINNET_GOVERNANCE !== "1") {
+  const mainnet = isMainnetChainId(network.chainId);
+  if (mainnet && process.env.ALLOW_MAINNET_GOVERNANCE !== "1") {
     throw new Error(
       "Refusing mainnet: set ALLOW_MAINNET_GOVERNANCE=1 only after the mainnet readiness gates pass"
     );
   }
+  requireMainnetEnvAddresses({
+    mainnet,
+    env: process.env,
+    keys: ["GOVERNANCE_ADDRESS", "V2_VERIFIER_ADDRESS"],
+  });
   const newAge = resolveAge(process.env.MAX_CHECKPOINT_AGE);
   const [signer] = await hre.ethers.getSigners();
   const gov = await hre.ethers.getContractAt("ResurgenceGovernance", GOVERNANCE, signer);

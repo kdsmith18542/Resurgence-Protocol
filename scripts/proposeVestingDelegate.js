@@ -14,6 +14,7 @@
 
 const hre = require("hardhat");
 const { isMainnetChainId } = require("./guardMainnetDeploys");
+const { requireMainnetEnvAddresses } = require("./lib/governanceGuard");
 const {
   validateVestingDelegate,
   buildVestingDelegateProposal,
@@ -34,21 +35,17 @@ async function main() {
       "Refusing mainnet: set ALLOW_MAINNET_GOVERNANCE=1 only after the mainnet readiness gates pass"
     );
   }
-  if (mainnet) {
-    const required = [
+  requireMainnetEnvAddresses({
+    mainnet,
+    env: process.env,
+    keys: [
       "GOVERNANCE_ADDRESS",
       "VESTING_ADDRESS",
       "TOKEN_ADDRESS",
       "TIMELOCK_ADDRESS",
       "DELEGATE_ADDRESS",
-    ];
-    const missing = required.filter((key) => !process.env[key]);
-    if (missing.length) {
-      throw new Error(
-        `Refusing mainnet: set explicit production address env var(s): ${missing.join(", ")}`
-      );
-    }
-  }
+    ],
+  });
   const delegateRaw = process.env.DELEGATE_ADDRESS || process.env.GOVERNANCE_DELEGATE;
   if (!delegateRaw) throw new Error("DELEGATE_ADDRESS (or GOVERNANCE_DELEGATE) is required");
   const delegateCode = await hre.ethers.provider.getCode(delegateRaw).catch(() => "0x");

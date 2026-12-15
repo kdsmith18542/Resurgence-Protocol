@@ -7,6 +7,21 @@
 
 ## Preconditions
 
+Run the read-only preflight script on Dedi and require `CUTOVER PREFLIGHT: READY` before step 1:
+
+```bash
+scp scripts/ops/checkDediCutover.sh hashhard-dedi:/tmp/checkDediCutover.sh
+ssh hashhard-dedi 'bash /tmp/checkDediCutover.sh'
+```
+
+It verifies `initialblockdownload=false`, `blocks == headers`, `pruned=false`, historical
+`getblock(..., 3)` prevout readback, pending config permissions/contents (never prints
+credentials), disk headroom, and that the publisher/monitor/dogecoin/BaaLS services remain active.
+As of 2026-12-15 the only failing check is Bitcoin Core IBD; all config, prevout, disk, and
+service checks pass.
+
+Manual equivalent:
+
 ```bash
 sudo bitcoin-cli -conf=/etc/bitcoin/bitcoin.conf getblockchaininfo \
   | grep -E 'blocks|headers|verificationprogress|initialblockdownload'
@@ -51,10 +66,11 @@ publisher runs from `/var/lib/chrononode-resurge` and is independent of ingest.
    archive tip than the activity index.
 3. Advance the activity index through the archive tip (this uses archived blocks; new local-RPC
    blocks include prevout addresses). The existing 980044–980056 leaves were built from the
-   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `f64f3a4`, which skips
-   UTXO fallback lookups when prevout addresses are present, batches full-file saves, and
-   refreshes local checkpoint evidence on skipped publisher runs; for a long backlog
-   `--flush-every 10000` is recommended (default 1000):
+   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `2992194`, which skips
+   UTXO fallback lookups when prevout addresses are present, parses transaction `extra_data` once
+   and canonicalizes each wallet once, batches full-file saves, and refreshes local checkpoint
+   evidence on skipped publisher runs; for a long backlog `--flush-every 10000` is recommended
+   (default 1000):
    ```bash
    CHRONONODE_DATA_DIR=/var/lib/chrononode-resurge CHRONONODE_STORAGE_BACKEND=local_fs \
      chrononode-cli index-activity --chain bitcoin --flush-every 10000
