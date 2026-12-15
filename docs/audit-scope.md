@@ -357,9 +357,9 @@ the code moves).
 Last run on `main`, 2026-12-14: `hardhat test` **650 passing, 1 pending** (the pending case is the
 Arbitrum fork rehearsal, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test`
 **69 passing**, `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 19/19.
-Live checks on the same date: `verifyDeployedBytecode` 8/8, `auditLiveAuthority` 0 failures
-(4 expected testnet warnings), and `checkMainnetReadiness` correctly reports the remaining
-mainnet gates as open while the canary stays bounded.
+Live checks on the same date: `verifyDeployedBytecode` 10/10 active in-scope deployments,
+`auditLiveAuthority` 0 failures (4 expected testnet warnings), and `checkMainnetReadiness`
+correctly reports the remaining mainnet gates as open while the canary stays bounded.
 
 ### 9.1 Deployment matches this build (fresh hub, 2026-12-14)
 
@@ -370,9 +370,10 @@ trailer separately, and checks that every UUPS implementation's `__self` immutab
 address (`scripts/lib/bytecodeCompare.js`, covered by `test/BytecodeCompare.test.js`).
 
 Against the fresh Arbitrum Sepolia hub after the v2 registry/controller upgrade
-(`subgraph/subgraph.yaml` addresses), 2026-12-14: **8 of 8 run this repository's code** (7 are
-byte-identical including metadata and immutables; `NonEvmStakingPool` has the same executable
-code with only a metadata trailer difference).
+(`subgraph/subgraph.yaml` addresses plus the active claim-path contracts from the deployment and
+zk-v2 manifests), 2026-12-14: **10 of 10 active in-scope deployments run this repository's
+code** (9 are byte-identical including metadata and immutables; `NonEvmStakingPool` has the same
+executable code with only a metadata trailer difference).
 
 | Contract | Address checked | Result |
 | --- | --- | --- |
@@ -384,10 +385,16 @@ code with only a metadata trailer difference).
 | ResurgeStakingPool | impl `0xe09Ef7eF…3085` | same code; `__self` = impl |
 | NonEvmStakingPool | impl `0x2A6368Df…3c9c` | same code, metadata trailer differs; `__self` = impl |
 | LegacyClaimRegistry | impl `0xd7cfc026…203B` | same code; `__self` = impl |
+| DormancyRewardController | impl `0xEAb2eFEd…9439` | same code; `__self` = impl |
+| SP1DormancyVerifierV2 | `0x22C9ba52…FD6E` | same code + immutables |
 
-`DormancyRewardController`, `SP1DormancyVerifier`, `SP1DormancyVerifierV2`
-(`0x22C9ba52…FD6E`) and the DEADTEST pool are not in the subgraph manifest and so are not
-covered by this run.
+The retired v1 `SP1DormancyVerifier` (`0x481c3b5b…C6F`, non-upgradeable) is intentionally
+excluded from the active-code run: its testnet deployment predates the round-1 source change that
+removed `isWalletClaimed` (deployed code is 4,236 bytes vs 3,801 in the current artifact), and
+under `zkProofVersion=2` the v1 claim entrypoint is unreachable/version-gated. It is retired
+from the active path and has no upgrade path; auditors should inspect its historical bytecode
+only as retired surface. The DEADTEST pool is a testnet-only pool fixture and is not part of
+the core claim-path verification.
 
 The earlier 1-of-8 result was against the retired v4 hub. Selector probes then showed that
 deployment predated the hardening (no `LegacyClaimRegistry_SourceTxAlreadyConsumed`, no

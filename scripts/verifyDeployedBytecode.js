@@ -34,7 +34,7 @@ const { compareBytecode } = require("./lib/bytecodeCompare");
 const ROOT = path.resolve(__dirname, "..");
 const IMPL_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
 
-function readManifest(chainHint) {
+function readManifest(chainHint, chainId) {
   const dir = path.join(ROOT, "subgraph");
   const files = fs.readdirSync(dir).filter((f) => f.startsWith("subgraph") && f.endsWith(".yaml"));
   const preferred = chainHint ? `subgraph.${chainHint}.yaml` : "subgraph.yaml";
@@ -46,6 +46,42 @@ function readManifest(chainHint) {
   const re = /name:\s*([A-Za-z0-9_]+)[\s\S]{0,200}?address:\s*"(0x[0-9a-fA-F]{40})"/g;
   let m;
   while ((m = re.exec(text)) !== null) out.push({ name: m[1], address: ethers.getAddress(m[2]) });
+
+  // Add active claim-path contracts that are not in the subgraph manifest: the V2 checkpoint
+  // verifier and its reward controller. Addresses come from the matching deployment manifests.
+  // The retired v1 SP1DormancyVerifier is intentionally not checked here: its non-upgradeable
+  // testnet deployment predates the round-1 source change that removed `isWalletClaimed`, and it
+  // is unreachable under zkProofVersion=2 (see docs/audit-scope.md §9.1).
+  const seen = new Set(out.map((e) => e.address.toLowerCase()));
+  const add = (name, address) => {
+    if (!address || !ethers.isAddress(address)) return;
+    const normalized = ethers.getAddress(address);
+    if (seen.has(normalized.toLowerCase())) return;
+    seen.add(normalized.toLowerCase());
+    out.push({ name, address: normalized });
+  };
+  const depDir = path.join(ROOT, "deployments");
+  const depFiles = fs.existsSync(depDir)
+    ? fs.readdirSync(depDir).filter((f) => /^resurgence-deployment-manifest-.*\.json$/.test(f)).sort()
+    : [];
+  if (depFiles.length && chainId !== undefined) {
+    const manifest = JSON.parse(fs.readFileSync(path.join(depDir, depFiles[depFiles.length - 1]), "utf8"));
+    for (const chain of manifest.chains || []) {
+      if (Number(chain.expected_chain_id) !== Number(chainId)) continue;
+      for (const c of chain.contracts || []) {
+        if (c.name === "DormancyRewardController") add(c.name, c.address);
+      }
+    }
+  }
+  const zkFiles = fs.existsSync(depDir)
+    ? fs.readdirSync(depDir).filter((f) => /^zk-verifier-v2-.*\.json$/.test(f)).sort()
+    : [];
+  if (zkFiles.length && chainId !== undefined) {
+    const zk = JSON.parse(fs.readFileSync(path.join(depDir, zkFiles[zkFiles.length - 1]), "utf8"));
+    if (Number(zk.chainId) === Number(chainId)) {
+      add("SP1DormancyVerifierV2", zk.sp1DormancyVerifierV2);
+    }
+  }
   return { file, entries: out };
 }
 
@@ -97,7 +133,7 @@ async function main() {
   }
   const provider = new ethers.JsonRpcProvider(rpc);
   const net = await provider.getNetwork();
-  const { file, entries } = readManifest(process.env.CHAIN);
+  const { file, entries } = readManifest(process.env.CHAIN, net.chainId);
 
   console.log(`verify-deployed-bytecode: chainId ${net.chainId}, addresses from subgraph/${file}`);
   console.log("");

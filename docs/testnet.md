@@ -185,7 +185,7 @@ RPC_URL=https://sepolia-rollup.arbitrum.io/rpc node scripts/auditLiveAuthority.j
 # Strict role scan against the fresh manifest
 ROLE_CHECK_SKIP_LOGS=1 ROLE_CHECK_STRICT=1 npx hardhat run scripts/checkRoles.js --network arbitrumSepolia
 
-# Deployed code matches this build (immutables masked; 8/8 on 2026-12-13)
+# Deployed code matches this build (immutables masked; 10/10 active contracts on 2026-12-14)
 RPC_URL=https://sepolia-rollup.arbitrum.io/rpc node scripts/verifyDeployedBytecode.js
 
 # Subgraph head
@@ -309,8 +309,11 @@ outstanding `0`, both wallet markers `false`, `zkRewardPerClaim(bitcoin)=500`,
 (before the v2 rollout below).
 
 The live `SP1DormancyVerifier` remains the old non-upgradeable deployment; its wallet marker is
-unused by the upgraded consumers. The V2 verifier deployment and registry/controller upgrade are
-recorded in the rollout section below.
+unused by the upgraded consumers. Its deployed bytecode predates the round-1 source change that
+removed `isWalletClaimed` (4,236 bytes on chain vs 3,801 in the current artifact), so it is
+excluded from the active `verifyDeployedBytecode` run and unreachable under `zkProofVersion=2`
+(see [`audit-scope.md`](audit-scope.md) §9.1). The V2 verifier deployment and
+registry/controller upgrade are recorded in the rollout section below.
 
 ### zk v2 rollout + launch tokenomics (2026-12-14)
 
@@ -544,7 +547,7 @@ was built with bounded page concurrency and synced to Dedi before proving.
   `2026-12-14T22:41:42Z`), `maxCheckpointAge()` reads back `600` s and readiness reports
   `NOT READY (6 gate(s) open)`. Verification that day: Hardhat `650 passing, 1 pending`,
   Foundry `69 passed`, `checkUpgrades` OK (12 implementations, 3 manifests),
-  `verifyDeployedBytecode` 8/8, `auditLiveAuthority` 0 failures/4 warnings,
+  `verifyDeployedBytecode` 10/10 active contracts, `auditLiveAuthority` 0 failures/4 warnings,
   `checkAuditRefs` 19/19.
 - **Periodic checkpoint publisher + operations monitor (2026-12-14):** ChronoNode now has a
   `checkpoint-publish` command (commit `f116cbb`, SMT root cache `c5f4742`, and activity-index
