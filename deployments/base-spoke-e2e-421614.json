@@ -1,0 +1,44 @@
+{
+  "schema": "resurgence:base-spoke-e2e:v1",
+  "generated_at_utc": "2026-12-15T01:05:16.676Z",
+  "hub_chain_id": 421614,
+  "base_chain_id": 84532,
+  "receiver": "0x2f3D13D5d02ac9b865159Ff48836B96865374B43",
+  "sender": "0x13156b2d32C7bBaCccF1fb659B4CD3FDbE111d3B",
+  "pool": "0xEDA3558a8Bc1524f6e98C23b347CF25ad3Be6B79",
+  "dead_coin": "0x85BDF20F1EAE998fD497d66BB5c43D2804034d6a",
+  "deployer": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+  "stake": {
+    "approve_tx": "0xa49b2fb3ae066cf1b381f2787bc974ebbe7bdeb1c19964f83637ae0b2e96fc99",
+    "stake_tx": "0x4e8b655aa69eb7f167c64a4433441a38d65d380e736c56964eaeb9b7958587c8"
+  },
+  "relay": {
+    "tx_hash": "0x6d0a0b1e30869ecf174f3dd055a17f6dd163347dd6c56240740b7707ff2fac25",
+    "block": 71874256,
+    "staker": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+    "amount": "2000000000000000000",
+    "nonce": "0",
+    "relay_key": "0xb6aeec5893b692978466beb9148c07bdeba68b5f23c7ebfde9ca9d2cec4e3431",
+    "hub_balance_before": "0",
+    "processed": true,
+    "hub_balance_after": "2000000000000000000",
+    "hub_balance_delta": "2000000000000000000",
+    "verified_at_utc": "2026-12-15T01:12:06.996Z",
+    "hub_mint_tx": "0xfe443a482a5a076de4b46fdaa8c3ea11260a3fd56c50b7300e6e992b71826e80"
+  },
+  "ccip": {
+    "tx_hash": "0xf442dd2826f21a493ce30f012bb76bfa9321a27902ed07f24140c8833550aa35",
+    "block": 71876326,
+    "user": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+    "amount": "414000000000000000000",
+    "message_id": "0xfd15454b10a0f59ab269c7a51af19934986ed4d4576823f5be212e7059157dac",
+    "ccip_fee": "17457362831677468",
+    "sender_link_before": "5000000000000000000",
+    "sender_link_after": "4982542637168322532",
+    "hub_balance_before": "2000000000000000000",
+    "processed": false,
+    "note": "still in flight; rerun STEP=ccip to keep polling"
+  },
+  "sender_gas_limit": 500000,
+  "sender_gas_limit_tx": "0xfe87921b09b153b687e1ab88cb90f607da43ff5b7cbbb29ba3d3e4bf76a5abf5"
+}

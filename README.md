@@ -51,8 +51,10 @@ User Wallet
 - `MINTER_ROLE` on RESURGE token held exclusively by `RewardDistributor`
 
 > This is the intended mainnet model. The fresh Arbitrum Sepolia hub passes the authority audit
-> (**0 failures, 4 warnings**): a legacy-timelock EOA canceller (not the current timelock), a
-> hub-only deployment with no CCIP receiver, and the disclosed premint. Testnet governance is
+> (**0 failures, 3 warnings**): a missing manager `RATE_SETTER_ROLE` getter (by design), a
+> legacy-timelock EOA canceller (not the current timelock), and the disclosed premint. The fresh
+> testnet hub also has a Base Sepolia CCIP/relay spoke rehearsal wired to a timelock-owned
+> `CrossChainReceiver`; mainnet CCIP/spokes remain off pending audit. Testnet governance is
 > operator-controlled through the 990k vesting delegation; mainnet must use a governance-controlled
 > multisig/timelock. See [`docs/role-check.md`](docs/role-check.md).
 

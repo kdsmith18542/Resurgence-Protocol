@@ -1,0 +1,21 @@
+{
+  "schema": "resurgence:crosschain-hub:v1",
+  "generated_at_utc": "2026-12-15T00:51:44.750Z",
+  "network": "arbitrumSepolia",
+  "chain_id": 421614,
+  "fresh_hub": true,
+  "ccip_router": "0x2a9C5afB0d0e4BAb2BCdaE109EC4b0c4Be15a165",
+  "reward_distributor": "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8",
+  "timelock": "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+  "deployer": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+  "cross_chain_receiver": "0x2f3D13D5d02ac9b865159Ff48836B96865374B43",
+  "deployment_tx": "0xc7417fc9eaa92c7e3843c8d742cca672039477567f5d97831a8b9bd3f93b90ee",
+  "deployment_block": 337773709,
+  "renounce_txs": [
+    "0x57c3b1f6aab5b447eb1fffc0bd3b87005f5d7b928c810a8c97d200bf8c5d2947",
+    "0x4dd9c202842ba49da8de6fcc48c389d89e61f699ee418ad885281e95b65ef671",
+    "0xbadf46bdd28a3c4c99d458cf6fca5c8fa07e4d39bcedec554b30930e7af666f2"
+  ],
+  "max_bridge_mint_per_message": "100000000000000000000000",
+  "note": "Testnet-only fresh hub CCIP receiver. Deployer has no roles; RewardDistributor authorization and spoke source authorization are applied through governance."
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "resurgence:crosschain-base-spoke:v1",
+  "generated_at_utc": "2026-12-15T00:52:43.009Z",
+  "network": "baseSepolia",
+  "chain_id": 84532,
+  "fresh_hub": true,
+  "deployer": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+  "timelock": "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911",
+  "hub_receiver": "0x2f3D13D5d02ac9b865159Ff48836B96865374B43",
+  "hub_chain_selector": "3478487238524512106",
+  "ccip_router": "0xD3b06cEbF099CE7DA4AcCf578aaebFDBd6e88a93",
+  "link_token": "0xE4aB69C077896252FAFBD49EFD26B5D171A32410",
+  "sender": {
+    "address": "0x13156b2d32C7bBaCccF1fb659B4CD3FDbE111d3B",
+    "tx": "0x1a532e4f37a919a4ad8dde29bea856469320c33577efa03f3e7f4a0500dad600",
+    "block": 71870369
+  },
+  "stubResurge": "0x3B2689A961B6A3dF869b83f401b772Bd3dDe301C",
+  "deadCoin": "0x85BDF20F1EAE998fD497d66BB5c43D2804034d6a",
+  "poolImplementation": "0x0A040E5E77Ffeb829627F00c85Ff16d0adB4F758",
+  "pool": "0xEDA3558a8Bc1524f6e98C23b347CF25ad3Be6B79",
+  "sender_deployment_block": 71870369,
+  "link_funding": {
+    "amount": "5000000000000000000",
+    "tx": "0xdc80b29bb3b205f2be4adabd7699d7b9b6bd0c25de80a41fd7b35fc7e8e2f813",
+    "block": 71870462
+  },
+  "note": "Testnet-only Base Sepolia spoke. Deployer keeps TIMELOCK_ROLE for rehearsal operations; production spoke governance/audit are separate gates."
+}

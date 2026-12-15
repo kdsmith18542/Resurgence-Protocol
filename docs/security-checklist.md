@@ -1,7 +1,9 @@
 # Resurgence Protocol — Security Audit Checklist
 
-> This is the intended mainnet checklist. The fresh testnet has one legacy-timelock EOA canceller
-> warning (historical) and a hub-only deployment with no CCIP receiver; see `docs/role-check.md`.
+> This is the intended mainnet checklist. The fresh testnet has three authority warnings
+> (manager `RATE_SETTER_ROLE` getter absent by design, historical legacy-timelock EOA canceller,
+> and the disclosed premint) and a testnet-only Base Sepolia CCIP/relay spoke rehearsal; mainnet
+> CCIP/spokes remain off pending audit. See `docs/role-check.md`.
 > `docs/formaltech.md` is a historical design note, not the deployed architecture.
 
 Per the historical `docs/formaltech.md` Section VII and `rpbp.txt` Security Strategy.

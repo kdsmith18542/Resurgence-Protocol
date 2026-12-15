@@ -1,8 +1,9 @@
 # Fresh testnet — Arbitrum Sepolia, 2026-12-13
 
-This replaces the May 2026 v4 deployment. It is a **hub-only** testnet; the old Amoy/Base
-deployments are historical. Everything below was verified from the host and the browser on
-2026-12-13.
+This replaces the May 2026 v4 deployment. It was initially deployed as a **hub-only** testnet;
+the old Amoy/Base deployments are historical. A testnet-only fresh-hub Base Sepolia spoke
+rehearsal was added on 2026-12-15 (see below). Everything in the original handoff below was
+verified from the host and the browser on 2026-12-13.
 
 ## Endpoints
 
@@ -87,8 +88,11 @@ Testnet was moved after funding the old address with 0.002 tBNB: LINK tx
 - LACE wiring proposal executed: controller authorized, real SP1 verifier set, verifier owner
   is the timelock, timelock delay shortened from 1 hour to **60 seconds**.
 - DEADTEST pool proposal executed; the test wallet approved and staked 100 DEADTEST, and the pool now reports 100 staked / 1 staker in the UI and subgraph.
-- `npm run audit:live`: **0 failures, 4 warnings** (manager has no `RATE_SETTER_ROLE` getter;
-  no CCIP receiver; historical legacy timelock canceller; testnet premint).
+- `npm run audit:live`: **0 failures, 3 warnings** (manager has no `RATE_SETTER_ROLE` getter;
+  historical legacy timelock canceller; testnet premint). The earlier "no CCIP receiver"
+  warning cleared when the testnet-only `CrossChainReceiver` was deployed on 2026-12-15 and its
+  deployer roles renounced; `auditLiveAuthority.js` now verifies the timelock holds all three
+  receiver roles.
 - Strict `checkRoles.js`: no unexpected EOA role holders.
 - BaaLS EVM submitter `0x01DD…B6Bc` holds `DORMANCY_ORACLE_ROLE` on the registry and `RELAY_MINTER_ROLE` on the distributor (both via governance, 2026-12-13). The previous key `0x2016…a447` was exposed in a public test vector; its roles were renounced on the old hub and its balance swept.
 
@@ -499,9 +503,57 @@ The refreshed v2 Bitcoin activity index covers blocks 980044–980056 (47,090 le
 pagination/prevout fix; the 32-bit v2 ELF on Dedi matches `sha256=88255a49…3bfb7e`. The index
 was built with bounded page concurrency and synced to Dedi before proving.
 
+### Fresh-hub Base Sepolia spoke + relay/CCIP rehearsal (testnet, 2026-12-15)
+
+The fresh hub was initially deployed hub-only; on 2026-12-15 a **testnet-only** Base Sepolia spoke
+and hub CCIP receiver were added for the Phase 13/CCIP rehearsal. Mainnet CCIP/spokes remain off
+until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
+
+- **Hub receiver (`CrossChainReceiver`, non-upgradeable):** `0x2f3D13D5d02ac9b865159Ff48836B96865374B43`
+  (deploy tx `0xc7417fc9…3b90ee`, block `337773709`, router
+  `0x2a9C5afB0d0e4BAb2BCdaE109EC4b0c4Be15a165`, RewardDistributor
+  `0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8`, timelock `0xe404D4A4…792B`). The constructor
+  gave the timelock all roles; the deployer renounced `EMERGENCY_PAUSER`/`TIMELOCK_ROLE`/
+  `DEFAULT_ADMIN_ROLE` (txs `0x57c3b1f6…d2947`, `0x4dd9c202…ef671`, `0xbadf46bd…666f2`).
+  `auditLiveAuthority.js` now checks this receiver from
+  `deployments/crosschain-hub-421614.json` (0 failures / 3 warnings).
+- **Base Sepolia spoke:** `CrossChainSender` `0x13156b2d32C7bBaCccF1fb659B4CD3FDbE111d3B`
+  (deploy tx `0x1a532e4f…d600`, block `71870369`); stub RESURGE `0x3B2689A961B6A3dF869b83f401b772Bd3dDe301C`;
+  DEADBASE2 `0x85BDF20F1EAE998fD497d66BB5c43D2804034d6a`; `DeadCoinStakingPool` impl
+  `0x0A040E5E77Ffeb829627F00c85Ff16d0adB4F758`, pool proxy
+  `0xEDA3558a8Bc1524f6e98C23b347CF25ad3Be6B79`; sender funded with 5 LINK
+  (tx `0xdc80b29b…e2f813`). Deployer retains the testnet TIMELOCK_ROLE on the spoke sender/pool;
+  production governance/audit are separate gates.
+- **Governance wiring:** proposal `5728113774866323144144377539540753228968123783049462110576459658398650551571`
+  (propose `0xc1eb504e…0e835b4`, vote `0x9c8f44f1…319f43`, queue `0xcacc66bd…f8be55`, execute
+  `0xfdd5c561…a2dea5`) authorized the receiver in `RewardDistributor.authorizedBridges`, authorized
+  relay sender `(84532, sender)`, set relay limits `1000 / 10000 RESURGE per 86400s`, and set
+  `CrossChainReceiver.authorizedSources[10344971235874465080] = abi.encode(sender)`.
+- **Dedi BaaLS relay watcher:** `/home/ubuntu/baals/config.toml` backed up as `config.toml.pre-relay`;
+  `[relay] enabled=true`, spoke label `base-sepolia-fresh` pointing at the sender, state
+  `/var/lib/baals/relay_state.json`. BaaLS `d431f51` raised the relay tx gas limit from 200,000 to
+  400,000 after every claim reverted out-of-gas (`mintForRelay` estimates ~228k gas on the live
+  distributor); deployed binary sha256 `25521a4c…4e76`, watcher logs `[Relay] Watcher initialized`.
+- **Relay E2E:** pool `bridgeClaimRelay()` tx `0x6d0a0b1e…2fac25` (block `71874256`, nonce 0,
+  2 RESURGE). BaaLS relay watcher called `mintForRelay` in tx `0xfe443a48…26e80`;
+  `processedRelays[relay_key]=true` and the recipient's hub RESURGE balance increased by exactly
+  2 RESURGE.
+- **CCIP E2E:** pool `bridgeClaim()` tx `0xf442dd28…50aa35` (block `71876326`, 414 RESURGE,
+  fee `0.017457362831677468 LINK`), CCIP message ID
+  `0xfd15454b10a0f59ab269c7a51af19934986ed4d4576823f5be212e7059157dac`; sender gas limit raised
+  from 200,000 to 500,000 (tx `0xfe87921b…a5abf5`) after the receiver `ccipReceive` simulation
+  estimated 199,251 gas. Delivery/readback recorded in
+  `deployments/base-spoke-e2e-421614.json`.
+- **Evidence / scripts:** `deployments/crosschain-hub-421614.json`,
+  `deployments/crosschain-base-spoke-421614.json`, `deployments/base-spoke-e2e-421614.json`;
+  `scripts/deployFreshHubReceiver.js`, `scripts/deployFreshBaseSpoke.js`,
+  `scripts/proposeFreshCrossChainWiring.js`, `scripts/testFreshBaseSpokeE2E.js`. Testnet
+  thresholds/DOGE stay unchanged; production `262,800`/`2,628,000` remain off.
+
 ## Known gaps
 
-- No CCIP receiver or spoke in this deployment; cross-chain paths are offline.
+- Mainnet CCIP/spokes are off pending audit; the fresh hub's Base Sepolia relay/CCIP path is a
+  testnet-only rehearsal (deployer keeps testnet TIMELOCK_ROLE on the spoke sender/pool).
 - The Resurgence ChronoNode archives only recent blocks (BTC from 980,044, DOGE from 6,497,200);
   historical last-activity is provider-backfilled, not a full genesis archive.
 - The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk path is

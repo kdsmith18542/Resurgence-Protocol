@@ -68,6 +68,18 @@ function chainContracts(manifest, chainKey) {
   return out;
 }
 
+function crossChainHubManifest(chainId) {
+  const file = path.join(ROOT, "deployments", "crosschain-hub-421614.json");
+  if (!fs.existsSync(file)) return null;
+  try {
+    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (data.chain_id !== undefined && Number(data.chain_id) !== Number(chainId)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 async function main() {
   const rpc = process.env.RPC_URL;
   if (!rpc) {
@@ -123,14 +135,19 @@ async function main() {
   await checkExpected("ResurgeStakingPool", byName.ResurgeStakingPool, ["DEFAULT_ADMIN_ROLE", "TIMELOCK_ROLE", "EMERGENCY_PAUSER", "RATE_SETTER_ROLE"], timelock);
   await checkExpected("RewardDistributor", byName.RewardDistributor, ["DEFAULT_ADMIN_ROLE", "TIMELOCK_ROLE"], timelock);
 
-  // Receiver v2: the deployer EOA must not retain any role. A hub-only fresh testnet may
-  // not have deployed a receiver yet; skip cleanly rather than crash on an absent name.
-  if (byName.CrossChainReceiverV2) {
-    const receiver = new ethers.Contract(byName.CrossChainReceiverV2, ACCESS_ABI, provider);
+  // Receiver v2/fresh hub receiver: no EOA may retain a role after deployment. A
+  // hub-only testnet without a receiver warns instead of crashing; the fresh hub's
+  // separately recorded CCIP receiver (deployments/crosschain-hub-421614.json) is
+  // checked when present.
+  const crossHub = crossChainHubManifest(net.chainId);
+  const receiverAddress = byName.CrossChainReceiverV2 || (crossHub && crossHub.cross_chain_receiver);
+  if (receiverAddress) {
+    const receiver = new ethers.Contract(receiverAddress, ACCESS_ABI, provider);
     for (const roleName of ["DEFAULT_ADMIN_ROLE", "TIMELOCK_ROLE", "EMERGENCY_PAUSER"]) {
       const role = await roleHash(receiver, roleName);
       if (!role) continue;
       if (await holds(receiver, role, DEPLOYER_EOA)) fail(`CrossChainReceiverV2.${roleName} still held by deployer EOA`);
+      else if (await holds(receiver, role, BOOTSTRAP_SIGNER)) fail(`CrossChainReceiverV2.${roleName} still held by bootstrap signer EOA`);
       else if (await holds(receiver, role, timelock)) pass(`CrossChainReceiverV2.${roleName} → expected holder`);
       else warn(`CrossChainReceiverV2.${roleName}: expected timelock does not hold it`);
     }

@@ -18,7 +18,7 @@
 | Production gate above canary | 24–72 h challenge window with bond **or** two independent indexers producing matching tip/root checkpoints | Mitigates a compromised/mistaken indexer; required before threshold 262,800 |
 | BTC threshold | `262,800` blocks (~5 years) only after the production gate, backfill, and audit | Standardized five-year window |
 | DOGE threshold | `2,628,000` blocks (~5 years); legacy `2,103,840` / `26,280` are stale | Standardized five-year window; Scrypt is not proven in-guest |
-| CCIP / spokes | Off until a separate spoke deployment, audit, and relay limits proposal | Fresh hub is hub-only |
+| CCIP / spokes | Off on mainnet until a separate spoke deployment, audit, and relay limits proposal; the fresh testnet hub now has a bounded Base Sepolia relay/CCIP rehearsal only | Pre-audit cross-chain contracts stay testnet-only |
 | Vesting delegate | Governance-controlled multisig, not the bootstrap signer | Testnet signer casts 98.8% of votes; mainnet must not inherit that |
 | Launch boost | `maxBoostBps=10000` (1x) until a budget explicitly reserves the 3x case (testnet executed 2026-12-14) | Avoids unbudgeted 94.6M/yr native worst case |
 | Native bootstrap rate | `0.25 RESURGE/s` (7.884M/yr at 1x) with a scheduled review/rate proposal (testnet executed 2026-12-14) | Do not ship the 1/s deploy default |

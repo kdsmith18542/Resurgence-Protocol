@@ -32,8 +32,11 @@ always pass the deployer and every known service key.
 ## Run: fresh Arbitrum Sepolia hub, 2026-12-13 (current testnet)
 
 A clean hub was deployed from `main` (`deployments/resurgence-deployment-manifest-20261213T190000Z.json`).
-The deployer EOA kept no role after the handover; `scripts/auditLiveAuthority.js` reports
-**0 failures / 4 warnings** (after the SP1 wiring proposal executed):
+The deployer EOA kept no role after the handover. The original run after the SP1 wiring proposal
+reported **0 failures / 4 warnings** (including "no CrossChainReceiver"); after the 2026-12-15
+fresh-hub `CrossChainReceiver` deployment and role renounce, the current check reports
+**0 failures / 3 warnings** (the receiver roles are timelock-only; `auditLiveAuthority.js` now
+reads `deployments/crosschain-hub-421614.json`). The historical SP1-wiring output was:
 
 ```text
 ok    ResurgeToken.DEFAULT_ADMIN_ROLE / TIMELOCK_ROLE -> timelock

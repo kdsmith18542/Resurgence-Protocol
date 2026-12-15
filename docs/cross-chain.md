@@ -1,7 +1,13 @@
 # Resurgence Protocol — Cross-Chain Strategy
 
-> **Status: Phase E design.** The fresh Arbitrum Sepolia hub has **no CCIP receiver and no spoke**;
-> the relay and CCIP paths are offline. This document is the target architecture, not a live state.
+> **Status: Phase E design (mainnet off).** The fresh Arbitrum Sepolia hub now has a
+> **testnet-only** CrossChainReceiver (`0x2f3D13D5d02ac9b865159Ff48836B96865374B43`, timelock-owned)
+> and a Base Sepolia spoke rehearsal (CrossChainSender
+> `0x13156b2d32C7bBaCccF1fb659B4CD3FDbE111d3B`, DEADBASE2 pool
+> `0xEDA3558a8Bc1524f6e98C23b347CF25ad3Be6B79`), deployed 2026-12-15 with the BaaLS relay watcher
+> enabled on Dedi. Mainnet CCIP/spokes remain **off** until a separate audit and relay-limits
+> proposal; this document is the target architecture, not a mainnet-live state. See
+> `docs/testnet.md` for the fresh-hub testnet rehearsal.
 
 **Decision locked**: Chainlink CCIP — hub on Arbitrum, spokes on Polygon/BSC/Base/Ethereum/Optimism/Avalanche.
 
