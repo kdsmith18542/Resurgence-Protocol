@@ -80,10 +80,15 @@ for f in "${RES_FILES[@]}"; do
     continue
   fi
   mode=$(stat -c '%a' "$f")
+  owner_group=$(stat -c '%U:%G' "$f")
   if [[ "$mode" != "600" ]]; then
     fail "$f has mode $mode (expected 600)"
+  elif [[ "$owner_group" != "ubuntu:ubuntu" ]]; then
+    fail "$f is owned by $owner_group (expected ubuntu:ubuntu so the service user can read it)"
+  elif ! (sudo -n -u ubuntu test -r "$f" 2>/dev/null || test -r "$f"); then
+    fail "$f is not readable by ubuntu"
   else
-    ok "$f exists with mode 600"
+    ok "$f exists with mode 600, owner ubuntu:ubuntu, readable by service user"
   fi
   check=$(python3 - "$f" <<'PY'
 import sys, tomllib
