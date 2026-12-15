@@ -69,7 +69,7 @@ is independent of ingest.
    archive tip than the activity index.
 3. Advance the activity index through the archive tip (this uses archived blocks; new local-RPC
    blocks include prevout addresses). The existing 980044–980056 leaves were built from the
-   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `2992194`, which skips
+   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `6167193` (including `2992194`; binary sha256 `cafd2de7…7378`), which skips
    UTXO fallback lookups when prevout addresses are present, parses transaction `extra_data` once
    and canonicalizes each wallet once, batches full-file saves, and refreshes local checkpoint
    evidence on skipped publisher runs; for a long backlog `--flush-every 10000` is recommended

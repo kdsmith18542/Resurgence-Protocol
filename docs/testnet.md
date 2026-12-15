@@ -607,13 +607,14 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   `2026-12-14T22:41:42Z`), `maxCheckpointAge()` reads back `600` s and readiness reports
   `NOT READY (6 gate(s) open)`. Verification that day: Hardhat `656 passing, 1 pending`,
   Foundry `69 passed`, `checkUpgrades` OK (12 implementations, 3 manifests),
-  `verifyDeployedBytecode` 10/10 active contracts, `auditLiveAuthority` 0 failures/4 warnings,
+  `verifyDeployedBytecode` 10/10 active contracts, `auditLiveAuthority` 0 failures/3 warnings,
   `checkAuditRefs` 19/19.
 - **Periodic checkpoint publisher + operations monitor (2026-12-14):** ChronoNode now has a
-  `checkpoint-publish` command (commits `f116cbb`, `c5f4742`, `898abce`, `f64f3a4`, `2992194`:
-  root cache, activity-index batching/prevout fast path, skip-path local checkpoint refresh, and
-  single-pass `extra_data` parsing/canonicalization; current Dedi binary sha256 `8a685dd1…47e9`,
-  superseding `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
+  `checkpoint-publish` command (commits `f116cbb`, `c5f4742`, `898abce`, `f64f3a4`, `2992194`,
+  `6167193`: root cache, activity-index batching/prevout fast path, skip-path local checkpoint
+  refresh, single-pass `extra_data` parsing/canonicalization, and a dependency/audit cleanup
+  clearing 12 of 14 advisories; current Dedi/prlt binary sha256 `cafd2de7…7378`, superseding
+  `8a685dd1…47e9` and `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
   tip/root to BaaLS. On Dedi, `chrononode-resurge-checkpoint.service` + `.timer` run every 5 min
   with `--min-interval-seconds 240` and write
   `/var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json`. Live timer runs published

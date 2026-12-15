@@ -357,9 +357,11 @@ the code moves).
 Last run on `main`, 2026-12-14: `hardhat test` **656 passing, 1 pending** (the pending case is the
 Arbitrum fork rehearsal, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test`
 **69 passing**, `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 19/19.
-Live checks on the same date: `verifyDeployedBytecode` 10/10 active in-scope deployments,
-`auditLiveAuthority` 0 failures (4 expected testnet warnings), and `checkMainnetReadiness`
-correctly reports the remaining mainnet gates as open while the canary stays bounded.
+Live checks (re-run 2026-12-15): `verifyDeployedBytecode` 10/10 active in-scope deployments,
+`auditLiveAuthority` 0 failures (3 expected testnet warnings: missing RATE_SETTER_ROLE getter,
+legacy timelock CANCELLER_ROLE held by test wallet, and premint-vs-mint gap reconciling to the
+990k timelock vesting plus 416 cross-chain E2E mint), and `checkMainnetReadiness` correctly
+reports the remaining mainnet gates as open while the canary stays bounded.
 
 ### 9.1 Deployment matches this build (fresh hub, 2026-12-14)
 
