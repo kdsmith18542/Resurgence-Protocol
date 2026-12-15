@@ -417,7 +417,7 @@ was relayed with a fresh BaaLS checkpoint (same tip/root) from the rotated BaaLS
 | claim tx | `0x21fdcd401dad8dc0422f115c49f07d0ac174aeefb8933a939eac86d1edfbc19f` |
 | claim block / gas / status | `337,714,391` / `904,400` / `1` |
 | `ClaimMinted` | `claimId=0x186c9b440158a51a546716464f032a739375b0ccddf82f9a49a203aab33eab58`, `to=0x9922…EB1E`, `amount=500 RESURGE` |
-| live readbacks | `totalSupply=1,002,500`; test wallet `12,500 RESURGE`; distributor minted `2,500`; V2 `latestNonce(bitcoin)=4`; `verifiedProofsV2(proofHash)=true`; `isWalletClaimed(bitcoin,112x…)=true` |
+| live readbacks (at claim time) | `totalSupply=1,002,500`; test wallet `12,500 RESURGE`; distributor minted `2,500`; V2 `latestNonce(bitcoin)=4`; `verifiedProofsV2(proofHash)=true`; `isWalletClaimed(bitcoin,112x…)=true` (later 2026-12-15 cross-chain E2E mints take this to `1,002,916` / `2,916`) |
 
 BaaLS stored and counter-signed the proof; its automatic first relay (`0xd020…6283`) failed
 before the verifier repair, so the successful relay above used the same rotated BaaLS submitter
@@ -500,6 +500,12 @@ rose from 12,000 to 12,500 RESURGE.
 **Service/runtime checks:** BaaLS and ChronoNode release binaries were built on the operator
 workstation (Ubuntu 24.04, glibc 2.39) and ran on Dedi (Ubuntu 26.04, glibc 2.43) after deploy:
 `baalsd` healthy on `127.0.0.1:18080` and `chrononode-cli index-activity`/`prove` executed there.
+Re-verified 2026-12-15 on the upgraded binaries: Dedi and prlt run Ubuntu 26.04 / glibc 2.43;
+ChronoNode `6167193` (`cafd2de7…7378`) requires at most `GLIBC_2.38` and BaaLS `d431f51`
+(`25521a4c…4e76` on Dedi, `f0e3df6d…77f5` on prlt) requires at most `GLIBC_2.39`; both run live
+and prlt's Pearlite/nginx services remain active. ChronoNode `6167193` tests pass with both the
+default feature set and `--features zkvm` (including the SP1 integration suite); fmt, clippy
+`-D warnings`, `cargo audit`, and the release build are green.
 The refreshed v2 Bitcoin activity index covers blocks 980044–980056 (47,090 leaves, root
 `0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91`) with the Esplora
 pagination/prevout fix; the 32-bit v2 ELF on Dedi matches `sha256=88255a49…3bfb7e`. The index
@@ -630,7 +636,8 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   burned` invariant, freshness/lag ceilings, Safe 2-of-3 signer config, verifier-owner pinning,
   and the pool/dormancy tokenomics readbacks; alerts go to its log and optional
   `ALERT_WEBHOOK_URL`. First live monitor run: `HEALTHY` (checkpoint age 41–57 s, minted 2,500 /
-  500,000,000 RESURGE = 0 bps, supply invariant 1,002,500 matched). Config/tests:
+  500,000,000 RESURGE = 0 bps, supply invariant 1,002,500 matched; later 1,002,916 after the
+  cross-chain E2E mints). Config/tests:
   `monitoring/operations-monitor.md`, `test/OperationsMonitor.test.js`. See
   [`attestation-signoff-resolution.md`](attestation-signoff-resolution.md) for gate 8 (draft, not
   adopted).

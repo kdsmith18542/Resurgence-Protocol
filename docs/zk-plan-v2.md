@@ -492,7 +492,8 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
   980056, threshold 10, 256 siblings) → BaaLS attestation + checkpoint signature → first relay
   failed on inherited no-code SP1 verifier → governance fix `0x1ec6cf05…9472` → fresh checkpoint
   nonce 4 → `ClaimMinted` 500 via `0x21fdcd40…fbc19f` (gas 904,400); `isWalletClaimed=true`,
-  supply 1,002,500, test wallet 12,500. Subgraph indexing of this tx is not yet checked.
+  supply 1,002,500 at claim time (1,002,916 after 2026-12-15 cross-chain E2E mints), test wallet
+  12,500. Subgraph indexing of this tx is not yet checked.
 - Live: `auditLiveAuthority.js` 0 failures; `verifyDeployedBytecode.js`; `cargo audit` clean.
 
 ## 10. Rollout order (testnet)

@@ -216,7 +216,7 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
 - zk anchoring: oracle checkpoint. The guest checks header proof-of-work and linkage and commits the tip block hash, and the contract compares it with a BaaLS-attested block hash.
 - zk on testnet now: a governance proposal sets `zkProofEnabled=false` until the guest is anchored. **Done 2026-12-13** (execute tx `0xca9ab0cc…040e4`; bitcoin and dogecoin both `zk=false`).
 - Mainnet premint: vest it to the treasury in a timelock-owned vesting contract, disclosed in `docs/economics.md`.
-- BaaLS submitter on mainnet: keep one submitter key, have the registry verify the BaaLS attestation signature on chain, and keep tight epoch caps.
+- ~~BaaLS submitter on mainnet: keep one submitter key, have the registry verify the BaaLS attestation signature on chain, and keep tight epoch caps.~~ Superseded 2026-12-14 by Option A: keep attested type-5/oracle and relay-mint paths disabled on mainnet; zk v2 is the only public claim path and the submitter is relayer-only.
 - EIP-712 signature-scheme binding: change the format once, together with the post-quantum (ML-DSA) keys.
 - Sparse zk proofs: address index proof. ChronoNode commits a per-address activity Merkle root at each checkpoint, and the guest proves no entry exists after the last activity.
 - dedi listeners: bind `baalsd` (18080) and `chrononode-cli` (18100) to 127.0.0.1. **Done 2026-12-13.**

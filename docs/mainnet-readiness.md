@@ -1,6 +1,6 @@
 # Mainnet readiness gates
 
-> **Status: NOT READY for mainnet (6 gate(s) open on the testnet canary, 2026-12-14).** The
+> **Status: NOT READY for mainnet (6 gate(s) open on the testnet canary, 2026-12-15).** The
 > Arbitrum Sepolia hub is a testnet canary. This checklist is enforced by
 > `node scripts/checkMainnetReadiness.js`; the script fails closed while any gate is open. Mainnet
 > deployment remains prohibited until every item is evidenced and audited.
