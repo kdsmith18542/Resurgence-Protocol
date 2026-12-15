@@ -37,7 +37,10 @@
    and signers, matching `source_chain_id`/`tip_height`/`tip_hash`/`indexed_from_height`/
    `indexed_height`/`activity_root`, and timestamp skew <= 900 s) and pass the output as
    `INDEXER_EVIDENCE`. `checkMainnetReadiness.js` re-verifies every signature under the live
-   `SP1DormancyVerifierV2` address and hub chain id instead of trusting the file's fields.
+   `SP1DormancyVerifierV2` address and hub chain id instead of trusting the file's fields. Once
+   production thresholds are configured, the two-indexer evidence must start at genesis height
+   `0` and be consistent with `BACKFILL_EVIDENCE` (coverage start, and tip hash/root when the
+   checkpoints cover the same height).
    Public Blockstream/mempool.space Esplora endpoints are free and unauthenticated — there is no
    Blockstream API-key tier — but they are rate-limited and only suitable for the testnet canary
    range; a production second indexer needs its own unpruned Bitcoin Core node / local RPC (or an

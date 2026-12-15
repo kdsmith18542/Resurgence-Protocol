@@ -258,7 +258,7 @@ async function buildEvidenceEntry({ operator, location, expectedSigner, domain, 
 }
 
 /** Compare entries and return the shared checkpoint fields, or throw on disagreement. */
-function compareEntries(entries, { maxSkewSeconds = 900 } = {}) {
+function compareEntries(entries, { maxSkewSeconds = 900, requireFromGenesis = false } = {}) {
   if (!Array.isArray(entries) || entries.length < 2) {
     throw new Error("at least two indexer checkpoint entries are required");
   }
@@ -311,6 +311,12 @@ function compareEntries(entries, { maxSkewSeconds = 900 } = {}) {
       `checkpoint timestamps differ by ${maxTime - minTime}s (limit ${maxSkewSeconds}s)`
     );
   }
+  if (requireFromGenesis && agreement.indexed_from_height !== 0) {
+    throw new Error(
+      `production two-indexer evidence must cover from genesis height 0 ` +
+        `(got indexed_from_height=${agreement.indexed_from_height})`
+    );
+  }
   return {
     source_chain_id: agreement.source_chain_id,
     tip_height: agreement.tip_height,
@@ -327,7 +333,10 @@ function compareEntries(entries, { maxSkewSeconds = 900 } = {}) {
  * re-verifying every signature. Used by the fail-closed readiness checker so a stale or
  * hand-edited evidence file cannot pass.
  */
-async function validateIndexerEvidence(data, { domain, provider, maxSkewSeconds = 900 }) {
+async function validateIndexerEvidence(
+  data,
+  { domain, provider, maxSkewSeconds = 900, requireFromGenesis = false }
+) {
   const items = Array.isArray(data) ? data : data && data.checkpoints;
   if (!Array.isArray(items)) throw new Error("indexer evidence needs a checkpoints array");
   const verifiedItems = [];
@@ -360,7 +369,7 @@ async function validateIndexerEvidence(data, { domain, provider, maxSkewSeconds 
     }
     verifiedItems.push({ ...item, ...cp });
   }
-  const agreement = compareEntries(verifiedItems, { maxSkewSeconds });
+  const agreement = compareEntries(verifiedItems, { maxSkewSeconds, requireFromGenesis });
   return { agreement, entries: verifiedItems };
 }
 

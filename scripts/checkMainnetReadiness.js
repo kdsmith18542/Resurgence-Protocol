@@ -26,7 +26,10 @@ const fs = require("fs");
 const path = require("path");
 const { ethers } = require("ethers");
 const { checkpointDomain, validateIndexerEvidence } = require("./lib/indexerEvidence");
-const { validateBackfillEvidence } = require("./lib/mainnetEvidence");
+const {
+  validateBackfillEvidence,
+  validateEvidenceConsistency,
+} = require("./lib/mainnetEvidence");
 const { validateAttestationSignoff } = require("./lib/attestationResolution");
 const { validateLiveVestingDelegate } = require("./lib/vestingDelegate");
 
@@ -72,7 +75,11 @@ function nonEmptyFileEnv(name) {
   return { ok: true, path: p };
 }
 
-async function checkIndexerEvidence(domain, provider) {
+async function checkIndexerEvidence(
+  domain,
+  provider,
+  { requireFromGenesis = false } = {}
+) {
   const p = process.env.INDEXER_EVIDENCE;
   if (!p) return { ok: false, reason: "INDEXER_EVIDENCE not set" };
   if (!fs.existsSync(p)) return { ok: false, reason: `INDEXER_EVIDENCE not found: ${p}` };
@@ -83,7 +90,12 @@ async function checkIndexerEvidence(domain, provider) {
     return { ok: false, reason: `INDEXER_EVIDENCE is not JSON: ${e.message}` };
   }
   try {
-    const result = await validateIndexerEvidence(data, { domain, provider, maxSkewSeconds: 900 });
+    const result = await validateIndexerEvidence(data, {
+      domain,
+      provider,
+      maxSkewSeconds: 900,
+      requireFromGenesis,
+    });
     if (result.entries.length < 2) {
       return { ok: false, reason: "INDEXER_EVIDENCE needs at least two signed entries" };
     }
@@ -96,6 +108,7 @@ async function checkIndexerEvidence(domain, provider) {
     }
     return {
       ok: true,
+      agreement,
       summary: `${result.entries.length} independent signers agree on ${agreement.source_chain_id} tip ${agreement.tip_height} coverage ${agreement.indexed_from_height}..${agreement.indexed_height} root ${agreement.activity_root}`,
     };
   } catch (e) {
@@ -129,6 +142,7 @@ async function checkBackfillEvidence(
       .join(", ");
     return {
       ok: true,
+      chains: result.chains,
       summary: `complete index coverage (${chains}) with guest ${result.programId.slice(0, 10)}… ELF ${result.elfSha256.slice(0, 12)}…`,
     };
   } catch (e) {
@@ -166,6 +180,20 @@ async function main() {
     fail("no deployments/zk-verifier-v2-*.json manifest");
   }
 
+  let btcMin = 0;
+  let dogeMin = 0;
+  let productionThresholds = false;
+  if (manifest) {
+    const thresholdVerifier = new ethers.Contract(
+      manifest.sp1DormancyVerifierV2,
+      ["function minThresholdBlocks(bytes32) view returns (uint64)"],
+      provider
+    );
+    btcMin = Number(await thresholdVerifier.minThresholdBlocks(BITCOIN).catch(() => 0));
+    dogeMin = Number(await thresholdVerifier.minThresholdBlocks(DOGECOIN).catch(() => 0));
+    productionThresholds = btcMin >= 262800 || dogeMin > 0;
+  }
+
   // 1. External audit report evidence.
   const audit = nonEmptyFileEnv("AUDIT_REPORT");
   if (audit.ok) pass(`external audit report supplied (${audit.path})`);
@@ -175,13 +203,13 @@ async function main() {
   let idx = { ok: false, reason: "V2 verifier manifest missing; cannot verify indexer evidence" };
   if (manifest) {
     const domain = checkpointDomain(net.chainId, manifest.sp1DormancyVerifierV2);
-    idx = await checkIndexerEvidence(domain, provider);
+    idx = await checkIndexerEvidence(domain, provider, {
+      requireFromGenesis: productionThresholds,
+    });
   }
   if (idx.ok) pass(`production gate: ${idx.summary}`);
   else fail(`challenge window / two independent indexers: ${idx.reason}`);
 
-  let dogeMin = 0;
-  let productionThresholds = false;
   let submitter = null;
   let checkpointSafeOwners = [];
   if (manifest) {
@@ -269,9 +297,6 @@ async function main() {
     }
 
     // 3. Never let production thresholds or DOGE open on a canary deployment.
-    const btcMin = Number(await verifier.minThresholdBlocks(BITCOIN).catch(() => 0));
-    dogeMin = Number(await verifier.minThresholdBlocks(DOGECOIN).catch(() => 0));
-    productionThresholds = btcMin >= 262800 || dogeMin > 0;
     console.log(`      V2 verifier ${v2} owner=${owner} btcMin=${btcMin} dogeMin=${dogeMin} signer=${signer}`);
     if (productionThresholds) {
       // If production thresholds are set, require the production gate evidence and audit.
@@ -291,6 +316,21 @@ async function main() {
   });
   if (backfill.ok) pass(`backfill/index coverage: ${backfill.summary}`);
   else fail(`backfill/index coverage + guest hash: ${backfill.reason}`);
+  if (productionThresholds && idx.ok && backfill.ok) {
+    try {
+      const consistent = validateEvidenceConsistency({
+        indexerAgreement: idx.agreement,
+        backfillChains: backfill.chains,
+      });
+      pass(
+        `indexer/backfill evidence consistent (${consistent.source_chain_id} from ` +
+          `${consistent.indexed_from_height}, indexer tip ${consistent.indexer_tip_height}, ` +
+          `backfill height ${consistent.backfill_indexed_height})`
+      );
+    } catch (e) {
+      fail(`indexer/backfill evidence inconsistent: ${e.message}`);
+    }
+  }
 
   // 5. Tokenomics governance state (gate 6).
   try {

@@ -1,7 +1,10 @@
 const { expect } = require("chai");
 const fs = require("fs");
 const path = require("path");
-const { validateBackfillEvidence } = require("../scripts/lib/mainnetEvidence");
+const {
+  validateBackfillEvidence,
+  validateEvidenceConsistency,
+} = require("../scripts/lib/mainnetEvidence");
 
 const MANIFEST = JSON.parse(
   fs.readFileSync(
@@ -86,6 +89,48 @@ describe("Mainnet backfill evidence validation", function () {
     });
     expect(result.chains[0].indexed_from_height).to.equal(0);
     expect(result.chains[0].six_hour_cycle_completed_at).to.equal("2026-12-15T00:00:00Z");
+  });
+
+  it("cross-checks two-indexer agreement against backfill coverage/tip/root", function () {
+    const chains = VALID.chains;
+    const agreement = {
+      source_chain_id: "bitcoin",
+      tip_height: 980044,
+      tip_hash: "0x" + "11".repeat(32),
+      indexed_from_height: 0,
+      indexed_height: 980044,
+      activity_root: "0x" + "22".repeat(32),
+    };
+    expect(validateEvidenceConsistency({ indexerAgreement: agreement, backfillChains: chains }))
+      .to.deep.include({ source_chain_id: "bitcoin", indexed_from_height: 0 });
+    expect(() =>
+      validateEvidenceConsistency({
+        indexerAgreement: { ...agreement, indexed_from_height: 1 },
+        backfillChains: chains,
+      })
+    ).to.throw("coverage start mismatch");
+    expect(() =>
+      validateEvidenceConsistency({
+        indexerAgreement: { ...agreement, tip_height: 980043, indexed_height: 980043 },
+        backfillChains: chains,
+      })
+    ).to.throw("behind backfill indexed_height");
+    expect(() =>
+      validateEvidenceConsistency({
+        indexerAgreement: { ...agreement, tip_hash: "0x" + "33".repeat(32) },
+        backfillChains: chains,
+      })
+    ).to.throw("tip_hash mismatch");
+    expect(() =>
+      validateEvidenceConsistency({
+        indexerAgreement: { ...agreement, activity_root: "0x" + "44".repeat(32) },
+        backfillChains: chains,
+      })
+    ).to.throw("activity_root mismatch");
+    expect(validateEvidenceConsistency({
+      indexerAgreement: { ...agreement, tip_height: 980100, indexed_height: 980100 },
+      backfillChains: chains,
+    }).indexer_tip_height).to.equal(980100);
   });
 
   it("rejects wrong program/ELF, incomplete coverage, and malformed ranges", function () {

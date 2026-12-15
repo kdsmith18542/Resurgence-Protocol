@@ -199,4 +199,57 @@ function buildBackfillEvidence({
   return evidence;
 }
 
-module.exports = { validateBackfillEvidence, buildBackfillEvidence };
+/**
+ * Cross-check the production two-indexer agreement against backfill/index evidence.
+ * Covers the same source chain/coverage start, and if the checkpoints cover the same tip height
+ * requires identical tip hash and activity root.
+ */
+function validateEvidenceConsistency({ indexerAgreement, backfillChains }) {
+  if (!indexerAgreement || typeof indexerAgreement !== "object") {
+    throw new Error("indexer agreement is required");
+  }
+  if (!Array.isArray(backfillChains) || backfillChains.length === 0) {
+    throw new Error("backfill chains are required");
+  }
+  const chain = backfillChains.find(
+    (c) => c.source_chain_id === indexerAgreement.source_chain_id
+  );
+  if (!chain) {
+    throw new Error(
+      `backfill evidence has no ${indexerAgreement.source_chain_id} chain matching indexer evidence`
+    );
+  }
+  if (Number(chain.indexed_from_height) !== Number(indexerAgreement.indexed_from_height)) {
+    throw new Error(
+      `coverage start mismatch: backfill ${chain.indexed_from_height} vs indexer ${indexerAgreement.indexed_from_height}`
+    );
+  }
+  if (Number(indexerAgreement.tip_height) < Number(chain.indexed_height)) {
+    throw new Error(
+      `indexer checkpoint tip ${indexerAgreement.tip_height} is behind backfill indexed_height ${chain.indexed_height}`
+    );
+  }
+  if (Number(indexerAgreement.tip_height) === Number(chain.indexed_height)) {
+    if (String(indexerAgreement.tip_hash).toLowerCase() !== String(chain.tip_hash).toLowerCase()) {
+      throw new Error("tip_hash mismatch between indexer evidence and backfill evidence");
+    }
+    if (
+      String(indexerAgreement.activity_root).toLowerCase() !==
+      String(chain.activity_root).toLowerCase()
+    ) {
+      throw new Error("activity_root mismatch between indexer evidence and backfill evidence");
+    }
+  }
+  return {
+    source_chain_id: indexerAgreement.source_chain_id,
+    indexed_from_height: chain.indexed_from_height,
+    indexer_tip_height: indexerAgreement.tip_height,
+    backfill_indexed_height: chain.indexed_height,
+  };
+}
+
+module.exports = {
+  validateBackfillEvidence,
+  buildBackfillEvidence,
+  validateEvidenceConsistency,
+};

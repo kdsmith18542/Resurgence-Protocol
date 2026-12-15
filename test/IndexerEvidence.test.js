@@ -141,6 +141,41 @@ describe("Indexer evidence tooling", function () {
     expect(() => compareEntries([a1, { ...b1, operator: "ONE" }])).to.throw("duplicate operator");
   });
 
+  it("enforces genesis coverage for production two-indexer evidence", async function () {
+    const [a, b] = await ethers.getSigners();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "indexer-evidence-"));
+    const { buildEvidenceEntry, compareEntries, validateIndexerEvidence } = require("../scripts/lib/indexerEvidence");
+    const feedA = await signedFeed(a, { indexed_from_height: 790000 });
+    const feedB = await signedFeed(b, { indexed_from_height: 790000 });
+    const entryA = await buildEvidenceEntry({
+      operator: "one",
+      location: writeJson(dir, "a.json", feedA),
+      domain: DOMAIN,
+      provider: null,
+    });
+    const entryB = await buildEvidenceEntry({
+      operator: "two",
+      location: writeJson(dir, "b.json", feedB),
+      domain: DOMAIN,
+      provider: null,
+    });
+    expect(compareEntries([entryA, entryB]).indexed_from_height).to.equal(790000);
+    expect(() => compareEntries([entryA, entryB], { requireFromGenesis: true }))
+      .to.throw("genesis height 0");
+    const evidence = {
+      schema: "resurgence:indexer-evidence:v1",
+      domain: DOMAIN,
+      agreement: compareEntries([entryA, entryB]),
+      checkpoints: [entryA, entryB],
+    };
+    await expect(
+      validateIndexerEvidence(evidence, { domain: DOMAIN, provider: null, requireFromGenesis: true })
+    ).to.be.rejectedWith("genesis height 0");
+    await expect(
+      validateIndexerEvidence(evidence, { domain: DOMAIN, provider: null })
+    ).to.eventually.have.property("entries");
+  });
+
   it("rejects tampered signatures, digests, and stale skew", async function () {
     const [a, b] = await ethers.getSigners();
     const { buildEvidenceEntry, compareEntries } = require("../scripts/lib/indexerEvidence");
