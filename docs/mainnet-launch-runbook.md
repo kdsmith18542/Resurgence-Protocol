@@ -84,8 +84,9 @@ proposal/vote/queue/execute tx hashes as the `ATTESTATION_SIGNOFF` evidence file
    Do not pass `--expected-from` a narrower canary start on mainnet; the readiness checker records
    the acknowledged start height and production thresholds require full history.
 3. Run a second independent indexer/operator with its own signer (or an audited challenge window
-   + bond if that path is chosen instead). Fetch each operator's signed
-   `POST /api/v1/oracle/checkpoint` response and build evidence:
+   + bond if that path is chosen instead). Save each operator's signed checkpoint feed — the
+   saved response from `chrononode-cli checkpoint-publish` (`POST /api/v1/oracle/checkpoint`) or
+   the read-only loopback `GET /api/v1/oracle/checkpoint/latest/bitcoin` — and build evidence:
    ```bash
    node scripts/collectIndexerEvidence.js \
      --source operator-a=/path/or/url-a.json \

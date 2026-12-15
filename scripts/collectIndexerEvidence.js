@@ -4,7 +4,8 @@
 /**
  * collectIndexerEvidence.js — build signed evidence for the production two-indexer gate.
  *
- * Reads two (or more) BaaLS `POST /api/v1/oracle/checkpoint` response JSON files/URLs, verifies
+ * Reads two (or more) BaaLS signed checkpoint feed JSON files/URLs (the saved response from
+ * `POST /api/v1/oracle/checkpoint` or `GET /api/v1/oracle/checkpoint/latest/<chain>`), verifies
  * each EIP-712 signature (EOA offline, EIP-1271 via RPC), requires distinct operators and signers
  * with identical chain/tip/coverage/activity_root, and writes an `INDEXER_EVIDENCE` JSON file.
  *
