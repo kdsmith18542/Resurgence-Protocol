@@ -28,6 +28,7 @@ const { ethers } = require("ethers");
 const { checkpointDomain, validateIndexerEvidence } = require("./lib/indexerEvidence");
 const { validateBackfillEvidence } = require("./lib/mainnetEvidence");
 const { validateAttestationSignoff } = require("./lib/attestationResolution");
+const { validateLiveVestingDelegate } = require("./lib/vestingDelegate");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -353,16 +354,23 @@ async function main() {
     fail(`timelock minDelay check failed: ${e.message}`);
   }
 
-  // 7. Vesting delegation must not be the bootstrap signer for mainnet.
-  const token = new ethers.Contract(ADDRESSES.token, ["function delegates(address) view returns (address)"], provider);
-  const vestDelegate = await token.delegates(ADDRESSES.vesting).catch(() => ethers.ZeroAddress);
-  const expectedDelegate = process.env.GOVERNANCE_DELEGATE;
-  if (expectedDelegate && vestDelegate.toLowerCase() === expectedDelegate.toLowerCase()) {
-    pass(`vesting votes delegated to governance delegate ${vestDelegate}`);
-  } else if (vestDelegate.toLowerCase() !== BOOTSTRAP_SIGNER.toLowerCase() && vestDelegate !== ethers.ZeroAddress) {
-    pass(`vesting votes delegated to non-bootstrap delegate ${vestDelegate}`);
-  } else {
-    fail(`vesting votes delegate is ${vestDelegate} (bootstrap signer); mainnet requires governance multisig/timelock delegate`);
+  // 7. Vesting delegation must be a governance-controlled contract/multisig/timelock,
+  //    never the bootstrap signer or an EOA (and must match GOVERNANCE_DELEGATE when supplied).
+  try {
+    const token = new ethers.Contract(ADDRESSES.token, ["function delegates(address) view returns (address)"], provider);
+    const vestDelegate = await token.delegates(ADDRESSES.vesting).catch(() => ethers.ZeroAddress);
+    const delegateCode =
+      vestDelegate && vestDelegate.toLowerCase() !== ethers.ZeroAddress.toLowerCase()
+        ? await provider.getCode(vestDelegate).catch(() => "0x")
+        : "0x";
+    const checked = validateLiveVestingDelegate({
+      delegate: vestDelegate,
+      expectedDelegate: process.env.GOVERNANCE_DELEGATE || null,
+      isContract: Boolean(delegateCode && delegateCode !== "0x"),
+    });
+    pass(`vesting votes delegated to governance-controlled delegate ${checked.delegate}`);
+  } catch (e) {
+    fail(e.message);
   }
 
   // 8. Attested-path signoff evidence + on-chain roles kept closed.

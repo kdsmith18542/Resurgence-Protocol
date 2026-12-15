@@ -60,9 +60,40 @@ function buildVestingDelegateProposal({ vestingInterface, vesting, delegatee }) 
   };
 }
 
+function validateLiveVestingDelegate({
+  delegate,
+  bootstrapSigner = BOOTSTRAP_SIGNER,
+  expectedDelegate = null,
+  isContract = false,
+}) {
+  if (!delegate || delegate.toLowerCase() === "0x" + "0".repeat(40)) {
+    throw new Error(`vesting votes delegate is unset (${delegate || "none"}); mainnet requires a governance multisig/timelock delegate`);
+  }
+  const address = normalizeAddress(delegate, "delegate");
+  const bootstrap = normalizeAddress(bootstrapSigner, "bootstrapSigner");
+  if (address.toLowerCase() === bootstrap.toLowerCase()) {
+    throw new Error(`vesting votes delegate is the bootstrap signer ${address}; mainnet requires governance multisig/timelock delegate`);
+  }
+  if (expectedDelegate !== null && expectedDelegate !== undefined && expectedDelegate !== "") {
+    const expected = normalizeAddress(expectedDelegate, "GOVERNANCE_DELEGATE");
+    if (address.toLowerCase() !== expected.toLowerCase()) {
+      throw new Error(`vesting votes delegate is ${address}; expected governance delegate ${expected}`);
+    }
+  }
+  if (!isContract) {
+    throw new Error(`vesting votes delegate ${address} is an EOA; mainnet requires a governance-controlled contract/multisig/timelock`);
+  }
+  return {
+    delegate: address,
+    bootstrapSigner: bootstrap,
+    expectedDelegate: expectedDelegate || null,
+  };
+}
+
 module.exports = {
   BOOTSTRAP_SIGNER,
   normalizeAddress,
   validateVestingDelegate,
+  validateLiveVestingDelegate,
   buildVestingDelegateProposal,
 };

@@ -4,6 +4,7 @@ const { loadFixture, mine, time } = require("@nomicfoundation/hardhat-network-he
 const {
   BOOTSTRAP_SIGNER,
   validateVestingDelegate,
+  validateLiveVestingDelegate,
   buildVestingDelegateProposal,
 } = require("../scripts/lib/vestingDelegate");
 
@@ -41,6 +42,37 @@ describe("Vesting delegate governance proposal", function () {
       isContract: false,
       allowEoa: true,
     }).delegate).to.equal(other.address);
+  });
+
+  it("validates live vesting delegates and fails closed on EOA/mismatch/bootstrap", function () {
+    const delegate = "0x1111111111111111111111111111111111111111";
+    const other = "0x2222222222222222222222222222222222222222";
+    expect(validateLiveVestingDelegate({
+      delegate,
+      isContract: true,
+    }).delegate).to.equal(delegate);
+    expect(validateLiveVestingDelegate({
+      delegate,
+      expectedDelegate: delegate,
+      isContract: true,
+    }).delegate).to.equal(delegate);
+    expect(() => validateLiveVestingDelegate({
+      delegate: ethers.ZeroAddress,
+      isContract: true,
+    })).to.throw("unset");
+    expect(() => validateLiveVestingDelegate({
+      delegate: BOOTSTRAP_SIGNER,
+      isContract: true,
+    })).to.throw("bootstrap signer");
+    expect(() => validateLiveVestingDelegate({
+      delegate,
+      isContract: false,
+    })).to.throw("is an EOA");
+    expect(() => validateLiveVestingDelegate({
+      delegate,
+      expectedDelegate: other,
+      isContract: true,
+    })).to.throw("expected governance delegate");
   });
 
   async function fixture() {
