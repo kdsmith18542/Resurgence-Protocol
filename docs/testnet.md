@@ -550,9 +550,9 @@ was built with bounded page concurrency and synced to Dedi before proving.
   `verifyDeployedBytecode` 10/10 active contracts, `auditLiveAuthority` 0 failures/4 warnings,
   `checkAuditRefs` 19/19.
 - **Periodic checkpoint publisher + operations monitor (2026-12-14):** ChronoNode now has a
-  `checkpoint-publish` command (commit `f116cbb`, SMT root cache `c5f4742`, and activity-index
-  batching/prevout fast path `898abce`; current Dedi binary sha256 `28b43821…6e6a`, superseding
-  `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
+  `checkpoint-publish` command (commit `f116cbb`, SMT root cache `c5f4742`, activity-index
+  batching/prevout fast path `898abce`, and skip-path local checkpoint refresh `f64f3a4`; current
+  Dedi binary sha256 `95eadea2…bf48`, superseding `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
   tip/root to BaaLS. On Dedi, `chrononode-resurge-checkpoint.service` + `.timer` run every 5 min
   with `--min-interval-seconds 240` and write
   `/var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json`. Live timer runs published

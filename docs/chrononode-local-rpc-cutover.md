@@ -51,9 +51,10 @@ publisher runs from `/var/lib/chrononode-resurge` and is independent of ingest.
    archive tip than the activity index.
 3. Advance the activity index through the archive tip (this uses archived blocks; new local-RPC
    blocks include prevout addresses). The existing 980044–980056 leaves were built from the
-   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `898abce`, which skips
-   UTXO fallback lookups when prevout addresses are present and batches full-file saves; for a
-   long backlog `--flush-every 10000` is recommended (default 1000):
+   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `f64f3a4`, which skips
+   UTXO fallback lookups when prevout addresses are present, batches full-file saves, and
+   refreshes local checkpoint evidence on skipped publisher runs; for a long backlog
+   `--flush-every 10000` is recommended (default 1000):
    ```bash
    CHRONONODE_DATA_DIR=/var/lib/chrononode-resurge CHRONONODE_STORAGE_BACKEND=local_fs \
      chrononode-cli index-activity --chain bitcoin --flush-every 10000
