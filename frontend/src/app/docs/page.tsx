@@ -96,8 +96,11 @@ export default function DocsPage() {
           ))}
         </div>
         <p className="text-gray-300">
-          RESURGE is minted exclusively by the RewardDistributor contract when stakers claim rewards. No pre-mine
-          or team allocation — all RESURGE enters circulation through staking activity.
+          RESURGE is minted through the RewardDistributor contract for staking rewards, fixed dormancy-bounty
+          claims, and bridge settlements. The current testnet hub includes a disclosed 1,000,000 RESURGE bootstrap
+          premint (0.1% of the 1B cap): 990,000 is held in a timelock-owned, non-revocable vesting wallet with a
+          four-year linear vest and one-year cliff, and 10,000 was allocated to the test wallet. There is no team
+          or investor allocation.
         </p>
       </section>
 
@@ -110,11 +113,11 @@ export default function DocsPage() {
 
         <h3 className="text-lg font-semibold mb-2">Governance Flow</h3>
         <ol className="list-decimal list-inside space-y-2 text-gray-300 mb-4">
-          <li><strong>Propose</strong> — Requires ≥100,000 RESURGE voting power.</li>
-          <li><strong>Vote</strong> — Voting period of ~7 days (50,400 blocks). Vote For, Against, or Abstain.</li>
+          <li><strong>Propose</strong> — Requires 1,000 RESURGE voting power (governance-configurable; live testnet value).</li>
+          <li><strong>Vote</strong> — Voting period is governance-configured (~7 days / 50,400 blocks at the mainnet default; the testnet rehearsal uses a short window). Vote For, Against, or Abstain.</li>
           <li><strong>Quorum</strong> — 4% of total RESURGE supply must vote.</li>
           <li><strong>Queue</strong> — Successful proposals are queued in the Timelock.</li>
-          <li><strong>Execute</strong> — After a 1-hour minimum delay, any address can execute.</li>
+          <li><strong>Execute</strong> — After the timelock delay, any address can execute. The production minimum delay is ≥2 days; the current testnet rehearsal uses 60 seconds.</li>
         </ol>
 
         <h3 className="text-lg font-semibold mb-2">What Governance Controls</h3>
@@ -137,8 +140,13 @@ export default function DocsPage() {
       <section id="tokenomics" className="mb-12">
         <h2 className="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">Tokenomics</h2>
         <p className="text-gray-300 mb-4">
-          RESURGE has a hard cap of <strong>1 billion tokens</strong>. There is no pre-mine, no team allocation,
-          and no investor allocation. 100% of supply enters circulation through staking rewards.
+          RESURGE has a hard cap of <strong>1 billion tokens</strong>. A disclosed 1,000,000 RESURGE bootstrap
+          premint (0.1% of the cap) was minted at deployment: 990,000 vests linearly over four years after a
+          one-year cliff in a timelock-owned vesting wallet, and 10,000 was allocated to the test wallet on the
+          current testnet hub. New issuance is minted through the RewardDistributor for staking rewards and fixed
+          dormancy bounties, subject to governance-set caps and epoch limits. Dormancy claims are a bounty, not a
+          transfer of the dormant wallet or its assets: the first valid claim wins and receives a fixed RESURGE
+          reward. There is no team or investor allocation.
         </p>
 
         <div className="bg-gray-800 rounded-xl p-5 border border-gray-700 mb-4">
@@ -161,11 +169,11 @@ export default function DocsPage() {
         <ul className="space-y-2 text-gray-300">
           <li>✅ <strong>ReentrancyGuard</strong> on all stake / unstake / claim functions</li>
           <li>✅ <strong>UUPS Proxy</strong> pattern for upgradeable contracts — upgrades require governance</li>
-          <li>✅ <strong>TimelockController</strong> — all privileged actions delayed ≥1 hour</li>
+          <li>✅ <strong>TimelockController</strong> — privileged actions delayed by the governance timelock (production ≥2 days; testnet rehearsal 60 seconds)</li>
           <li>✅ <strong>AccessControl</strong> — role-based permissions on all sensitive functions</li>
           <li>✅ <strong>Checks-Effects-Interactions</strong> pattern throughout</li>
           <li>✅ <strong>Oracle staleness checks</strong> — Chainlink price data validated before use</li>
-          <li>✅ <strong>165 passing tests</strong> including fuzz / randomized invariant tests</li>
+          <li>✅ <strong>656 Hardhat + 69 Foundry tests</strong> including fuzz / randomized invariant tests</li>
         </ul>
 
         <div className="bg-yellow-900/20 border border-yellow-700/40 rounded-xl p-4 mt-4">
@@ -179,11 +187,13 @@ export default function DocsPage() {
       <section id="deployment" className="mb-12">
         <h2 className="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">Deployment</h2>
         <p className="text-gray-300 mb-4">
-          The protocol is designed for Polygon mainnet (primary) with L2 support for Arbitrum and Optimism.
+          Arbitrum is the target hub chain, with cross-chain spokes planned for other networks. The current live
+          rehearsal runs on Arbitrum Sepolia; Arbitrum mainnet remains blocked until the external audit and
+          mainnet-readiness gates pass.
         </p>
         <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
           <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Contract Addresses</h3>
-          <p className="text-gray-400 text-sm">Mainnet addresses will be published here after deployment and verification on Polygonscan.</p>
+          <p className="text-gray-400 text-sm">Mainnet addresses will be published here after deployment and verification on Arbiscan.</p>
         </div>
 
         <h3 className="text-lg font-semibold mt-6 mb-2">Resources</h3>
