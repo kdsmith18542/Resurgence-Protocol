@@ -29,8 +29,10 @@ Every mint and burn path is listed in §4.
 
 Every contract that can cause RESURGE to be minted or burned, or that holds user funds, is in
 scope. Line counts are exact (`wc -l`) and were re-checked on 2026-12-14 against the freeze
-candidate: the last change under `contracts/` is commit `239290a`, tree `abfb0a64…994c`
-(`git rev-parse <commit>:contracts`). Any later contract change invalidates this package.
+candidate: the last change under `contracts/` is the exit-desk TWAP price source (commit `2d88d19`
+on branch `exit-desk-price-source`), contracts tree `8b29a0a0…e269` (`git rev-parse <commit>:contracts`;
+the tree hash survives a rebase or squash merge). The previous freeze candidate was `239290a`
+(tree `abfb0a64…994c`). Any later contract change invalidates this package.
 
 | Contract | File | Lines | Area | Proxy? | Priority |
 |---|---|---|---|---|---|
@@ -51,6 +53,9 @@ candidate: the last change under `contracts/` is commit `239290a`, tree `abfb0a6
 | `ResurgenceTimelockController` | `contracts/ResurgenceTimelockController.sol` | 24 | Governance | None | High |
 | `DeadTokenRegistry` | `contracts/exitdesk/DeadTokenRegistry.sol` | 144 | Exit desk allow-list | UUPS | High |
 | `UniswapV3SwapAdapter` | `contracts/exitdesk/UniswapV3SwapAdapter.sol` | 103 | Exit desk / swap route | None (immutable, no owner) | High |
+| `UniswapV3TwapPriceSource` | `contracts/exitdesk/UniswapV3TwapPriceSource.sol` | 230 | Exit desk / buyback price (TWAP) | None (immutable, no owner) | High |
+| `TickMath` (copied, Uniswap v4-core, MIT) | `contracts/exitdesk/lib/TickMath.sol` | 64 | Library | — | High |
+| `FullMath` (copied, Uniswap v4-core, MIT) | `contracts/exitdesk/lib/FullMath.sol` | 68 | Library | — | High |
 | `CrossChainReceiver` | `contracts/CrossChainReceiver.sol` | 123 | Bridge (Phase E) | None (immutable router) | High |
 | `CrossChainSender` | `contracts/CrossChainSender.sol` | 184 | Bridge (Phase E) | None (immutable router, LINK) | High |
 | `ReentrancyGuardUpgradeable` (local shim) | `contracts/utils/ReentrancyGuardUpgradeable.sol` | 50 | Library | — | High |
@@ -67,6 +72,8 @@ candidate: the last change under `contracts/` is commit `239290a`, tree `abfb0a6
 | `MockExitDeskTokens` | `contracts/mocks/MockExitDeskTokens.sol` | 61 | Test-only | None | Low |
 | `MockSP1DormancyVerifier` | `contracts/mocks/MockSP1DormancyVerifier.sol` | 27 | Test-only | None | Low |
 | `MockSP1Groth16Verifier` | `contracts/mocks/MockSP1Groth16Verifier.sol` | 29 | Test-only | None | Low |
+| `MockUniswapV3Pool`, `MockUniswapV3Factory` | `contracts/mocks/MockUniswapV3.sol` | 56 | Test-only (TWAP source) | None | Low |
+| `MockTwapMath` | `contracts/mocks/MockTwapMath.sol` | 18 | Test-only (maths harness) | None | Low |
 | `MockERC1271Wallet` | `contracts/mocks/MockERC1271Wallet.sol` | 27 | Test-only (EIP-1271 signer) | None | Low |
 | `ResurgeTokenPreBurnCapV1` | `contracts/mocks/ResurgeTokenPreBurnCapV1.sol` | 103 | Test-only (upgrade fixture) | UUPS (fixture) | Low |
 
@@ -260,7 +267,9 @@ addresses rather than trusting this table.
 | 8 | Governance `proposalThreshold` is a constructor value | Low | Corrected | It is **not** immutable: `GovernorSettings` exposes `updateProposalThreshold` / `updateVotingDelay` / `updateVotingPeriod`, callable only through governance. The deploy script passes `1000e18` (`scripts/deployResurgenceProtocol.js:118`), while `README.md` and this document previously said 100k; treat the script value as authoritative until a vote changes it. |
 | 9 | Timelock delay is a deploy-time input | Low | Mitigated in scripts | `minDelay` comes from `resolveTimelockDelay` (`scripts/deployResurgenceProtocol.js:28`), which floors every mainnet chain at 2 days (`scripts/lib/timelockDelay.js:15`) and raises a lower `TIMELOCK_MIN_DELAY` with a warning (`:62-70`); testnets use the rehearsal delay (60 s on the fresh Arbitrum Sepolia hub; the default script value is 3600 s unless overridden). The floor is a script property, not a contract one: verify `getMinDelay()` on the deployed timelock. |
 | 10 | `ResurgeStakingPool` vote weight while staked | Low | By design | Staked RESURGE keeps voting power via checkpoints; boosts never change vote weight (`ResurgenceGovernance.sol:167-181`). |
-| 11 | Exit-desk buyback has no price source in this repo | Medium | Open | `BuybackBurner` requires both `swapAdapter` and `priceSource` before any buy (`:146-148`), so the burn share waits. The price source must be time-weighted (≥ 30 min) with a liquidity floor and needs its own review (`docs/exit-desk.md:19-21`). |
+| 11 | Exit-desk buyback price source is new and not yet deployed | Medium | Written, needs review | `UniswapV3TwapPriceSource` prices the adapter's own pools (resolved through the Uniswap v3 factory) from a 30 min–24 h mean tick, and reverts on short history, harmonic-mean liquidity below a per-pool floor, out-of-range ticks or a zero quote (`UniswapV3TwapPriceSource.sol:172`, `:196`, `:202`). It never reads `slot0` or `liquidity()`. Floors are chosen when the RESURGE pool is seeded, and each pool must keep 30 min of observations (`increaseObservationCardinalityNext`). Until the timelock approves it, the burn share waits (`BuybackBurner` requires both `swapAdapter` and `priceSource`). |
+| 16 | TWAP can be stale right after an Arbitrum sequencer outage | Low | Acknowledged | The 30-minute window can span the outage. There is no sequencer-uptime check; each buy is capped ($50 or 0.03 ETH per hour) and the timelock can set a floor price. |
+| 17 | A thin RESURGE pool's TWAP can be held off-price for a whole window | Low | Acknowledged | An attacker who holds the price for 30 minutes moves the quote; the liquidity floor raises that cost and the per-buy cap bounds the gain. |
 | 12 | Fee-on-transfer / rebasing tokens are rejected by the desk | Low | By design | `_pullToVault` checks the vault received exactly `amount` (`ExitDesk.sol:280-288`), so such tokens revert rather than mis-account. |
 | 13 | `CrossChainSender` enables both bridge paths at construction | Low | Acknowledged | `ccipEnabled` and `relayEnabled` default to true (`:80-81`); the effective gate is hub-side authorization plus configured relay limits. |
 | 14 | `BuybackBurner.buyAndBurn` is permissionless | Low | By design | The caller cannot choose amount, route or price; every buy is capped and interval-limited, and the minimum out comes from the approved price source (`:146-165`). |
@@ -271,7 +280,7 @@ addresses rather than trusting this table.
 Counts below are derived from the `test/` directory listing; the latest local pass counts and
 live verification outputs are recorded in §9.
 
-- **49** JavaScript files under `test/`, of which **45** match `*.test.js` (Hardhat + Mocha + Chai;
+- **51** JavaScript files under `test/`, of which **47** match `*.test.js` (Hardhat + Mocha + Chai;
   the other four — `RoleTest.js`, `SimpleStakingTest.js`, `SimpleTest.js`, `StakingRewardsTest.js` —
   are legacy helper/entry scripts from the initial commit)
 - **5** Foundry-style helper contracts at `test/` root (`DeadCoinStakingPoolTest.sol`,
@@ -299,7 +308,10 @@ Hardhat files, by area:
   `ExitDesk.test.js`, `ExitDeskParams.test.js` (the launch values in
   `scripts/exitDesk/params.arbitrum.js` against the real contracts), `BuybackBurner.test.js`,
   `ExitDeskDeployPlan.test.js`, `ExitDeskLaunchChecks.test.js`, `ExitDeskFork.test.js` (the one
-  pending case: skipped unless `FORK_ARBITRUM=true`)
+  pending case: skipped unless `FORK_ARBITRUM=true`), `UniswapV3TwapPriceSource.test.js` (TWAP maths,
+  quoting, refusals, deploy checks, and the source wired into `BuybackBurner`),
+  `UniswapV3TwapPriceSourceFork.test.js` (real Arbitrum USDC/WETH pool; skipped unless
+  `FORK_ARBITRUM=true`; passed live 2026-12-14)
 - Integration: `integration/fullLifecycle`, `integration/LaceE2EIntegration`,
   `integration/GovernanceCycle`, `integration/StakingRewardCycle`, `integration/UpgradePreservation`
 - Cross-chain: `CrossChainCCIP.test.js`, `crosschain/CrossChain.test.js`
@@ -366,9 +378,11 @@ forge test                                          # Foundry suites under test/
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 
-Last run on `main`, 2026-12-15 UTC, and re-run locally on the freeze candidate (HEAD `bfd9c89`) with the same numbers: `hardhat test` **656 passing, 1 pending** (the pending case is the
-Arbitrum fork rehearsal, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test`
-**69 passing** (9 test contracts in 8 files), `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 19/19.
+Last run locally on the freeze candidate (branch `exit-desk-price-source`), 2026-12-14: `hardhat test`
+**679 passing, 2 pending** (the pending cases are the two Arbitrum fork tests, gated behind
+`FORK_ARBITRUM=true` so CI stays offline), `forge test` **69 passing** (9 test contracts in 8 files),
+`checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 20/20. Before the price
+source: 656 passing, 1 pending on `main` (2026-12-15 UTC).
 Live checks (re-run 2026-12-15): `verifyDeployedBytecode` 10/10 active in-scope deployments,
 `auditLiveAuthority` 0 failures (3 expected testnet warnings: missing RATE_SETTER_ROLE getter,
 legacy timelock CANCELLER_ROLE held by test wallet, and premint-vs-mint gap reconciling to the

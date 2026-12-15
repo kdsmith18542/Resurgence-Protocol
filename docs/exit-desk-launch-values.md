@@ -58,9 +58,11 @@ should adjust them if ETH's price moves a lot, within the caps above.
 1. **At launch there is no RESURGE market.** The burn half of fees is forwarded to the
    BuybackBurner and waits there. No buy can run: the burner has no approved swap route or
    price source.
-2. **Once RESURGE has a Uniswap v3 pool on Arbitrum** (TODO.md: seed DEX liquidity), write a
-   price source that reads a time-weighted average of at least 30 minutes and refuses to
-   answer if the pool's liquidity is too low. Have it reviewed and audited.
+2. **Once RESURGE has a Uniswap v3 pool on Arbitrum** (TODO.md: seed DEX liquidity), deploy
+   `UniswapV3TwapPriceSource` (already written: 30-minute average, refuses on short history or
+   low liquidity). Before that: raise each route pool's observation cardinality so it keeps 30
+   minutes of history, and choose each pool's liquidity floor from the seeded liquidity and
+   record how. Have the source reviewed and audited.
 3. **The timelock approves** the `UniswapV3SwapAdapter` (deployed with the USDC and ETH paths)
    and the price source, and sets the floor price. From then on anyone can run the hourly buys,
    and the waiting balance is bought down at the per-buy cap.

@@ -1,7 +1,7 @@
 # Exit desk (phase 1)
 
-> **Status: design; not deployed on the fresh hub.** There is no RESURGE market, no price source and
-> no buyback route yet. Treat this as the phase-1 design, not a live product.
+> **Status: design; not deployed on the fresh hub.** There is no RESURGE market and no deployed price
+> source or buyback route yet (the price source is written: `UniswapV3TwapPriceSource`). Treat this as the phase-1 design, not a live product.
 
 A one-way desk that buys tokens from failed projects for a tiny fixed price and charges a flat fee.
 Fees go half to the treasury and half to buying RESURGE on the market and burning it. Stakers
@@ -19,9 +19,11 @@ Phase 1 is Arbitrum only, ERC-20 only, and has no market for dead tokens. Reviva
 | `BuybackBurner` | Receives the burn share. `buyAndBurn(asset)` (anyone can call) spends up to a per-buy cap of USDC or ETH on RESURGE through a timelock-approved swap route, accepts no less than a timelock-approved price source's estimate minus the allowed slippage (hard cap 5%) and never less than an optional floor price, allows one buy per asset per interval, checks its own balances rather than the route's word, and burns every RESURGE it holds. Until the timelock approves both a route and a price source, the fees wait here. The timelock can send waiting USDC or ETH to the treasury; RESURGE can only be burned. |
 | `UniswapV3SwapAdapter` | A swap route for the burner: fixed Uniswap v3 paths (USDC or ETH to RESURGE) through SwapRouter02, checked at deploy to start at the asset and end at RESURGE. No owner and no setters; a new route means a new adapter approved by the timelock. |
 
-No price source is in this repo yet. It needs a RESURGE market first (TODO.md: seed DEX liquidity). It
-must be a time-weighted average over at least 30 minutes with a minimum-liquidity check, never the
-pool's current spot price, and it needs its own review and audit before the timelock approves it.
+The price source is `UniswapV3TwapPriceSource`: a time-weighted average over at least 30 minutes of
+the same Uniswap v3 pools the adapter trades through, with a per-pool minimum-liquidity check, never
+the pool's current spot price. No owner and no setters. It is written and tested but needs its own
+review and audit, and a RESURGE pool to price, before the timelock approves it
+(design: `docs/superpowers/specs/2026-12-14-exit-desk-price-source-design.md`).
 
 ### Why the buyback is built this way
 
@@ -71,7 +73,7 @@ each role and the deployer holds none. It is skipped in the default suite so CI 
 
 1. Deploy `DeadTokenRegistry`, `DeskVault`, `BuybackBurner`, `ExitDesk` behind UUPS proxies, all roles to the timelock (and the pause roles also to an emergency multisig).
 2. Through the timelock: set the sanctions oracle with `setSanctionsList` (the desk starts with screening off), configure fee assets and buyback limits, fund the float, list tokens with evidence.
-3. Later, once a RESURGE market exists: deploy `UniswapV3SwapAdapter` with the chosen paths, deploy and audit a price source, and approve both through the timelock.
+3. Later, once a RESURGE market exists: deploy `UniswapV3SwapAdapter` with the chosen paths, raise each route pool's observation cardinality so it keeps 30 minutes of history, deploy `UniswapV3TwapPriceSource` against that adapter with per-pool liquidity floors (audited first), and approve both through the timelock.
 
 No staking pool upgrade is needed; the desk no longer reads stake history.
 
