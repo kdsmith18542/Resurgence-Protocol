@@ -106,7 +106,7 @@ Order: in-repo contract changes first, so the audit sees frozen code; sibling-re
 2. **Premint vesting (mainnet gate).** [x] Timelock-owned `ResurgeVesting` (four-year linear vest, one-year cliff) deployed and disclosed in `docs/economics.md`; the testnet rehearsal moved the 990,000 RESURGE from `0x37eA…b911` into `0xC72576ba6f4B3032B9D5ed613026dDBd4781f291` (fund tx `0x82b7cd1f…3671`), with the vesting votes delegated back so governance still reaches quorum. [x] `CANCELLER_ROLE` on the timelock is held by the governance contract, not an EOA (verified 2026-12-14). [ ] Repeat the deployment against the production treasury at mainnet launch
 3. **Attested path — Option A selected 2026-12-14.** Keep type-5 attested/oracle claims disabled on mainnet; zk v2 is the only public claim path; BaaLS submitter is relayer-only. Proposal tooling landed: `scripts/proposeAttestationResolution.js` + `scripts/lib/attestationResolution.js` (record-only governance anchor, submitter role/exposed-key preflight, local governance execution test). [ ] Adopt `RES-MAINNET-ATTESTATION-001` in `docs/attestation-signoff-resolution.md` via governance and save the real adoption record as `ATTESTATION_SIGNOFF` (gate 8). [ ] Keep any future signature-scheme change inside the EIP-712 digest when ML-DSA keys are introduced; on-chain BaaLS attestation-envelope verification is deferred unless a proven product need appears
 4. **Testnet spoke.** [x] Redeployed a testnet-only Base Sepolia spoke against the fresh hub (`deployments/crosschain-hub-421614.json`, `crosschain-base-spoke-421614.json`, `base-spoke-e2e-421614.json`; timelock-owned receiver `0x2f3D…4B43`, sender `0x1315…1d3B`, pool `0xEDA3…6B79`); governance wiring executed 2026-12-15 and both relay (BaaLS `mintForRelay`, +2 RESURGE) and CCIP (message `0xfd15…7dac`, +414 RESURGE) paths passed E2E. Also fixed BaaLS relay gas limit (`d431f51`, 200k → 400k) after out-of-gas reverts; mainnet CCIP/spokes remain off pending audit.
-5. **Audit engagement.** [ ] After 1–3 land: freeze, refresh `docs/audit-scope.md` (contract list, test count, live verification), engage a firm for a single-chain v1 audit. Legal review runs in parallel
+5. **Audit engagement.** [x] Contract freeze candidate: last `contracts/` change is `239290a` (2026-12-14); `docs/audit-scope.md` refreshed against it (contract list and line counts, test files, test counts). [ ] Engage a firm for a single-chain v1 audit. Legal review runs in parallel
 6. **zk re-enable (mostly ChronoNode, post-audit-scope).** Buildable spec:
   [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) (background: [`docs/zk-anchoring.md`](docs/zk-anchoring.md)).
   [x] Canonical Solidity hashes/vectors are landed: `SP1DormancyVerifierV2.sol` computes
@@ -189,20 +189,20 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
   - [x] **Governance windows are counted in blocks, and Arbitrum's `block.number` is the L1 number.** Solidity on Arbitrum returns the **L1 Ethereum block number** (≈12 s cadence), not the L2 number (≈0.25 s). The previous fix assumed 0.25 s and would have made a 7-day mainnet vote ~48× too long. `scripts/lib/governanceTiming.js` now uses 12 s for Arbitrum One/Sepolia, converts the intended durations, refuses a mainnet window under 2 days, and every deploy script logs the resolved values. `ResurgenceGovernance` is not upgradeable, so the fresh testnet was deployed with the explicit fast cycle (2/50 blocks). `test/GovernanceTiming.test.js` covers both the L1 cadence and the old 0.25 s mistake.
 - [ ] **Phase C — economics:** (in-repo work done) published emission schedule and per-pool budgets, pool admission rules and launch bootstrap plan in [`docs/economics.md`](docs/economics.md); frontend now labels every rate as a RESURGE-denominated token APR and no longer prices dead-coin TVL in dollars; 10%/30% treasury fee disclosure added to the docs, pool flows and claim modal; treasury fees are now indexed by the subgraph and shown on the treasury page
   - [ ] **Legal review** — including whether using exit desk fees to buy back and burn RESURGE raises securities risk (blocking before any real-money deploy; see [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md))
-- [ ] **Pre-audit contract findings to resolve** — three independent reviews found nothing critical or high. Every finding with its disposition is in [`docs/contract-reviews.md`](docs/contract-reviews.md).
+- [x] **Pre-audit contract findings resolved** — three independent reviews found nothing critical or high; every finding below is fixed or dispositioned (round-1 fixes in `e86fa9d`, upgraded on testnet in `f1ef502`). Every finding with its disposition is in [`docs/contract-reviews.md`](docs/contract-reviews.md).
   - [x] **`setMinStakeDuration` is bounded (medium):** capped at `MAX_MIN_STAKE_DURATION` (365 days), so a long duration can no longer overflow `userStakedAt + minStakeDuration` and panic every `unstake`
   - [x] **Per-epoch reward cap is real now:** `maxRewardPerEpoch` is charged per chain per one-day epoch on the legacy, zk and `releaseClaim` paths and raises the previously-dead `RewardCapExceeded`; a cap of 0 means uncapped (`_chargeEpoch`)
   - [x] **Source-transaction replay:** `consumedSourceTxHashes` rejects a second claim naming an already-minted source transaction, on the legacy, permissionless and zk paths, and `releaseClaim` re-checks it because a quarantined claim reserves neither its proof nor its transaction while it waits
   - [x] **Chain policy disable actually disables:** a `claimPolicyConfigured` flag stops `setClaimPolicy(X, {enabled:false})` from falling back to the enabled default policy
   - [x] **A paused RESURGE pool can be retired:** `setRewardRate` is no longer pause-gated
-  - [x] **Boost multiplier is bounded:** `setMaxBoost` is capped by `MAX_BOOST_BPS_CEILING` (10x), so governance cannot raise the multiplier far enough to overflow reward maths and freeze exits. Boost is still applied retroactively at claim time, which remains open
+  - [x] **Boost multiplier is bounded:** `setMaxBoost` is capped by `MAX_BOOST_BPS_CEILING` (10x), so governance cannot raise the multiplier far enough to overflow reward maths and freeze exits. Retroactive boost (finding 16) is fixed: `setUserBoost` settles accrued rewards at the old multiplier first (`e86fa9d`)
   - [x] **A bad reward rate can no longer block withdrawals:** both pools cap `setRewardRate` at `MAX_REWARD_RATE` (1e27 wei/s, the whole supply per second), because `unstake` runs `updateReward` and an overflowing accumulator would have frozen exits, not just rewards
   - [x] **`deauthorizeRetiredPool` can no longer sever an arbitrary pool:** it requires the pool to report this manager through `stakingPoolManager()` and refuses the RESURGE pool, which must keep minting for every compound
   - [x] **Quarantine is still unreachable** — `markClaimQuarantined` and its error were removed; auto-quarantine and risk-manager release/reject remain (work plan 1)
   - [x] **`minHistoricalBalance` cannot be enforced** — marked deprecated/unenforced, storage slot retained for proxy layout, governance sets it to 0 (work plan 1)
   - [x] **Medium — the lock is per position, not per token:** fixed by blending the lock start on top-up (amount-weighted), with regression test (work plan 1)
 ### Decisions (all made 2026-12-13)
-**Decided 2026-12-13 (owner approved the recommendations; implementation pending):**
+**Decided 2026-12-13 (owner approved the recommendations; implemented in `e86fa9d`, testnet upgrade `f1ef502`):**
 - Lock: on top-up, blend the lock start to the amount-weighted average timestamp (same method as compounding).
 - Retirement (finding 12): add `totalAccrued`/`totalClaimed` to `DeadCoinStakingPool`; `deauthorizeRetiredPool` requires zero outstanding; pre-upgrade claims subtracted saturatingly.
 - Quarantine (finding 8): delete `markClaimQuarantined` and its error; auto-quarantine above `maxRewardPerClaim` stays.
@@ -212,7 +212,7 @@ The detailed findings are kept in the private plan, not in this public repo. Ord
 - `NonEvmStakingPool` registration (finding 17): document now; add an ownership proof when an oracle starts reading `getStaker`.
 - EIP-712 signature-scheme binding: decided in the second round below.
 
-**Decided 2026-12-13, second round (implementation pending):**
+**Decided 2026-12-13, second round (implemented except the EIP-712 signature-scheme binding, which waits for ML-DSA keys):**
 - zk anchoring: oracle checkpoint. The guest checks header proof-of-work and linkage and commits the tip block hash, and the contract compares it with a BaaLS-attested block hash.
 - zk on testnet now: a governance proposal sets `zkProofEnabled=false` until the guest is anchored. **Done 2026-12-13** (execute tx `0xca9ab0cc…040e4`; bitcoin and dogecoin both `zk=false`).
 - Mainnet premint: vest it to the treasury in a timelock-owned vesting contract, disclosed in `docs/economics.md`.
@@ -247,11 +247,9 @@ The options weighed for each decision are kept in git history and in [`docs/cont
   - [ ] `[BEFORE MAINNET]` — put the signature scheme inside the EIP-712 digest so old and new attestations cannot be replayed against each other
   - [ ] `[POST-AUDIT]` — add a second verifier behind the existing timelock-set address and run a dual-verify window
 
-The items below wait until Phase A is done.
-
 ### External gates (require action outside the repo)
 - [ ] **Engage professional audit firm** — CertiK, ConsenSys Diligence, OpenZeppelin, or Halborn. Budget $15k–$80k. Submit `docs/audit-scope.md`.
-- [x] **Fresh Arbitrum Sepolia testnet rehearsal** — redeployed the hub from `main` on 2026-12-13: token, timelock, distributor, manager, RESURGE pool, fast governance (2/50 blocks), non-EVM pool, real SP1 verifier and LACE claim contracts. The authority audit is 0 failures; the subgraph is live at `subgraph.resurge.cc` (Graph Node 0.35 + host Postgres `graphnew`); frontend at `resurge.cc`. Addresses in [`agents.md`](agents.md) §Current testnet and [`deployments/resurgence-deployment-manifest-20261213T190000Z.json`](deployments/resurgence-deployment-manifest-20261213T190000Z.json). SP1/claim wiring is a queued governance proposal because the timelock is 1-hour by default; demo DEADTEST pool proposal is queued after it
+- [x] **Fresh Arbitrum Sepolia testnet rehearsal** — redeployed the hub from `main` on 2026-12-13: token, timelock, distributor, manager, RESURGE pool, fast governance (2/50 blocks), non-EVM pool, real SP1 verifier and LACE claim contracts. The authority audit is 0 failures; the subgraph is live at `subgraph.resurge.cc` (Graph Node 0.35 + host Postgres `graphnew`); frontend at `resurge.cc`. Addresses in [`agents.md`](agents.md) §Current testnet and [`deployments/resurgence-deployment-manifest-20261213T190000Z.json`](deployments/resurgence-deployment-manifest-20261213T190000Z.json). SP1/claim wiring and the demo DEADTEST pool proposals have both executed (`7cb9ec2`, `b0d3eb1`)
 - [ ] **Launch Immunefi bug bounty** — after audit completes. Tiers defined in `docs/security-checklist.md`.
 - [ ] **Arbitrum mainnet deployment** — deploy hub contracts after audit passes
 - [ ] **Multi-chain spoke deployment** — deploy StakingPoolManager + CrossChainSender on Polygon, BSC, Base (Phase 10)
@@ -262,7 +260,7 @@ The items below wait until Phase A is done.
 - [x] **Frontend live** at https://resurge.cc (VPS static export via rsync on `hashhard-dedi`; Fleek/IPFS is optional). The old `resurge.baals.network` name remains an alias
 
 ### Optional improvements
-- [x] Foundry fuzz tests — `test/fuzz/LegacyClaimFuzz.t.sol` (10 fuzz tests, 256 runs each): claim lifecycle state machine, ID determinism, RBAC, re-submission semantics
+- [x] Foundry fuzz tests — `test/fuzz/LegacyClaimFuzz.t.sol` (9 fuzz tests, 256 runs each; the quarantine test went with `markClaimQuarantined` in `e86fa9d`): claim lifecycle state machine, ID determinism, RBAC, re-submission semantics
 - [x] Existing fuzz tests: StakingPoolFuzz, ResurgeStakingFuzz, RewardDistributorFuzz, DormancyOracle, DormancyOracleE2E, NonEvmStakingPool
 - [ ] Mainnet fork tests against live Arbitrum state
   - [x] Exit desk: `test/ExitDeskFork.test.js` deploys all four contracts on an Arbitrum One fork against the real USDC/USDC.e/WETH/router, reads every `initialize` field back, and checks the role split. Gated behind `FORK_ARBITRUM=true` so CI stays offline

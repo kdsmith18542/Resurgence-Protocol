@@ -28,7 +28,9 @@ Every mint and burn path is listed in §4.
 ## 2. In-Scope Contracts
 
 Every contract that can cause RESURGE to be minted or burned, or that holds user funds, is in
-scope. Line counts are exact (`wc -l`) in the working tree this package was written against.
+scope. Line counts are exact (`wc -l`) and were re-checked on 2026-12-14 against the freeze
+candidate: the last change under `contracts/` is commit `239290a`, tree `abfb0a64…994c`
+(`git rev-parse <commit>:contracts`). Any later contract change invalidates this package.
 
 | Contract | File | Lines | Area | Proxy? | Priority |
 |---|---|---|---|---|---|
@@ -269,8 +271,9 @@ addresses rather than trusting this table.
 Counts below are derived from the `test/` directory listing; the latest local pass counts and
 live verification outputs are recorded in §9.
 
-- **44** JavaScript files under `test/`, of which **40** match `*.test.js` (Hardhat + Mocha + Chai;
-  the other four are legacy helper/entry scripts)
+- **49** JavaScript files under `test/`, of which **45** match `*.test.js` (Hardhat + Mocha + Chai;
+  the other four — `RoleTest.js`, `SimpleStakingTest.js`, `SimpleTest.js`, `StakingRewardsTest.js` —
+  are legacy helper/entry scripts from the initial commit)
 - **5** Foundry-style helper contracts at `test/` root (`DeadCoinStakingPoolTest.sol`,
   `GovernanceTest.sol`, `ResurgeTokenTest.sol`, `RewardDistributorTest.sol`,
   `StakingPoolManagerTest.sol`)
@@ -292,8 +295,11 @@ Hardhat files, by area:
 - Mint authorization: `MintAuthorizationHardening.test.js` (SP1 reward amount, relay limits,
   role gating), `SecurityRoles.test.js`, `BaaLSRelay.test.js`
 - Claims: `LegacyAssetClaimEngine.test.js`, `ZkV2Claim.test.js`, `SP1DormancyVerifierV2.test.js`,
+  `ZkPublicValuesVector.test.js` (pinned v1 public-values encoding),
   `ExitDesk.test.js`, `ExitDeskParams.test.js` (the launch values in
-  `scripts/exitDesk/params.arbitrum.js` against the real contracts), `BuybackBurner.test.js`
+  `scripts/exitDesk/params.arbitrum.js` against the real contracts), `BuybackBurner.test.js`,
+  `ExitDeskDeployPlan.test.js`, `ExitDeskLaunchChecks.test.js`, `ExitDeskFork.test.js` (the one
+  pending case: skipped unless `FORK_ARBITRUM=true`)
 - Integration: `integration/fullLifecycle`, `integration/LaceE2EIntegration`,
   `integration/GovernanceCycle`, `integration/StakingRewardCycle`, `integration/UpgradePreservation`
 - Cross-chain: `CrossChainCCIP.test.js`, `crosschain/CrossChain.test.js`
@@ -302,6 +308,12 @@ Hardhat files, by area:
 - Deployment and pool-retirement semantics: `test/TimelockDelay.test.js` (timelock floor), plus the
   pause-withdrawal, fee-on-transfer rejection and retired-pool claim cases added to
   `DeadCoinStakingPool.test.js`, `ResurgeStakingPool.test.js` and `StakingPoolManager.test.js`
+- Governance and launch tooling (scripts, not contracts, but they exercise the real contracts):
+  `GovernanceTiming.test.js`, `GovernanceGuard.test.js` (mainnet address guard),
+  `MintingParams.test.js`, `RoleRevocationPlan.test.js`, `TokenAuthorityPlan.test.js`,
+  `TrustModel.test.js`, `VestingDelegate.test.js`, `AttestationResolution.test.js` (Option A
+  record-only proposal), `OperationsMonitor.test.js`, `CreateBackfillEvidence.test.js`
+- Smoke: `basic.test.js`
 - Mainnet evidence tooling: `IndexerEvidence.test.js` (EIP-712 checkpoint digest/signature,
   EOA + EIP-1271 contract signers, two-indexer evidence), `MainnetEvidence.test.js` (backfill
   coverage/guest ELF/GID validation)
@@ -354,9 +366,9 @@ forge test                                          # Foundry suites under test/
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 
-Last run on `main`, 2026-12-15: `hardhat test` **656 passing, 1 pending** (the pending case is the
+Last run on `main`, 2026-12-15 UTC, and re-run locally on the freeze candidate (HEAD `bfd9c89`) with the same numbers: `hardhat test` **656 passing, 1 pending** (the pending case is the
 Arbitrum fork rehearsal, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test`
-**69 passing**, `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 19/19.
+**69 passing** (9 test contracts in 8 files), `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 19/19.
 Live checks (re-run 2026-12-15): `verifyDeployedBytecode` 10/10 active in-scope deployments,
 `auditLiveAuthority` 0 failures (3 expected testnet warnings: missing RATE_SETTER_ROLE getter,
 legacy timelock CANCELLER_ROLE held by test wallet, and premint-vs-mint gap reconciling to the
