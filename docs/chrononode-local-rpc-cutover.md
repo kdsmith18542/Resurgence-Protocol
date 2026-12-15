@@ -1,9 +1,13 @@
 # ChronoNode local Bitcoin Core RPC cutover + canary backfill runbook (Dedi)
 
-> **Status (2026-12-14): blocked on Bitcoin Core IBD.** `bitcoind` is syncing mainnet with
-> `blocksonly=1`, `prune=0`, RPC loopback `127.0.0.1:8332`. Do not switch the live ChronoNode
-> ingest adapter until `initialblockdownload=false` and `blocks == headers`, otherwise historical
-> `getblock(..., 3)` calls fail or return incomplete data. Never print RPC credentials.
+> **Status (2026-12-15): local-RPC cutover executed.** Bitcoin Core finished IBD with
+> `blocks == headers == 980295`, `initialblockdownload=false`, `pruned=false`; preflight returned
+> `CUTOVER PREFLIGHT: READY`. The local-RPC configs were installed at 16:33 UTC, the follow-ingest
+> service resumed from `980057`, and the archive catch-up plus activity-index refresh and 6 h
+> clean cycle are in progress. `chrononode-cli` is `221bd85` (binary `4a1b8205…2302`), which adds
+> a 120 s SQLite busy timeout so the periodic checkpoint publisher can wait out a ~13 s ingest
+> block transaction instead of failing `database is locked`. `blocksonly=1`, `prune=0`, RPC
+> loopback `127.0.0.1:8332`. Never print RPC credentials.
 
 ## Preconditions
 
@@ -36,7 +40,8 @@ An isolated `/tmp` dry run using `config.toml.rpc` then ingested blocks 499999�
 RPC (~1 MB compressed archive per block) and `index-activity` for block 500000 produced 7,879
 leaves, exactly matching the unique output + prevout address set from raw `getblock ... 3`.
 The temporary data directory was removed; live data/services were untouched. This was
-re-validated on 2026-12-15 with the deployed `6167193` binary (`cafd2de7…7378`) in a fresh
+re-validated on 2026-12-15 with the then-deployed `6167193` binary (`cafd2de7…7378`, now
+superseded by cutover binary `221bd85` / `4a1b8205…2302`) in a fresh
 isolated data dir: 24 local-RPC blocks ingested in 35 s and block 500000 indexed to the same
 7,879 leaves (`root 0x4f4430a1…8337`), after which the temp dir was removed.
 
@@ -72,7 +77,7 @@ is independent of ingest.
    archive tip than the activity index.
 3. Advance the activity index through the archive tip (this uses archived blocks; new local-RPC
    blocks include prevout addresses). The existing 980044–980056 leaves were built from the
-   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `6167193` (including `2992194`; binary sha256 `cafd2de7…7378`), which skips
+   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `221bd85` (including `6167193`/`2992194`; binary sha256 `4a1b8205…2302`), which adds the SQLite busy timeout for concurrent publisher/ingest and skips
    UTXO fallback lookups when prevout addresses are present, parses transaction `extra_data` once
    and canonicalizes each wallet once, batches full-file saves, and refreshes local checkpoint
    evidence on skipped publisher runs; for a long backlog `--flush-every 10000` is recommended

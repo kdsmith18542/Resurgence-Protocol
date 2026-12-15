@@ -32,7 +32,7 @@
       "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
       "leaves": 47090
     },
-    "binarySha256": "cafd2de79e7246157d60b7e67a67eefdce02ba56459b48297f2db9e524d77378",
+    "binarySha256": "4a1b82053de9ef8f9a649f1fbf04b0a36cec9564c9d17956ad1af3246e8b2302",
     "hostGlibc": "2.43",
     "binaryMaxGlibcSymbol": "GLIBC_2.38",
     "preingestBeforeDediCutover": {

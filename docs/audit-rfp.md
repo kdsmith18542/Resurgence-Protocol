@@ -61,7 +61,7 @@ Available evidence for the engagement:
   passing), `checkUpgrades`, `checkAuditRefs`, `verifyDeployedBytecode`, `auditLiveAuthority`,
   and the fail-closed `checkMainnetReadiness.js` (6 gates open). Evidence is in
   [`audit-scope.md`](audit-scope.md) §9 and [`testnet.md`](testnet.md).
-- Off-chain/runtime verification (2026-12-15): ChronoNode `6167193` workspace tests pass with both
+- Off-chain/runtime verification (2026-12-15): ChronoNode `6167193` (plus the `221bd85` SQLite busy-timeout fix deployed during cutover) workspace tests pass with both
   default features and `--features zkvm` (including the SP1 integration suite), with fmt, clippy
   `-D warnings`, `cargo audit`, and release build green; the audit cleanup cleared 12 of 14
   ignored advisories (the last two are confined to the optional pinned SP1 3.4 proving stack and
