@@ -35,7 +35,10 @@ data. Genesis-to-tip historical indexing with local RPC is therefore supported w
 An isolated `/tmp` dry run using `config.toml.rpc` then ingested blocks 499999–500011 via local
 RPC (~1 MB compressed archive per block) and `index-activity` for block 500000 produced 7,879
 leaves, exactly matching the unique output + prevout address set from raw `getblock ... 3`.
-The temporary data directory was removed; live data/services were untouched.
+The temporary data directory was removed; live data/services were untouched. This was
+re-validated on 2026-12-15 with the deployed `6167193` binary (`cafd2de7…7378`) in a fresh
+isolated data dir: 24 local-RPC blocks ingested in 35 s and block 500000 indexed to the same
+7,879 leaves (`root 0x4f4430a1…8337`), after which the temp dir was removed.
 
 Pending local-RPC configs already exist (mode 0600, contain RPC credentials):
 - `/var/lib/chrononode-resurge/config.toml.rpc`
