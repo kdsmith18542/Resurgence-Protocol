@@ -42,9 +42,12 @@ Pending local-RPC configs already exist (mode 0600, contain RPC credentials):
 - `/var/lib/chrononode-zk/config.toml.rpc`
 
 Both use `[adapters.bitcoin-light] mode="rpc"`, `rpc_url="http://127.0.0.1:8332"` and local
-ChronoNode loopback BaaLS `http://127.0.0.1:18080`. The active `chrononode-resurge-bitcoin`
-service was stopped during IBD to stop public-Esplora rate-limit churn; the 5-minute checkpoint
-publisher runs from `/var/lib/chrononode-resurge` and is independent of ingest.
+ChronoNode loopback BaaLS `http://127.0.0.1:18080`. The pending `.rpc` configs and the matching
+`/var/lib/chrononode-zk` configs were aligned to the canonical dormancy thresholds (`262,800`
+BTC / `2,628,000` DOGE) on 2026-12-15; the active files remain mode `0600` owned by `ubuntu`.
+The active `chrononode-resurge-bitcoin` service was stopped during IBD to stop public-Esplora
+rate-limit churn; the 5-minute checkpoint publisher runs from `/var/lib/chrononode-resurge` and
+is independent of ingest.
 
 ## Cutover
 
@@ -127,6 +130,17 @@ node scripts/createBackfillEvidence.js \
   --notes "testnet canary coverage from 980044; production requires full history from genesis" \
   --out deployments/backfill-evidence-421614.json
 ```
+Before running readiness, refresh the two-indexer canary evidence. Once ingest resumes from
+local RPC, Dedi's archive tip and activity root advance past the 980044–980056 canary snapshot, so
+the stored `deployments/indexer-evidence-421614.json` would sit behind the new backfill height.
+`validateEvidenceConsistency` requires the indexer snapshot tip to be at least the backfill
+height and, at an equal tip, identical tip hash and activity root. For this small canary range
+only, extend the `prlt-vps` archive/index from 980057 to the same new tip (public Esplora is
+acceptable for this bounded rehearsal range; never for production ingestion), force a fresh
+checkpoint on both BaaLS instances, and rerun `scripts/collectIndexerEvidence.js` to rewrite
+`deployments/indexer-evidence-421614.json`. Do not reuse the old 980056 evidence with a newer
+backfill file.
+
 Then run `checkMainnetReadiness.js` with `INDEXER_EVIDENCE` and
 `BACKFILL_EVIDENCE=deployments/backfill-evidence-421614.json`: gate 5 should pass for the canary
 and the report should drop to the remaining external/operational gates. **Production
