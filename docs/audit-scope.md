@@ -378,11 +378,11 @@ forge test                                          # Foundry suites under test/
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 
-Last run locally on the freeze candidate (branch `exit-desk-price-source`), 2026-12-14: `hardhat test`
-**679 passing, 2 pending** (the pending cases are the two Arbitrum fork tests, gated behind
-`FORK_ARBITRUM=true` so CI stays offline), `forge test` **69 passing** (9 test contracts in 8 files),
-`checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 20/20. Before the price
-source: 656 passing, 1 pending on `main` (2026-12-15 UTC).
+Last run locally on the freeze candidate (`exit-desk-price-source`) and re-run on merged `main`,
+2026-12-15: `hardhat test` **679 passing, 2 pending** (the pending cases are the two Arbitrum fork
+tests, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test` **69 passing** (9 test
+contracts in 8 files), `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs`
+20/20. Before the price source: 656 passing, 1 pending on `main`.
 Live checks (re-run 2026-12-15): `verifyDeployedBytecode` 10/10 active in-scope deployments,
 `auditLiveAuthority` 0 failures (3 expected testnet warnings: missing RATE_SETTER_ROLE getter,
 legacy timelock CANCELLER_ROLE held by test wallet, and premint-vs-mint gap reconciling to the

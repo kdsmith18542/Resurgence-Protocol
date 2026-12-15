@@ -625,7 +625,10 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   `NOT READY (6 gate(s) open)`. Verification that day: Hardhat `656 passing, 1 pending`,
   Foundry `69 passed`, `checkUpgrades` OK (12 implementations, 3 manifests),
   `verifyDeployedBytecode` 10/10 active contracts, `auditLiveAuthority` 0 failures/3 warnings,
-  `checkAuditRefs` 19/19.
+  `checkAuditRefs` 19/19. Re-run 2026-12-15 after the exit-desk TWAP price-source tests:
+  Hardhat `679 passing, 2 pending`, Foundry `69 passed`, `checkAuditRefs` 20/20,
+  `guardMainnetDeploys` 15 manifests, live bytecode/authority unchanged (10/10, 0 failures/3
+  warnings).
 - **Periodic checkpoint publisher + operations monitor (2026-12-14):** ChronoNode now has a
   `checkpoint-publish` command (commits `f116cbb`, `c5f4742`, `898abce`, `f64f3a4`, `2992194`,
   `6167193`, `221bd85`, `2b27f39`, `c34d9ba`, `db708fb`: root cache, activity-index batching/prevout
