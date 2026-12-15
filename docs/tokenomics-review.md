@@ -1,6 +1,6 @@
 # Tokenomics review — live testnet and mainnet gates
 
-> **Scope:** live Arbitrum Sepolia hub reads on 2026-12-14, the contract constants, and the
+> **Scope:** live Arbitrum Sepolia hub reads on 2026-12-15, the contract constants, and the
 > economics/proposal docs. This is a review, not a governance proposal. The live testnet is a
 > rehearsal; mainnet values still need a vote and the audit.
 
@@ -8,20 +8,22 @@
 
 | Item | Live value |
 |---|---|
-| `totalSupply()` | **1,002,500 RESURGE** |
+| `totalSupply()` | **1,002,916 RESURGE** |
 | Token cap (`cap()`) | 1,000,000,000 RESURGE |
 | Bootstrap premint | **1,000,000 RESURGE** (0.1% of cap) |
 | — `ResurgeVesting` (4y linear, 1y cliff, timelock-owned) | 990,000 |
 | — test wallet `0x9922…EB1E` premint | 10,000 |
 | Distributor-minted (attested + v2 zk canary) | 2,500 |
-| `maxMintSupply` (distributor) | 500,000,000 |
-| Remaining distributor budget | 499,997,500 |
+| — cross-chain relay/CCIP E2E (2026-12-15, to bootstrap signer) | 416 (2 relay + 414 CCIP) |
+| Total distributor-minted / max | 2,916 / 500,000,000 |
+| Remaining distributor budget | 499,997,084 |
 | Burned | 0 |
 | Current test wallet balance | 12,500 (10,000 premint + 2,500 claims) |
+| Bootstrap signer balance | 416 (cross-chain E2E mints) |
 
 The premint is the only supply minted outside `RewardDistributor`; it happened before the minter
 role was handed over. The 990,000 vesting tokens delegate their votes to the bootstrap signer on
-testnet, so the signer controls **990,000 of 1,002,500 votes (98.8%)**. That is a testnet
+testnet, so the signer controls **990,000 of 1,002,916 votes (98.7%)**. That is a testnet
 convenience, not a mainnet model: the mainnet vesting must delegate to a governance-controlled
 multisig or timelock.
 
@@ -82,7 +84,7 @@ vote, and never ship the 1/s deploy default as the bootstrap rate.
 ### 4.3 Premint and governance centralization (high for mainnet, accepted on testnet)
 
 The live hub is not "no pre-mine": 1M was minted at deployment, 990k is vested, 10k went to the
-test wallet (which now holds 12.5k after claims), and the signer controls 98.8% of votes. The code is sound, but the README and
+test wallet (which now holds 12.5k after claims), and the signer controls 98.7% of votes. The code is sound, but the README and
 economics docs must disclose it; the mainnet vesting delegate must be a governance-controlled
 multisig, not the bootstrap signer.
 

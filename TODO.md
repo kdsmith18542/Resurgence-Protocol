@@ -150,7 +150,7 @@ Order: in-repo contract changes first, so the audit sees frozen code; sibling-re
    - [x] Disclose the 1,000,000 bootstrap premint (990,000 in `ResurgeVesting`, 10,000 test wallet)
      in README, economics and the tokenomics review; remove the “no pre-mine” claim.
    - [ ] Mainnet vesting delegate: governance-controlled multisig/timelock, not the bootstrap
-     signer (testnet signer currently controls 98.8% of votes). Proposal script/tests ready:
+     signer (testnet signer currently controls 98.7% of votes). Proposal script/tests ready:
      `scripts/proposeVestingDelegate.js` + `test/VestingDelegate.test.js` (local governance
      execution rehearsal passes; do not run on testnet yet because the bootstrap signer holds the
      quorum votes).

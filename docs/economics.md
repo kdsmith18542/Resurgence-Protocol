@@ -2,25 +2,26 @@
 
 > **Status: mixed. The core contracts and a testnet canary are deployed; the emission schedule,
 > pool budgets and mainnet values below are proposals. `[CODE]` = a value in the contracts today;
-> `[LIVE]` = an Arbitrum Sepolia read on 2026-12-14; `[PROPOSAL]` = not deployed. See
+> `[LIVE]` = an Arbitrum Sepolia read on 2026-12-15; `[PROPOSAL]` = not deployed. See
 > [`tokenomics-review.md`](tokenomics-review.md) for the soundness review.
 >
 > Nothing here has been audited for mainnet. Testnet values are rehearsal values, not an emission plan.
 
 ---
 
-## 0. Live testnet snapshot (2026-12-14)
+## 0. Live testnet snapshot (2026-12-15)
 
 | Item | Live value |
 |---|---|
-| `totalSupply()` / cap | 1,002,500 / 1,000,000,000 RESURGE |
+| `totalSupply()` / cap | 1,002,916 / 1,000,000,000 RESURGE |
 | Bootstrap premint | 1,000,000 (990,000 in `ResurgeVesting`, 10,000 test wallet premint) |
-| Distributor minted / max | 2,500 / 500,000,000 |
+| Distributor minted / max | 2,916 / 500,000,000 (2,500 canary claims + 2 relay + 414 CCIP E2E to bootstrap signer) |
 | Native pool | 0.25 RESURGE/s, 0 staked, `maxBoostBps=10000` (1x cap; launch policy executed 2026-12-14) |
 | Dead-coin pool (DEADTEST) | 0.001 RESURGE/s, 100 staked, 10% fee |
 | Claim controller caps | 10,000/wallet, 20,000/chain, 50,000 global per 1-day epoch |
 | zk canary | v2 checkpoint/SMT verifier; BTC reward 500, max claim 2,000, max epoch 10,000, min threshold 10, `zkProofEnabled=true` (testnet canary); real Groth16 proof/`ClaimMinted` 500 verified 2026-12-14 |
-| Governance votes | 990,000 delegated to the bootstrap signer (98.8% of 1,002,500) |
+| Cross-chain testnet rehearsal | Base Sepolia relay/CCIP wired 2026-12-15; 416 RESURGE minted to bootstrap signer `0x37eA…b911` (test wallet unchanged at 12,500) |
+| Governance votes | 990,000 delegated to the bootstrap signer (98.7% of 1,002,916) |
 
 The contract defaults are 100k/1M/1M per 7-day epoch; the live testnet was configured tighter.
 The live values are not the mainnet proposal. See [`tokenomics-review.md`](tokenomics-review.md)
@@ -36,8 +37,9 @@ at `scripts/deployResurgenceProtocol.js:58`) and revokes the deployer's `MINTER_
 and `TIMELOCK_ROLE` (`:190-195`). Every **reward** mint goes through one of the five
 `RewardDistributor` entry points below. The one exception is the **1,000,000 bootstrap premint**,
 minted directly by the deployer before the minter role was handed over; it is disclosed in §4.4.
-Live supply is 1,002,500 = 1,000,000 premint + 2,500 distributor mints (the last 500 is the v2
-Bitcoin canary claim recorded in [`testnet.md`](testnet.md)).
+Live supply is 1,002,916 = 1,000,000 premint + 2,916 distributor mints (2,500 canary claims,
+including the 500 v2 Bitcoin claim in [`testnet.md`](testnet.md), plus 2 relay and 414 CCIP E2E
+mints on 2026-12-15 to the bootstrap signer).
 
 | # | Entry point | Caller gate | Amount | Per-tx cap | Per-period cap |
 |---|---|---|---|---|---|
@@ -297,7 +299,7 @@ rehearsal moved the full 990,000 into `ResurgeVesting` at
 `0xC72576ba6f4B3032B9D5ed613026dDBd4781f291` and delegated its votes back to the bootstrap signer
 so the fast-cycle testnet governance keeps working (fund tx
 `0x82b7cd1f4238d26bc131fa69923e95360cf9620ffe7a11ddd10c4457da1f3671`). That gives the signer
-990,000 of 1,002,500 votes (98.8%) — a testnet convenience, not a mainnet model. The mainnet
+990,000 of 1,002,916 votes (98.7%) — a testnet convenience, not a mainnet model. The mainnet
 deployment repeats this with the production treasury as beneficiary and a governance-controlled
 multisig/timelock as delegate.
 
@@ -402,6 +404,6 @@ and any USD net figure: there is no USD price feed in the claim path.
   the default.
 - **[OPEN] Stakers have no claim on revenue; only inflation.** Whether that is acceptable is a
   governance question, not a bug. The legal characterization of RESURGE itself is not addressed here.
-- **[OPEN] Testnet governance is centralized.** The bootstrap signer controls 98.8% of votes via the
+- **[OPEN] Testnet governance is centralized.** The bootstrap signer controls 98.7% of votes via the
   vesting delegation. Mainnet must delegate to a governance-controlled multisig/timelock; do not
   carry the testnet delegation model forward.
