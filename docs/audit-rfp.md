@@ -61,14 +61,16 @@ Available evidence for the engagement:
   passing), `checkUpgrades`, `checkAuditRefs`, `verifyDeployedBytecode`, `auditLiveAuthority`,
   and the fail-closed `checkMainnetReadiness.js` (6 gates open). Evidence is in
   [`audit-scope.md`](audit-scope.md) §9 and [`testnet.md`](testnet.md).
-- Off-chain/runtime verification (2026-12-15): ChronoNode `6167193` (plus the `221bd85` SQLite busy-timeout fix deployed during cutover) workspace tests pass with both
-  default features and `--features zkvm` (including the SP1 integration suite), with fmt, clippy
-  `-D warnings`, `cargo audit`, and release build green; the audit cleanup cleared 12 of 14
-  ignored advisories (the last two are confined to the optional pinned SP1 3.4 proving stack and
-  are absent from the production binary). The deployed ChronoNode/BaaLS release binaries require
-  at most `GLIBC_2.38`/`GLIBC_2.39` and run on the Ubuntu 26.04 / glibc 2.43 Dedi and prlt hosts;
-  the upgraded ChronoNode binary also passed an isolated local-Bitcoin-Core RPC dry run
-  (`index-activity` for block 500000 produced the expected 7,879 leaves).
+- Off-chain/runtime verification (2026-12-15): ChronoNode `db708fb` (through cutover SQLite/proof
+  fixes `221bd85`, `2b27f39`, `c34d9ba`) workspace tests pass with both default features (289
+  tests) and `--features zkvm` (298 tests, including the SP1 integration suite), with fmt, clippy
+  `-D warnings`, `cargo audit`, and the release `--features zkvm` build green; the audit cleanup
+  cleared 12 of 14 ignored advisories (the last two are confined to the optional pinned SP1 3.4
+  proving stack and are absent from the production binary). The deployed ChronoNode/BaaLS release
+  binaries require at most `GLIBC_2.39` and run on the Ubuntu 26.04 / glibc 2.43 Dedi and prlt
+  hosts; the upgraded ChronoNode binary also passed an isolated local-Bitcoin-Core RPC dry run
+  (`index-activity` for block 500000 produced the expected 7,879 leaves), the live local-RPC
+  archive cutover, and a mock v2 proof smoke test at tip 980310/root `0x3ce7aaee…16c10c`.
 - Live testnet canary evidence: real non-mock Groth16 v2 claim, Safe-signed checkpoints
   (EIP-1271), freshness governance change, operations monitor, and signed two-indexer canary
   rehearsal. Testnet only; never treat testnet keys/funds as production.

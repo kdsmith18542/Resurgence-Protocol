@@ -32,17 +32,17 @@
       "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
       "leaves": 47090
     },
-    "binarySha256": "4a1b82053de9ef8f9a649f1fbf04b0a36cec9564c9d17956ad1af3246e8b2302",
+    "binarySha256": "bbb40c08710538fc4ed1871a42e936195de059806eea81db56ff372683138a1e",
     "hostGlibc": "2.43",
-    "binaryMaxGlibcSymbol": "GLIBC_2.38",
+    "binaryMaxGlibcSymbol": "GLIBC_2.39",
     "preingestBeforeDediCutover": {
       "source_chain_id": "bitcoin",
       "indexed_from_height": 980044,
-      "indexed_height": 980213,
-      "tip_hash": "0x000000000000000000016de332aa7f0fe450ba0d8a43bbf33b31eeec5ea10810",
-      "activity_root": "0x35de2a5de4d2c65768f5e114bbf49ad917edad2ea10a78487222349bf63628c5",
-      "leaves": 772192,
-      "note": "Independent Esplora pre-ingest/index completed 2026-12-15 while Dedi Bitcoin Core IBD awaits local-RPC cutover; tip hash cross-checked against mempool.space. Not yet final two-indexer evidence: refresh both indexers to the same Dedi tip after cutover and the 6h cycle."
+      "indexed_height": 980297,
+      "tip_hash": "0x00000000000000000000d92696ff4399c5a6cf15f65be42b8d0b2c8158551c3a",
+      "activity_root": "0x9534bc1af9ecf9e47586a8004a3cdd0c85876461e2948dc6d234e55cef5433b5",
+      "leaves": 1100242,
+      "note": "Independent Esplora catch-up/index advanced to 980297 on 2026-12-15 while Dedi finished cutover; not yet final two-indexer evidence. Extend from 980298 to the final Dedi cycle-end tip, force checkpoints on both BaaLS instances, and collect refreshed evidence."
     }
   },
   "evidence": "deployments/indexer-evidence-421614.json",

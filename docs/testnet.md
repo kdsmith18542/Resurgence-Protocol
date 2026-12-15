@@ -483,13 +483,16 @@ rose from 12,000 to 12,500 RESURGE.
   `0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91` — identical to Dedi's
   index and tip hash `0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307`.
 - **Pre-ingest while Dedi awaits local RPC (2026-12-15):** the second host upgraded to ChronoNode
-  `6167193` (`cafd2de7…7378`, later `221bd85`/`4a1b8205…2302` for the cutover SQLite fix) and
-  independently archived/indexed blocks 980044–980213 over
+  `6167193` (`cafd2de7…7378`, later `221bd85`/`2b27f39`/`c34d9ba`/`db708fb` for cutover fixes,
+  binary `bbb40c08…8a1e`) and independently archived/indexed blocks 980044–980213 over
   public Esplora, producing **772,192 leaves** and root
   `0x35de2a5d…3628c5` with tip hash
   `0x000000000000000000016de332aa7f0fe450ba0d8a43bbf33b31eeec5ea10810` (cross-checked against
   mempool.space). This is a pre-ingest state, not final `INDEXER_EVIDENCE`: both hosts must refresh
-  to the same Dedi local-RPC tip after cutover and the 6 h cycle.
+  to the same Dedi local-RPC tip after cutover and the 6 h cycle. While Dedi caught up, `prlt-vps`
+  advanced independently to `980297` (1,100,242 leaves, root `0x9534bc1a…f5433b5`, tip hash
+  `0x00000000000000000000d92696ff4399c5a6cf15f65be42b8d0b2c8158551c3a`); it will be extended to
+  the final cycle-end Dedi tip before collecting refreshed evidence.
 - **Fresh signed checkpoints:** Dedi BaaLS returned nonce 8 signed by the Safe (130-byte EIP-1271
   blob); `prlt-vps` BaaLS returned nonce 1 signed by its EOA (65-byte), 2 s timestamp skew.
   `scripts/collectIndexerEvidence.js` verified both signatures (Dedi via on-chain Safe
@@ -509,11 +512,11 @@ rose from 12,000 to 12,500 RESURGE.
 workstation (Ubuntu 24.04, glibc 2.39) and ran on Dedi (Ubuntu 26.04, glibc 2.43) after deploy:
 `baalsd` healthy on `127.0.0.1:18080` and `chrononode-cli index-activity`/`prove` executed there.
 Re-verified 2026-12-15 on the upgraded binaries: Dedi and prlt run Ubuntu 26.04 / glibc 2.43;
-ChronoNode `221bd85` (`4a1b8205…2302`) requires at most `GLIBC_2.38` and BaaLS `d431f51`
+ChronoNode `db708fb` (`bbb40c08…8a1e`) requires at most `GLIBC_2.39` and BaaLS `d431f51`
 (`25521a4c…4e76` on Dedi, `f0e3df6d…77f5` on prlt) requires at most `GLIBC_2.39`; both run live
-and prlt's Pearlite/nginx services remain active. ChronoNode `6167193` tests pass with both the
-default feature set and `--features zkvm` (including the SP1 integration suite); fmt, clippy
-`-D warnings`, `cargo audit`, and the release build are green.
+and prlt's Pearlite/nginx services remain active. ChronoNode `db708fb` tests pass with both the
+default feature set (289 tests) and `--features zkvm` (298 tests, including the SP1 integration
+suite); fmt, clippy `-D warnings`, `cargo audit`, and the release build are green.
 The refreshed v2 Bitcoin activity index covers blocks 980044–980056 (47,090 leaves, root
 `0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91`) with the Esplora
 pagination/prevout fix; the 32-bit v2 ELF on Dedi matches `sha256=88255a49…3bfb7e`. The index
@@ -625,11 +628,12 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   `checkAuditRefs` 19/19.
 - **Periodic checkpoint publisher + operations monitor (2026-12-14):** ChronoNode now has a
   `checkpoint-publish` command (commits `f116cbb`, `c5f4742`, `898abce`, `f64f3a4`, `2992194`,
-  `6167193`, `221bd85`: root cache, activity-index batching/prevout fast path, skip-path local checkpoint
-  refresh, single-pass `extra_data` parsing/canonicalization, and a dependency/audit cleanup
-  clearing 12 of 14 advisories; `221bd85` adds a 120 s SQLite busy timeout so the checkpoint
-  publisher waits out concurrent ingest transactions; current Dedi/prlt binary sha256
-  `4a1b8205…2302`, superseding `cafd2de7…7378`, `8a685dd1…47e9`, and `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
+  `6167193`, `221bd85`, `2b27f39`, `c34d9ba`, `db708fb`: root cache, activity-index batching/prevout
+  fast path, skip-path local checkpoint refresh, single-pass `extra_data` parsing/canonicalization,
+  dependency/audit cleanup clearing 12 of 14 advisories, SQLite WAL/busy-timeout/cache fixes,
+  read-before-write chain registration, and O(n)-memory `proof_from_leaves`; current Dedi/prlt
+  binary sha256 `bbb40c08…8a1e`, superseding `cafd2de7…7378`, `4a1b8205…2302`, `8a685dd1…47e9`,
+  and `b2c004b1…5b94`) that advances the activity index to the archive tip and posts the covered
   tip/root to BaaLS. On Dedi, `chrononode-resurge-checkpoint.service` + `.timer` run every 5 min
   with `--min-interval-seconds 240` and write
   `/var/lib/chrononode-resurge/data/bitcoin/latest_checkpoint.json`. Live timer runs published

@@ -1,13 +1,25 @@
 # ChronoNode local Bitcoin Core RPC cutover + canary backfill runbook (Dedi)
 
-> **Status (2026-12-15): local-RPC cutover executed.** Bitcoin Core finished IBD with
-> `blocks == headers == 980295`, `initialblockdownload=false`, `pruned=false`; preflight returned
-> `CUTOVER PREFLIGHT: READY`. The local-RPC configs were installed at 16:33 UTC, the follow-ingest
-> service resumed from `980057`, and the archive catch-up plus activity-index refresh and 6 h
-> clean cycle are in progress. `chrononode-cli` is `221bd85` (binary `4a1b8205…2302`), which adds
-> a 120 s SQLite busy timeout so the periodic checkpoint publisher can wait out a ~13 s ingest
-> block transaction instead of failing `database is locked`. `blocksonly=1`, `prune=0`, RPC
-> loopback `127.0.0.1:8332`. Never print RPC credentials.
+> **Status (2026-12-15): local-RPC cutover complete; 6 h clean cycle running.**
+> Bitcoin Core finished IBD with `blocks == headers == 980295`, `initialblockdownload=false`,
+> `pruned=false`; preflight returned `CUTOVER PREFLIGHT: READY`. The local-RPC configs were
+> installed at 16:33 UTC, follow-ingest resumed from `980057`, and archive catch-up completed at
+> 18:56:40 UTC. The activity index and signed checkpoint reached tip `980315` / nonce `258`
+> (1,181,109 leaves, root `0xab286ae6…98cd6b`) at 19:46:15 UTC; the mock v2 proof smoke test
+> passed (checkpoint nonce `255`, tip `980310`, root `0x3ce7aaee…16c10c`, 256 siblings, 130-byte
+> Safe signature); the 6 h clean-cycle monitor started at 19:47:51 UTC and ends at 01:47:51 UTC
+> Dec 16. Current deployed `chrononode-cli` is `db708fb` (release with `--features zkvm`, binary
+> `bbb40c08…8a1e`) and includes the cutover fixes below. `blocksonly=1`, `prune=0`, RPC loopback
+> `127.0.0.1:8332`. Never print RPC credentials.
+>
+> Cutover fixes landed while exercising the real index: `221bd85` raised SQLite busy_timeout to
+> 120 s; `2b27f39` replaced the 256n node-cache proof builder with O(n)-memory
+> `proof_from_leaves` (the old path reached 32 GiB RSS and was OOM-killed on 1.15M leaves);
+> `c34d9ba` enabled WAL, synchronous=NORMAL, temp_store=MEMORY and a 512 MiB default page cache
+> (Dedi ingest overrides `CHRONONODE_SQLITE_CACHE_KIB=2097152`); `db708fb` made `register_chain`
+> read-before-write so the periodic publisher no longer takes the writer lock at startup.
+> The dormancy-scan timer ran successfully at 17:59–18:01 UTC (3 watched addresses: 1 dormant,
+> 2 active) and is paused during the 6 h cycle to avoid SQLite read contention on the HDD host.
 
 ## Preconditions
 
@@ -41,7 +53,7 @@ RPC (~1 MB compressed archive per block) and `index-activity` for block 500000 p
 leaves, exactly matching the unique output + prevout address set from raw `getblock ... 3`.
 The temporary data directory was removed; live data/services were untouched. This was
 re-validated on 2026-12-15 with the then-deployed `6167193` binary (`cafd2de7…7378`, now
-superseded by cutover binary `221bd85` / `4a1b8205…2302`) in a fresh
+superseded by current cutover binary `db708fb` / `bbb40c08…8a1e`) in a fresh
 isolated data dir: 24 local-RPC blocks ingested in 35 s and block 500000 indexed to the same
 7,879 leaves (`root 0x4f4430a1…8337`), after which the temp dir was removed.
 
@@ -77,7 +89,7 @@ is independent of ingest.
    archive tip than the activity index.
 3. Advance the activity index through the archive tip (this uses archived blocks; new local-RPC
    blocks include prevout addresses). The existing 980044–980056 leaves were built from the
-   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `221bd85` (including `6167193`/`2992194`; binary sha256 `4a1b8205…2302`), which adds the SQLite busy timeout for concurrent publisher/ingest and skips
+   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `db708fb` (including `6167193`/`2992194`; binary sha256 `bbb40c08…8a1e`), which includes SQLite WAL/busy-timeout/cache and proof-memory fixes and skips
    UTXO fallback lookups when prevout addresses are present, parses transaction `extra_data` once
    and canonicalizes each wallet once, batches full-file saves, and refreshes local checkpoint
    evidence on skipped publisher runs; for a long backlog `--flush-every 10000` is recommended
