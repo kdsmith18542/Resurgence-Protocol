@@ -482,6 +482,13 @@ rose from 12,000 to 12,500 RESURGE.
   **47,090 leaves** and root
   `0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91` — identical to Dedi's
   index and tip hash `0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307`.
+- **Pre-ingest while Dedi awaits local RPC (2026-12-15):** the second host upgraded to ChronoNode
+  `6167193` (`cafd2de7…7378`) and independently archived/indexed blocks 980044–980213 over
+  public Esplora, producing **772,192 leaves** and root
+  `0x35de2a5d…3628c5` with tip hash
+  `0x000000000000000000016de332aa7f0fe450ba0d8a43bbf33b31eeec5ea10810` (cross-checked against
+  mempool.space). This is a pre-ingest state, not final `INDEXER_EVIDENCE`: both hosts must refresh
+  to the same Dedi local-RPC tip after cutover and the 6 h cycle.
 - **Fresh signed checkpoints:** Dedi BaaLS returned nonce 8 signed by the Safe (130-byte EIP-1271
   blob); `prlt-vps` BaaLS returned nonce 1 signed by its EOA (65-byte), 2 s timestamp skew.
   `scripts/collectIndexerEvidence.js` verified both signatures (Dedi via on-chain Safe

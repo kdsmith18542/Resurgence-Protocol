@@ -5,7 +5,7 @@
   "operator": "prlt-vps",
   "role": "testnet second independent BTC indexer/checkpoint signer rehearsal",
   "hostAlias": "prlt-vps",
-  "hostNotes": "Ubuntu 26.04, 4 vCPU, 7.6 GB RAM, 75 GB NVMe (72 GB ext4, ~67 GB free); also runs Pearlite pool/explorer services; testnet-only keys",
+  "hostNotes": "Ubuntu 26.04 / glibc 2.43, 4 vCPU, 7.6 GB RAM, 75 GB NVMe (72 GB ext4, ~65 GB free); also runs Pearlite pool/explorer and nginx services (untouched); testnet-only keys",
   "baals": {
     "service": "resurgence-baalsd.service",
     "loopbackPort": 18090,
@@ -19,7 +19,11 @@
     "service": "resurgence-chrononode-bitcoin.service",
     "binary": "/home/ubuntu/resurgence-indexer/bin/chrononode-cli",
     "dataDir": "/home/ubuntu/resurgence-indexer/chrononode",
-    "provider": ["https://mempool.space", "https://mempool.emzy.de", "https://blockstream.info"],
+    "provider": [
+      "https://mempool.space",
+      "https://mempool.emzy.de",
+      "https://blockstream.info"
+    ],
     "coverage": {
       "source_chain_id": "bitcoin",
       "indexed_from_height": 980044,
@@ -27,6 +31,18 @@
       "tip_hash": "0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307",
       "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
       "leaves": 47090
+    },
+    "binarySha256": "cafd2de79e7246157d60b7e67a67eefdce02ba56459b48297f2db9e524d77378",
+    "hostGlibc": "2.43",
+    "binaryMaxGlibcSymbol": "GLIBC_2.38",
+    "preingestBeforeDediCutover": {
+      "source_chain_id": "bitcoin",
+      "indexed_from_height": 980044,
+      "indexed_height": 980213,
+      "tip_hash": "0x000000000000000000016de332aa7f0fe450ba0d8a43bbf33b31eeec5ea10810",
+      "activity_root": "0x35de2a5de4d2c65768f5e114bbf49ad917edad2ea10a78487222349bf63628c5",
+      "leaves": 772192,
+      "note": "Independent Esplora pre-ingest/index completed 2026-12-15 while Dedi Bitcoin Core IBD awaits local-RPC cutover; tip hash cross-checked against mempool.space. Not yet final two-indexer evidence: refresh both indexers to the same Dedi tip after cutover and the 6h cycle."
     }
   },
   "evidence": "deployments/indexer-evidence-421614.json",

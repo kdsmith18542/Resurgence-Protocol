@@ -137,12 +137,13 @@ Before running readiness, refresh the two-indexer canary evidence. Once ingest r
 local RPC, Dedi's archive tip and activity root advance past the 980044–980056 canary snapshot, so
 the stored `deployments/indexer-evidence-421614.json` would sit behind the new backfill height.
 `validateEvidenceConsistency` requires the indexer snapshot tip to be at least the backfill
-height and, at an equal tip, identical tip hash and activity root. For this small canary range
-only, extend the `prlt-vps` archive/index from 980057 to the same new tip (public Esplora is
-acceptable for this bounded rehearsal range; never for production ingestion), force a fresh
-checkpoint on both BaaLS instances, and rerun `scripts/collectIndexerEvidence.js` to rewrite
-`deployments/indexer-evidence-421614.json`. Do not reuse the old 980056 evidence with a newer
-backfill file.
+height and, at an equal tip, identical tip hash and activity root. `prlt-vps` has already
+pre-ingested/indexed 980044–980213 (772,192 leaves, root `0x35de2a5d…3628c5`; record in
+`deployments/second-indexer-421614.json`), so after cutover extend only from 980214 to the same
+final Dedi tip (public Esplora is acceptable for this bounded rehearsal range; never for
+production ingestion). Force a fresh checkpoint on both BaaLS instances, and rerun
+`scripts/collectIndexerEvidence.js` to rewrite `deployments/indexer-evidence-421614.json`. Do not
+reuse the old 980056 evidence with a newer backfill file.
 
 Then run `checkMainnetReadiness.js` with `INDEXER_EVIDENCE` and
 `BACKFILL_EVIDENCE=deployments/backfill-evidence-421614.json`: gate 5 should pass for the canary
