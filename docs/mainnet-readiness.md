@@ -45,7 +45,8 @@
 3. **EIP-1271 Safe checkpoint signer.** `SP1DormancyVerifierV2.checkpointSigner` must be a
    contract with `getThreshold() >= 2` and `getOwners().length >= 3`, owned/configured by the
    governance multisig, not an EOA. `SUBMITTER_ADDRESS` must be supplied and must be a distinct
-   key/role (and never the exposed retired key `0x2016…a447`). Safe owners still need to sign
+   key/role (not the checkpoint Safe contract, not one of its owner keys, not the bootstrap
+   signer, and never the exposed retired key `0x2016…a447`). Safe owners still need to sign
    the EIP-712 `SafeMessage` wrapping the checkpoint digest and their signatures must be
    assembled into the Safe EIP-1271 format; the verifier already accepts arbitrary-length
    EIP-1271 blobs, and BaaLS now supports a Safe signing mode (`BAALS_CHECKPOINT_SAFE_ADDRESS`

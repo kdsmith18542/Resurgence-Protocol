@@ -178,6 +178,7 @@ async function main() {
   let dogeMin = 0;
   let productionThresholds = false;
   let submitter = null;
+  let checkpointSafeOwners = [];
   if (manifest) {
     const v2 = manifest.sp1DormancyVerifierV2;
     const rag = [
@@ -232,6 +233,7 @@ async function main() {
       );
       const threshold = Number(await safe.getThreshold().catch(() => 0));
       const owners = await safe.getOwners().catch(() => []);
+      checkpointSafeOwners = Array.isArray(owners) ? owners.map((o) => String(o).toLowerCase()) : [];
       if (threshold >= 2 && owners.length >= 3) pass(`checkpoint signer ${signer} is EIP-1271 Safe ${threshold}-of-${owners.length}`);
       else fail(`checkpoint signer contract ${signer} is not a >=2-of-3 Safe (threshold=${threshold}, owners=${owners.length})`);
     } else {
@@ -246,13 +248,18 @@ async function main() {
       fail(`SUBMITTER_ADDRESS is not a valid address: ${submitterRaw}`);
     } else {
       const submitterAddress = ethers.getAddress(submitterRaw);
-      if (submitterAddress.toLowerCase() === EXPOSED_RETIRED_SUBMITTER.toLowerCase()) {
+      const lowerSubmitter = submitterAddress.toLowerCase();
+      if (lowerSubmitter === EXPOSED_RETIRED_SUBMITTER.toLowerCase()) {
         fail(`claim submitter ${submitterAddress} is the exposed retired key; never reuse it`);
-      } else if (signer !== ethers.ZeroAddress && submitterAddress.toLowerCase() === signer.toLowerCase()) {
+      } else if (lowerSubmitter === BOOTSTRAP_SIGNER.toLowerCase()) {
+        fail(`claim submitter ${submitterAddress} is the bootstrap/deployer key; use a separate relayer key`);
+      } else if (signer !== ethers.ZeroAddress && lowerSubmitter === signer.toLowerCase()) {
         fail(`claim submitter ${submitterAddress} is the same key as the checkpoint signer`);
+      } else if (checkpointSafeOwners.includes(lowerSubmitter)) {
+        fail(`claim submitter ${submitterAddress} is an owner of checkpoint Safe ${signer}; use a separate relayer key`);
       } else {
         submitter = submitterAddress;
-        pass(`claim submitter ${submitter} is distinct from checkpoint signer ${signer}`);
+        pass(`claim submitter ${submitter} is distinct from checkpoint signer ${signer} and its owners`);
       }
     }
 
