@@ -273,3 +273,95 @@ describe("UniswapV3TwapPriceSource", function () {
     });
   });
 });
+
+describe("UniswapV3TwapPriceSource with BuybackBurner", function () {
+  const { upgrades } = require("hardhat");
+  const ETH = ethers.ZeroAddress;
+  const W = 1800;
+  const HOUR = 3600;
+  const Q128 = 2n ** 128n;
+  const E = (n) => ethers.parseEther(String(n));
+
+  let timelock, guardian, treasury, keeper;
+  let resurge, usdc, weth, router, factory, poolUW, poolWR, adapter, source, buyback;
+
+  async function setTwap(pool, tick, liq, history = W) {
+    await pool.setObservations(0, BigInt(tick) * BigInt(W), 0, (BigInt(W) * Q128) / liq, history);
+  }
+
+  beforeEach(async function () {
+    [, timelock, guardian, treasury, keeper] = await ethers.getSigners();
+    const ResurgeToken = await ethers.getContractFactory("ResurgeToken");
+    resurge = await upgrades.deployProxy(ResurgeToken, [timelock.address, E(1000000000)], { kind: "uups" });
+    const ERC20Mock = await ethers.getContractFactory("ERC20Mock");
+    usdc = await ERC20Mock.deploy("USD Coin (mock)", "USDC", 0);
+    weth = await ERC20Mock.deploy("Wrapped Ether (mock)", "WETH", 0);
+    const [u, w, r] = await Promise.all([usdc, weth, resurge].map((t) => t.getAddress()));
+
+    router = await (await ethers.getContractFactory("MockSwapRouter02")).deploy(r);
+    await resurge.connect(timelock).mint(await router.getAddress(), E(1000000)); // test setup only
+    await router.setRate(u, E(1)); // the market fills at the fair price
+    factory = await (await ethers.getContractFactory("MockUniswapV3Factory")).deploy();
+    await router.setFactory(await factory.getAddress());
+
+    const Pool = await ethers.getContractFactory("MockUniswapV3Pool");
+    poolUW = await Pool.deploy(u, w);
+    poolWR = await Pool.deploy(w, r);
+    await factory.setPool(u, w, 500, await poolUW.getAddress());
+    await factory.setPool(w, r, 3000, await poolWR.getAddress());
+    await setTwap(poolUW, 0, 10n ** 18n);
+    await setTwap(poolWR, 0, 10n ** 18n);
+
+    const usdcPath = ethers.solidityPacked(["address", "uint24", "address", "uint24", "address"], [u, 500, w, 3000, r]);
+    const ethPath = ethers.solidityPacked(["address", "uint24", "address"], [w, 3000, r]);
+    adapter = await (await ethers.getContractFactory("UniswapV3SwapAdapter")).deploy(
+      await router.getAddress(), w, r, [u, ETH], [usdcPath, ethPath]
+    );
+    source = await (await ethers.getContractFactory("UniswapV3TwapPriceSource")).deploy(
+      await adapter.getAddress(), [u, ETH], W, [await poolUW.getAddress(), await poolWR.getAddress()], [1n, 1n]
+    );
+
+    buyback = await upgrades.deployProxy(
+      await ethers.getContractFactory("BuybackBurner"),
+      [timelock.address, guardian.address, r, treasury.address],
+      { kind: "uups" }
+    );
+    await usdc.mint(await buyback.getAddress(), E(120));
+    await buyback.connect(timelock).configureAsset(u, true, E(50), HOUR, 100, 0);
+    await buyback.connect(timelock).setSwapAdapter(await adapter.getAddress());
+    await buyback.connect(timelock).setPriceSource(await source.getAddress());
+  });
+
+  it("sets the buy's minimum from the TWAP quote less the allowed slippage, then buys and burns", async function () {
+    const u = await usdc.getAddress();
+    const quote = await source.quoteResurgeOut(u, E(50));
+    expect(quote).to.equal(E(50));
+    const [amountIn, minOut] = await buyback.previewBuy(u);
+    expect(amountIn).to.equal(E(50));
+    expect(minOut).to.equal((quote * 9900n) / 10000n);
+
+    const supplyBefore = await resurge.totalSupply();
+    await expect(buyback.connect(keeper).buyAndBurn(u))
+      .to.emit(buyback, "BoughtAndBurned")
+      .withArgs(keeper.address, u, E(50), minOut, E(50), E(50));
+    expect(await resurge.totalSupply()).to.equal(supplyBefore - E(50));
+  });
+
+  it("stops buys while a route pool lacks history, and resumes once it has it", async function () {
+    const u = await usdc.getAddress();
+    await setTwap(poolWR, 0, 10n ** 18n, W - 1);
+    await expect(buyback.previewBuy(u)).to.be.revertedWithCustomError(source, "PriceSource_NotEnoughHistory");
+    await expect(buyback.connect(keeper).buyAndBurn(u)).to.be.revertedWithCustomError(
+      source,
+      "PriceSource_NotEnoughHistory"
+    );
+    await setTwap(poolWR, 0, 10n ** 18n);
+    await buyback.connect(keeper).buyAndBurn(u);
+  });
+
+  it("refuses a fill worse than the TWAP allows (a moved market)", async function () {
+    const u = await usdc.getAddress();
+    await router.setRate(u, E(0.98)); // 2% worse than the TWAP, slippage allowed is 1%
+    await expect(buyback.connect(keeper).buyAndBurn(u)).to.be.revertedWith("Too little received");
+  });
+});
