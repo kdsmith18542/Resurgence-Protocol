@@ -5,9 +5,11 @@
 > and a Base Sepolia spoke rehearsal (CrossChainSender
 > `0x13156b2d32C7bBaCccF1fb659B4CD3FDbE111d3B`, DEADBASE2 pool
 > `0xEDA3558a8Bc1524f6e98C23b347CF25ad3Be6B79`), deployed 2026-12-15 with the BaaLS relay watcher
-> enabled on Dedi. Mainnet CCIP/spokes remain **off** until a separate audit and relay-limits
-> proposal; this document is the target architecture, not a mainnet-live state. See
-> `docs/testnet.md` for the fresh-hub testnet rehearsal.
+> enabled on Dedi; both the relay path (`bridgeClaimRelay` → BaaLS `mintForRelay`) and the CCIP
+> path (`bridgeClaim` → `CrossChainReceiver`) were exercised end to end on 2026-12-15. Mainnet
+> CCIP/spokes remain **off** until a separate audit and relay-limits proposal; this document is
+> the target architecture, not a mainnet-live state. See `docs/testnet.md` for the fresh-hub
+> testnet rehearsal.
 
 **Decision locked**: Chainlink CCIP — hub on Arbitrum, spokes on Polygon/BSC/Base/Ethereum/Optimism/Avalanche.
 

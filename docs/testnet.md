@@ -542,7 +542,13 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   fee `0.017457362831677468 LINK`), CCIP message ID
   `0xfd15454b10a0f59ab269c7a51af19934986ed4d4576823f5be212e7059157dac`; sender gas limit raised
   from 200,000 to 500,000 (tx `0xfe87921b…a5abf5`) after the receiver `ccipReceive` simulation
-  estimated 199,251 gas. Delivery/readback recorded in
+  estimated 199,251 gas. Chainlink delivered the message on 2026-12-15
+  (`https://ccip.chain.link/msg/0xfd1545…157dac`): hub execution tx
+  `0x84f438a7c81baa68b22a53dd7683587268d43103064a3c47ce637ed5f39962fb` (block `337781626`, status
+  1, 366,610 gas), `RewardBridged` emitted for 414 RESURGE, `receiver.processedMessages[id]=true`,
+  and recipient balance rose exactly 414 RESURGE. Hub `totalResurgeMinted` is now `2,916`
+  (2,500 + 2 relay + 414 CCIP), supply `1,002,916`; the deployer signer holds 416 RESURGE
+  while the test wallet remains 12,500. Evidence in
   `deployments/base-spoke-e2e-421614.json`.
 - **Evidence / scripts:** `deployments/crosschain-hub-421614.json`,
   `deployments/crosschain-base-spoke-421614.json`, `deployments/base-spoke-e2e-421614.json`;
