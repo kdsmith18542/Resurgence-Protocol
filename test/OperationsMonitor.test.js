@@ -19,9 +19,13 @@ function healthySnapshot(overrides = {}) {
       indexed_height: 980100,
     },
     expectedSigner: "0x8F62d657bcE256aC5d383e226118F77cA9E4192F",
+    verifierOwner: "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+    expectedVerifierOwner: "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+    signerSafeThreshold: 2,
+    signerSafeOwnerCount: 3,
     onchainLatestNonce: "11",
     nonceLag: "3",
-    maxCheckpointAge: "3600",
+    maxCheckpointAge: "600",
     distributor: {
       totalResurgeMinted: MINTED.toString(),
       maxMintSupply: ethers.parseEther("500000000").toString(),
@@ -83,6 +87,36 @@ describe("Operations monitor evaluation", function () {
       mintedDeltaWarnWei: ethers.parseEther("1000"),
     });
     expect(r.alerts.map((a) => a.code)).to.include("MINTED_DELTA_WARN");
+  });
+
+  it("alerts on permissive freshness/lag, non-Safe signer, and verifier owner drift", function () {
+    let r = evaluateMonitorSnapshot(healthySnapshot({ maxCheckpointAge: "3600" }), {
+      expectedPremintWei: PREMINT,
+    });
+    expect(r.alerts.map((a) => a.code)).to.include("MAX_CHECKPOINT_AGE_TOO_PERMISSIVE");
+
+    r = evaluateMonitorSnapshot(healthySnapshot({ nonceLag: "1" }), {
+      expectedPremintWei: PREMINT,
+    });
+    expect(r.alerts.map((a) => a.code)).to.include("NONCE_LAG_TOO_LOW");
+
+    r = evaluateMonitorSnapshot(
+      healthySnapshot({ signerSafeThreshold: 1, signerSafeOwnerCount: 3 }),
+      { expectedPremintWei: PREMINT }
+    );
+    expect(r.alerts.map((a) => a.code)).to.include("CHECKPOINT_SIGNER_NOT_SAFE");
+
+    r = evaluateMonitorSnapshot(
+      healthySnapshot({ signerSafeThreshold: null, signerSafeOwnerCount: null }),
+      { expectedPremintWei: PREMINT }
+    );
+    expect(r.alerts.map((a) => a.code)).to.include("CHECKPOINT_SIGNER_NOT_SAFE");
+
+    r = evaluateMonitorSnapshot(
+      healthySnapshot({ verifierOwner: "0x1111111111111111111111111111111111111111" }),
+      { expectedPremintWei: PREMINT }
+    );
+    expect(r.alerts.map((a) => a.code)).to.include("VERIFIER_OWNER_MISMATCH");
   });
 
   it("fails closed when the checkpoint feed errors", function () {

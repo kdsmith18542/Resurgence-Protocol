@@ -25,7 +25,7 @@
 - [x] ResurgenceGovernance: OZ Governor + TimelockControl, block-based voting window, 4% quorum, 1,000 RESURGE threshold (deploy-script defaults)
 - [x] Cross-chain contracts: LayerZeroBridge, ResurgeBridgeToken, GovernanceHub, GovernanceSpokeChain (NOTE: LayerZero approach superseded — Phase 10 uses Chainlink CCIP instead; these contracts are reference only)
 
-### Tests (651 passing, 1 pending as of December 2026; Foundry 69 passed)
+### Tests (652 passing, 1 pending as of December 2026; Foundry 69 passed)
 - [x] ResurgeToken.test.js: ERC20Votes, ERC20Permit, ERC20Capped, burn, pausable, UUPS
 - [x] DeadCoinStakingPool.test.js: stake/unstake/claim, rewards, access control, pause, upgrade
 - [x] ResurgeStakingPool.test.js: boost, penalty, compound, delegation, access control, upgrade
@@ -102,7 +102,7 @@ Order: in-repo contract changes first, so the audit sees frozen code; sibling-re
    - [x] Document first-come `NonEvmStakingPool` registration; add an ownership proof when an oracle starts reading `getStaker`. Finding 17
    - [x] Storage-layout check (`scripts/checkUpgrades.js`) passes for every upgraded contract
 
-   Code, regression tests and the testnet upgrade are complete (Hardhat 651 passing/1 pending, Foundry 69/69, `scripts/checkUpgrades.js` green; governance execute tx `0xef7e6825…0333`).
+   Code, regression tests and the testnet upgrade are complete (Hardhat 652 passing/1 pending, Foundry 69/69, `scripts/checkUpgrades.js` green; governance execute tx `0xef7e6825…0333`).
 2. **Premint vesting (mainnet gate).** [x] Timelock-owned `ResurgeVesting` (four-year linear vest, one-year cliff) deployed and disclosed in `docs/economics.md`; the testnet rehearsal moved the 990,000 RESURGE from `0x37eA…b911` into `0xC72576ba6f4B3032B9D5ed613026dDBd4781f291` (fund tx `0x82b7cd1f…3671`), with the vesting votes delegated back so governance still reaches quorum. [x] `CANCELLER_ROLE` on the timelock is held by the governance contract, not an EOA (verified 2026-12-14). [ ] Repeat the deployment against the production treasury at mainnet launch
 3. **Attested path — Option A selected 2026-12-14.** Keep type-5 attested/oracle claims disabled on mainnet; zk v2 is the only public claim path; BaaLS submitter is relayer-only. Proposal tooling landed: `scripts/proposeAttestationResolution.js` + `scripts/lib/attestationResolution.js` (record-only governance anchor, submitter role/exposed-key preflight, local governance execution test). [ ] Adopt `RES-MAINNET-ATTESTATION-001` in `docs/attestation-signoff-resolution.md` via governance and save the real adoption record as `ATTESTATION_SIGNOFF` (gate 8). [ ] Keep any future signature-scheme change inside the EIP-712 digest when ML-DSA keys are introduced; on-chain BaaLS attestation-envelope verification is deferred unless a proven product need appears
 4. **Testnet spoke.** [ ] Redeploy one spoke (Base Sepolia) against the fresh hub and re-run the relay and CCIP E2E paths

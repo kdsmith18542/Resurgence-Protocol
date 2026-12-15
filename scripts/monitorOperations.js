@@ -11,10 +11,12 @@
  *
  * Exit 0 healthy, 1 alert(s), 2 configuration error. Set ALERT_WEBHOOK_URL to POST alerts.
  * Optional env:
- *   CHAIN=bitcoin, CHECKPOINT_FRESHNESS_WARN_SECONDS=600, MINTED_CAP_WARN_BPS=8000,
+ *   CHAIN=bitcoin, CHECKPOINT_FRESHNESS_WARN_SECONDS=600,
+ *   MAX_CHECKPOINT_AGE_CEILING_SECONDS=900, MIN_NONCE_LAG=3,
+ *   EXPECTED_VERIFIER_OWNER=<timelock>, MINTED_CAP_WARN_BPS=8000,
  *   MINTED_DELTA_WARN_WEI=<wei>, EXPECTED_PREMINT_WEI=<wei>, MONITOR_STATE_FILE=<path>,
  *   TOKEN_ADDRESS / DISTRIBUTOR_ADDRESS / NATIVE_POOL_ADDRESS / DORMANCY_CONTROLLER_ADDRESS,
- *   checkMainnetReadiness-compatible address variables are read from the newest deployment manifest.
+ *   V2_VERIFIER_ADDRESS (defaults come from the newest deployment manifest).
  */
 
 const fs = require("fs");
@@ -178,6 +180,33 @@ async function main() {
     feedError = e.message;
   }
 
+  let signerSafeThreshold = null;
+  let signerSafeOwnerCount = null;
+  try {
+    const signerCode =
+      expectedSigner && expectedSigner.toLowerCase() !== ethers.ZeroAddress.toLowerCase()
+        ? await provider.getCode(expectedSigner).catch(() => "0x")
+        : "0x";
+    if (signerCode && signerCode !== "0x") {
+      const safe = new ethers.Contract(
+        expectedSigner,
+        [
+          "function getThreshold() view returns (uint256)",
+          "function getOwners() view returns (address[])",
+        ],
+        provider
+      );
+      const [threshold, owners] = await Promise.all([
+        safe.getThreshold().catch(() => null),
+        safe.getOwners().catch(() => null),
+      ]);
+      if (threshold !== null) signerSafeThreshold = threshold.toString();
+      if (owners !== null) signerSafeOwnerCount = owners.length.toString();
+    }
+  } catch {
+    // Leave null fields so the pure evaluator fails closed with CHECKPOINT_SIGNER_NOT_SAFE.
+  }
+
   const stateFile = process.env.MONITOR_STATE_FILE || null;
   const state = readState(stateFile);
   const snapshot = {
@@ -185,6 +214,10 @@ async function main() {
     error: feedError,
     checkpoint: entry,
     expectedSigner,
+    verifierOwner: verifierOwner ?? null,
+    expectedVerifierOwner: process.env.EXPECTED_VERIFIER_OWNER || null,
+    signerSafeThreshold,
+    signerSafeOwnerCount,
     onchainLatestNonce: onchainLatestNonce.toString(),
     nonceLag: nonceLag.toString(),
     maxCheckpointAge: maxCheckpointAge.toString(),
@@ -203,6 +236,8 @@ async function main() {
   };
   const thresholds = {
     checkpointFreshnessWarnSeconds: Number(process.env.CHECKPOINT_FRESHNESS_WARN_SECONDS || 600),
+    maxCheckpointAgeCeilingSeconds: Number(process.env.MAX_CHECKPOINT_AGE_CEILING_SECONDS || 900),
+    minNonceLag: Number(process.env.MIN_NONCE_LAG || 3),
     mintedCapWarnBps: Number(process.env.MINTED_CAP_WARN_BPS || 8000),
     mintedDeltaWarnWei: toBigInt(process.env.MINTED_DELTA_WARN_WEI, null),
     expectedPremintWei: toBigInt(process.env.EXPECTED_PREMINT_WEI, ethers.parseEther("1000000")),
@@ -219,6 +254,10 @@ async function main() {
     onchainLatestNonce: onchainLatestNonce.toString(),
     nonceLag: nonceLag.toString(),
     maxCheckpointAge: maxCheckpointAge.toString(),
+    checkpointSignerSafe: {
+      threshold: signerSafeThreshold,
+      owners: signerSafeOwnerCount,
+    },
     checkpoint: entry && {
       nonce: entry.nonce,
       checkpoint_time: entry.checkpoint_time,

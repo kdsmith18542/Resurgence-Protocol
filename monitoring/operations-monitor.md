@@ -14,6 +14,10 @@ on-chain alerts. It is read-only and is intended to run every 5 minutes via cron
      or older than the on-chain `maxCheckpointAge`, is in the future, or has a different tip and
      covered height.
    - Compares the feed nonce with on-chain `latestNonce(chain)` and `nonceLag()`.
+   - Checks verifier trust configuration: alerts if `maxCheckpointAge()` exceeds
+     `MAX_CHECKPOINT_AGE_CEILING_SECONDS` (default 900), `nonceLag()` is below `MIN_NONCE_LAG`
+     (default 3), the checkpoint signer is not a readable >=2-of-3 Safe, or (when
+     `EXPECTED_VERIFIER_OWNER` is set) the V2 verifier owner drifts from the expected timelock.
 
 2. **Minted amounts**
    - Reads `RewardDistributor.totalResurgeMinted()` / `maxMintSupply()`, token `totalSupply()`,
@@ -30,9 +34,11 @@ on-chain alerts. It is read-only and is intended to run every 5 minutes via cron
 ## Configuration
 
 Required: `RPC_URL`. Useful env: `BAALS_URL` (default `http://127.0.0.1:18080`), `CHAIN`
-(default `bitcoin`), `CHECKPOINT_FRESHNESS_WARN_SECONDS` (default 600), `MINTED_CAP_WARN_BPS`
-(default 8000), `MINTED_DELTA_WARN_WEI`, `EXPECTED_PREMINT_WEI`, `MONITOR_STATE_FILE`,
-`ALERT_WEBHOOK_URL` (optional JSON POST on any alert), and address overrides
+(default `bitcoin`), `CHECKPOINT_FRESHNESS_WARN_SECONDS` (default 600),
+`MAX_CHECKPOINT_AGE_CEILING_SECONDS` (default 900), `MIN_NONCE_LAG` (default 3),
+`EXPECTED_VERIFIER_OWNER` (timelock address, recommended for production),
+`MINTED_CAP_WARN_BPS` (default 8000), `MINTED_DELTA_WARN_WEI`, `EXPECTED_PREMINT_WEI`,
+`MONITOR_STATE_FILE`, `ALERT_WEBHOOK_URL` (optional JSON POST on any alert), and address overrides
 `TOKEN_ADDRESS` / `DISTRIBUTOR_ADDRESS` / `NATIVE_POOL_ADDRESS` /
 `DORMANCY_CONTROLLER_ADDRESS` / `V2_VERIFIER_ADDRESS`.
 

@@ -30,6 +30,10 @@ function evaluateMonitorSnapshot(snapshot, thresholds = {}) {
   const mintedCapWarnBps = Number(thresholds.mintedCapWarnBps ?? 8000);
   const mintedDeltaWarnWei = toBigInt(thresholds.mintedDeltaWarnWei, null);
   const premintWei = toBigInt(thresholds.expectedPremintWei, toBigInt(snapshot.premintWei, null));
+  const maxCheckpointAgeCeilingSeconds = Number(
+    thresholds.maxCheckpointAgeCeilingSeconds ?? 900
+  );
+  const minNonceLag = toBigInt(thresholds.minNonceLag ?? 3, 3n);
 
   const alerts = [];
   const warnings = [];
@@ -42,6 +46,58 @@ function evaluateMonitorSnapshot(snapshot, thresholds = {}) {
   if (snapshot.error) {
     alert("RPC_OR_FEED_ERROR", snapshot.error);
     return { ok: false, alerts, warnings, info };
+  }
+
+  const maxAgeConfig = toBigInt(snapshot.maxCheckpointAge, null);
+  if (maxAgeConfig === null) {
+    alert("MAX_CHECKPOINT_AGE_READ_FAILED", "could not read verifier maxCheckpointAge");
+  } else if (
+    maxAgeConfig <= 0n ||
+    maxAgeConfig > BigInt(maxCheckpointAgeCeilingSeconds)
+  ) {
+    alert(
+      "MAX_CHECKPOINT_AGE_TOO_PERMISSIVE",
+      `maxCheckpointAge=${maxAgeConfig}s exceeds configured ceiling ${maxCheckpointAgeCeilingSeconds}s`
+    );
+  }
+  const nonceLagConfig = toBigInt(snapshot.nonceLag, null);
+  if (nonceLagConfig === null) {
+    alert("NONCE_LAG_READ_FAILED", "could not read verifier nonceLag");
+  } else if (nonceLagConfig < minNonceLag) {
+    alert(
+      "NONCE_LAG_TOO_LOW",
+      `nonceLag=${nonceLagConfig} is below minimum ${minNonceLag}`
+    );
+  }
+  if (snapshot.expectedVerifierOwner) {
+    const actualOwner = snapshot.verifierOwner;
+    if (
+      !actualOwner ||
+      String(actualOwner).toLowerCase() !== String(snapshot.expectedVerifierOwner).toLowerCase()
+    ) {
+      alert(
+        "VERIFIER_OWNER_MISMATCH",
+        `V2 verifier owner ${actualOwner || "unknown"} != expected ${snapshot.expectedVerifierOwner}`
+      );
+    }
+  }
+  if (
+    snapshot.signerSafeThreshold !== undefined ||
+    snapshot.signerSafeOwnerCount !== undefined
+  ) {
+    const safeThreshold = toBigInt(snapshot.signerSafeThreshold, null);
+    const safeOwners = toBigInt(snapshot.signerSafeOwnerCount, null);
+    if (safeThreshold === null || safeOwners === null) {
+      alert(
+        "CHECKPOINT_SIGNER_NOT_SAFE",
+        `checkpoint signer ${snapshot.expectedSigner || (snapshot.checkpoint && snapshot.checkpoint.signer) || "unknown"} is not a readable Safe (threshold=${snapshot.signerSafeThreshold}, owners=${snapshot.signerSafeOwnerCount})`
+      );
+    } else if (safeThreshold < 2n || safeOwners < 3n) {
+      alert(
+        "CHECKPOINT_SIGNER_NOT_SAFE",
+        `checkpoint signer Safe is ${safeThreshold}-of-${safeOwners}; production requires >=2-of-3`
+      );
+    }
   }
 
   const cp = snapshot.checkpoint;
