@@ -9,6 +9,8 @@
  */
 
 const hre = require("hardhat");
+const { isMainnetChainId } = require("./guardMainnetDeploys");
+const { assertNotMainnet } = require("./lib/governanceGuard");
 const STATE = ["Pending", "Active", "Canceled", "Defeated", "Succeeded", "Queued", "Expired", "Executed"];
 const log = (m) => console.log(`[claim-policy] ${m}`);
 
@@ -37,6 +39,12 @@ function policy() {
 }
 
 async function main() {
+  const network = await hre.ethers.provider.getNetwork();
+  assertNotMainnet({
+    mainnet: isMainnetChainId(network.chainId),
+    script: "proposeClaimPolicy",
+    reason: "it applies the testnet canary claim policy; mainnet policies use the audited production parameters",
+  });
   const [signer] = await hre.ethers.getSigners();
   const gov = await hre.ethers.getContractAt("ResurgenceGovernance", GOVERNANCE, signer);
   const registry = await hre.ethers.getContractAt("LegacyClaimRegistry", REGISTRY, signer);

@@ -10,6 +10,8 @@
  *   STEP=3  PROPOSAL_ID=<id> npx hardhat run ...  --network arbitrumSepolia              # queue+execute
  */
 const hre = require("hardhat");
+const { isMainnetChainId } = require("./guardMainnetDeploys");
+const { assertNotMainnet } = require("./lib/governanceGuard");
 
 const GOVERNANCE_ADDRESS  = process.env.GOVERNANCE_ADDRESS || "0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3";
 const REWARD_DISTRIBUTOR  = process.env.REWARD_DISTRIBUTOR_ADDRESS || "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8";
@@ -20,6 +22,12 @@ const STATE_NAMES = ["Pending","Active","Canceled","Defeated","Succeeded","Queue
 function log(msg) { console.log(`[${new Date().toISOString().slice(0,19).replace("T"," ")}] ${msg}`); }
 
 async function main() {
+  const network = await hre.ethers.provider.getNetwork();
+  assertNotMainnet({
+    mainnet: isMainnetChainId(network.chainId),
+    script: "proposeRelayMinterRole",
+    reason: "mainnet keeps the BaaLS submitter relayer-only without a single-EOA RELAY_MINTER_ROLE (Option A)",
+  });
   const [signer] = await hre.ethers.getSigners();
   const step = parseInt(process.env.STEP || "1");
   const proposalId = process.env.PROPOSAL_ID ? BigInt(process.env.PROPOSAL_ID) : null;

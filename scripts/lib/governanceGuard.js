@@ -9,6 +9,16 @@
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const ZERO_ADDRESS_RE = /^0x0{40}$/i;
 
+function assertNotMainnet({ mainnet, script, reason }) {
+  if (!script) throw new Error("script name is required");
+  if (mainnet) {
+    throw new Error(
+      `Refusing mainnet: ${script} is testnet-only${reason ? ` (${reason})` : ""}`
+    );
+  }
+  return true;
+}
+
 function requireMainnetEnvAddresses({ mainnet, env = process.env, keys }) {
   if (!Array.isArray(keys) || keys.length === 0) {
     throw new Error("keys must be a non-empty array of environment variable names");
@@ -37,4 +47,4 @@ function requireMainnetEnvAddresses({ mainnet, env = process.env, keys }) {
   return result;
 }
 
-module.exports = { requireMainnetEnvAddresses };
+module.exports = { assertNotMainnet, requireMainnetEnvAddresses };

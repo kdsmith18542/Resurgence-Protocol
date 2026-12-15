@@ -1,15 +1,26 @@
 const { expect } = require("chai");
-const { requireMainnetEnvAddresses } = require("../scripts/lib/governanceGuard");
+const { assertNotMainnet, requireMainnetEnvAddresses } = require("../scripts/lib/governanceGuard");
 
 describe("Governance mainnet address guard", function () {
   const address = "0x1111111111111111111111111111111111111111";
 
-  it("allows testnet scripts without explicit production overrides", function () {
+  it("allows testnet scripts and refuses testnet-only scripts on mainnet", function () {
     expect(requireMainnetEnvAddresses({
       mainnet: false,
       env: {},
       keys: ["GOVERNANCE_ADDRESS", "TOKEN_ADDRESS"],
     })).to.deep.equal({});
+    expect(assertNotMainnet({
+      mainnet: false,
+      script: "proposeZkCanary",
+      reason: "testnet only",
+    })).to.equal(true);
+    expect(() => assertNotMainnet({
+      mainnet: true,
+      script: "proposeZkCanary",
+      reason: "testnet only",
+    })).to.throw("Refusing mainnet: proposeZkCanary is testnet-only (testnet only)");
+    expect(() => assertNotMainnet({ mainnet: true })).to.throw("script name is required");
   });
 
   it("requires explicit valid non-zero addresses on mainnet", function () {

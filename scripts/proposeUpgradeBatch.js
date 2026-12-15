@@ -19,6 +19,8 @@ const fs = require("fs");
 const path = require("path");
 const { execSync } = require("child_process");
 const hre = require("hardhat");
+const { isMainnetChainId } = require("./guardMainnetDeploys");
+const { assertNotMainnet } = require("./lib/governanceGuard");
 
 const log = (m) => console.log(`[upgrade-batch] ${m}`);
 const STATE = ["Pending", "Active", "Canceled", "Defeated", "Succeeded", "Queued", "Expired", "Executed"];
@@ -81,6 +83,12 @@ function calls(manifest) {
 }
 
 async function main() {
+  const network = await hre.ethers.provider.getNetwork();
+  assertNotMainnet({
+    mainnet: isMainnetChainId(network.chainId),
+    script: "proposeUpgradeBatch",
+    reason: "the round-1 batch hard-codes the testnet proxy addresses",
+  });
   const [signer] = await hre.ethers.getSigners();
   const gov = await hre.ethers.getContractAt("ResurgenceGovernance", GOVERNANCE, signer);
   const step = process.env.STEP || "deploy";

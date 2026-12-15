@@ -13,6 +13,8 @@
  */
 
 const hre = require("hardhat");
+const { isMainnetChainId } = require("./guardMainnetDeploys");
+const { assertNotMainnet } = require("./lib/governanceGuard");
 const STATE = ["Pending", "Active", "Canceled", "Defeated", "Succeeded", "Queued", "Expired", "Executed"];
 const log = (m) => console.log(`[zk-disable] ${m}`);
 
@@ -26,6 +28,12 @@ const FIELDS = [
 ];
 
 async function main() {
+  const network = await hre.ethers.provider.getNetwork();
+  assertNotMainnet({
+    mainnet: isMainnetChainId(network.chainId),
+    script: "proposeZkDisable",
+    reason: "it targets the retired v1 testnet entry point; mainnet zk v2 has its own version gate",
+  });
   const [signer] = await hre.ethers.getSigners();
   const gov = await hre.ethers.getContractAt("ResurgenceGovernance", GOVERNANCE, signer);
   const registry = await hre.ethers.getContractAt("LegacyClaimRegistry", REGISTRY, signer);

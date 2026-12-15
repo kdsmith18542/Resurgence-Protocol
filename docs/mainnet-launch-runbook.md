@@ -2,8 +2,10 @@
 
 > **Status: NOT READY.** This is the ordered launch procedure for when the gates in
 > [`mainnet-readiness.md`](mainnet-readiness.md) are evidenced and the external audit is complete.
-> Deploy scripts refuse mainnet, and `scripts/checkMainnetReadiness.js` exits non-zero until every
-> gate has real evidence. Nothing in this runbook authorizes a mainnet deployment today.
+> Testnet-only scripts refuse mainnet, hub/vesting deploy scripts require the explicit post-gate
+> opt-in `ALLOW_MAINNET_DEPLOY=1` (vesting also requires explicit production addresses and a
+> governance-controlled delegate), and `scripts/checkMainnetReadiness.js` exits non-zero until
+> every gate has real evidence. Nothing in this runbook authorizes a mainnet deployment today.
 
 ## 0. Preconditions (all required before any mainnet transaction)
 
@@ -22,9 +24,12 @@
 ## 1. Deploy the hub and vesting
 
 1. Deploy the hub with the production timelock floor (2 days) enforced by
-   `scripts/lib/timelockDelay.js`; verify `getMinDelay() >= 172800`.
+   `scripts/lib/timelockDelay.js`; verify `getMinDelay() >= 172800`. Mainnet deployment requires
+   the explicit post-gate opt-in (`ALLOW_MAINNET_DEPLOY=1`).
 2. Deploy `ResurgeVesting` for the 990,000 premint, timelock-owned; transfer authority to the
-   timelock/governance and revoke deployer roles.
+   timelock/governance and revoke deployer roles. Mainnet requires `ALLOW_MAINNET_DEPLOY=1`,
+   explicit `VESTING_TOKEN`/`VESTING_TIMELOCK`, and a deployed governance-controlled
+   `VESTING_DELEGATE` distinct from the deployer signer (the script refuses mainnet otherwise).
 3. Vote the governance vesting delegate (`ResurgeVesting.delegate(governanceDelegate)`) to a
    governance-controlled multisig/timelock — **not** the bootstrap signer. Record the proposal
    and tx; verify `ResurgeToken.delegates(vesting)`.

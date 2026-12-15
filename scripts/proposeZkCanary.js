@@ -14,6 +14,8 @@
  */
 
 const hre = require("hardhat");
+const { isMainnetChainId } = require("./guardMainnetDeploys");
+const { assertNotMainnet } = require("./lib/governanceGuard");
 const STATE = ["Pending", "Active", "Canceled", "Defeated", "Succeeded", "Queued", "Expired", "Executed"];
 const log = (m) => console.log(`[zk-canary] ${m}`);
 
@@ -42,6 +44,12 @@ function policy() {
 }
 
 async function main() {
+  const network = await hre.ethers.provider.getNetwork();
+  assertNotMainnet({
+    mainnet: isMainnetChainId(network.chainId),
+    script: "proposeZkCanary",
+    reason: "it enables the retired v1 testnet verifier; mainnet uses SP1DormancyVerifierV2 only",
+  });
   const [signer] = await hre.ethers.getSigners();
   const gov = await hre.ethers.getContractAt("ResurgenceGovernance", GOVERNANCE, signer);
   const registry = await hre.ethers.getContractAt("LegacyClaimRegistry", REGISTRY, signer);

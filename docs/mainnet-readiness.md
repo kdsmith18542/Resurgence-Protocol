@@ -103,8 +103,10 @@
    on a no-code SP1 verifier, a short timelock delay, or a shared/exposed submitter key; the first
    testnet V2 deployment inherited a no-code SP1 address from the retired v1 deployment and was
    repaired through `scripts/fixZkV2Sp1Verifier.js`.)
-10. **No mainnet deployment before all gates.** Deploy scripts refuse mainnet; readiness script
-    exits non-zero until evidence is supplied.
+10. **No mainnet deployment before all gates.** Testnet-only scripts refuse mainnet, hub/vesting
+    deployment scripts require the explicit post-gate `ALLOW_MAINNET_DEPLOY=1` opt-in (vesting
+    also requires explicit production addresses and a governance-controlled delegate), and the
+    readiness script exits non-zero until evidence is supplied.
 
 See [`mainnet-launch-runbook.md`](mainnet-launch-runbook.md) for the ordered post-gate launch
 procedure and [`production-decision-register.md`](production-decision-register.md) for the

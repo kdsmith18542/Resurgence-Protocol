@@ -153,9 +153,10 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 npx hardhat run scripts/deployResurgenceProtocol.js --network arbitrumSepolia
 ```
 
-### Arbitrum Mainnet (hub chain)
+### Arbitrum Mainnet (hub chain — blocked until readiness gates pass)
 ```bash
-npx hardhat run scripts/deployResurgenceProtocol.js --network arbitrum
+# Refuses to run without the explicit post-gate opt-in:
+ALLOW_MAINNET_DEPLOY=1 npx hardhat run scripts/deployResurgenceProtocol.js --network arbitrum
 ```
 
 ### Spoke chains (after hub is deployed)

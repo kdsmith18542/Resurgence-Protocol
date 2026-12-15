@@ -1,10 +1,17 @@
 const hre = require("hardhat");
 const { upgrades } = require("hardhat");
+const { isMainnetChainId } = require("./guardMainnetDeploys");
 const { resolveTimelockDelay } = require("./lib/timelockDelay");
 const { resolveGovernanceTiming, formatGovernanceTiming } = require("./lib/governanceTiming");
 const { assertTrustModel } = require("./lib/trustModel");
 
 async function main() {
+  const network = await hre.ethers.provider.getNetwork();
+  if (isMainnetChainId(network.chainId) && process.env.ALLOW_MAINNET_DEPLOY !== "1") {
+    throw new Error(
+      "Refusing mainnet: set ALLOW_MAINNET_DEPLOY=1 only after the mainnet readiness gates pass and the launch runbook is approved"
+    );
+  }
   const [deployer] = await hre.ethers.getSigners();
 
   console.log("Deploying contracts with the account:", deployer.address);
