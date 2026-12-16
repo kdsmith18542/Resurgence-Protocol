@@ -64,6 +64,7 @@ function validateLiveVestingDelegate({
   delegate,
   bootstrapSigner = BOOTSTRAP_SIGNER,
   expectedDelegate = null,
+  timelock = null,
   isContract = false,
 }) {
   if (!delegate || delegate.toLowerCase() === "0x" + "0".repeat(40)) {
@@ -78,6 +79,14 @@ function validateLiveVestingDelegate({
     const expected = normalizeAddress(expectedDelegate, "GOVERNANCE_DELEGATE");
     if (address.toLowerCase() !== expected.toLowerCase()) {
       throw new Error(`vesting votes delegate is ${address}; expected governance delegate ${expected}`);
+    }
+  } else if (timelock !== null && timelock !== undefined && timelock !== "") {
+    const timelockAddress = normalizeAddress(timelock, "timelock");
+    if (address.toLowerCase() !== timelockAddress.toLowerCase()) {
+      throw new Error(
+        `vesting votes delegate is ${address}, not the timelock ${timelockAddress}; ` +
+          "set GOVERNANCE_DELEGATE to explicitly approve a separate governance-controlled multisig"
+      );
     }
   }
   if (!isContract) {

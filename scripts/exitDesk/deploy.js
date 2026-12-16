@@ -46,6 +46,11 @@ const log = (m) => console.log(`[exitdesk] ${m}`);
 async function main() {
   const network = await hre.ethers.provider.getNetwork();
   const chainId = Number(network.chainId);
+  if (SEND && [1, 10, 56, 137, 8453, 42161, 43114].includes(chainId) && process.env.ALLOW_MAINNET_DEPLOY !== "1") {
+    throw new Error(
+      "Refusing mainnet deploy: set ALLOW_MAINNET_DEPLOY=1 only after the mainnet readiness gates pass and the exit-desk audit/launch values are approved"
+    );
+  }
   const paramsPath = PARAMS_BY_CHAIN[chainId];
 
   if (!paramsPath) {

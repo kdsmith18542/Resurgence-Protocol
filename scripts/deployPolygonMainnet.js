@@ -4,6 +4,12 @@ const { resolveTimelockDelay } = require("./lib/timelockDelay");
 const { resolveGovernanceTiming, formatGovernanceTiming } = require("./lib/governanceTiming");
 
 async function main() {
+  const { chainId: deployChainId } = await ethers.provider.getNetwork();
+  if ([1, 10, 56, 137, 8453, 42161, 43114].includes(Number(deployChainId)) && process.env.ALLOW_MAINNET_DEPLOY !== "1") {
+    throw new Error(
+      "Refusing mainnet: set ALLOW_MAINNET_DEPLOY=1 only after the mainnet readiness gates pass and the launch runbook is approved"
+    );
+  }
   const [deployer] = await ethers.getSigners();
   console.log("Deploying Resurgence Protocol to Polygon Mainnet with:", deployer.address);
   console.log("Balance:", ethers.formatEther(await ethers.provider.getBalance(deployer.address)), "MATIC\n");
@@ -141,6 +147,7 @@ async function main() {
 
   await timelock.revokeRole(PROPOSER_ROLE, deployer.address);
   await timelock.revokeRole(EXECUTOR_ROLE, deployer.address);
+  await timelock.revokeRole(CANCELLER_ROLE, deployer.address);
   console.log("   Deployer roles revoked from Timelock");
 
   const DEFAULT_ADMIN_ROLE = await token.DEFAULT_ADMIN_ROLE();

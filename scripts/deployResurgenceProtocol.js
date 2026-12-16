@@ -156,10 +156,13 @@ async function main() {
   const EXECUTOR_ROLE = await timelockController.EXECUTOR_ROLE();
   const DEFAULT_ADMIN_ROLE = await timelockController.DEFAULT_ADMIN_ROLE();
 
+  const CANCELLER_ROLE = await timelockController.CANCELLER_ROLE();
   await timelockController.grantRole(PROPOSER_ROLE, await resurgenceGovernance.getAddress());
   await timelockController.grantRole(EXECUTOR_ROLE, await resurgenceGovernance.getAddress());
+  await timelockController.grantRole(CANCELLER_ROLE, await resurgenceGovernance.getAddress());
   await timelockController.revokeRole(PROPOSER_ROLE, deployer.address);
   await timelockController.revokeRole(EXECUTOR_ROLE, deployer.address);
+  await timelockController.revokeRole(CANCELLER_ROLE, deployer.address);
   console.log("   Governance is now proposer and executor");
   console.log("");
 

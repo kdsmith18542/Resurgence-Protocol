@@ -42,7 +42,7 @@ export default function DocsPage() {
       <section id="how-staking-works" className="mb-12">
         <h2 className="text-2xl font-bold mb-4 border-b border-gray-700 pb-2">How Staking Works</h2>
         <ol className="list-decimal list-inside space-y-3 text-gray-300">
-          <li><strong>Browse pools</strong> — Each pool represents one supported dead coin. The APR shown is token-denominated (RESURGE per year as a % of the RESURGE-equivalent stake) — it is not a USD yield. It varies by reward rate and total staked.</li>
+          <li><strong>Browse pools</strong> — Each pool represents one supported dead coin. Rewards are shown as RESURGE paid per day and shared by all stakers in the pool — not a USD yield or a guaranteed percentage return. They vary by the governance-set reward rate and total staked.</li>
           <li><strong>Approve</strong> — Before staking, approve the pool contract to transfer your dead coin tokens.</li>
           <li><strong>Stake</strong> — Deposit dead coin tokens. Rewards begin accruing per-second immediately.</li>
           <li><strong>Earn</strong> — RESURGE rewards accumulate every second, proportional to your share of the pool.</li>
@@ -73,8 +73,7 @@ export default function DocsPage() {
         </p>
         <ProtocolFeeNotice />
         <p className="text-gray-400 text-sm mt-3">
-          The fee rate is a governance parameter (default 10%, hard-capped at 30% by the pool contract). Pool APRs on
-          this site are gross, token-denominated rates — they do not account for the fee and are not USD returns.
+          The fee rate is a governance parameter (default 10%, hard-capped at 30% by the pool contract). Pool reward rates on this site are shown as gross RESURGE-per-day amounts shared by stakers — they do not account for the fee and are not USD returns.
         </p>
       </section>
 
@@ -153,9 +152,9 @@ export default function DocsPage() {
           <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Emission Model</h3>
           <ul className="space-y-2 text-gray-300 text-sm">
             <li>Each staking pool has an independent <code className="bg-gray-700 px-1 rounded">rewardRatePerSecond</code> set by governance.</li>
-            <li>Rates can be adjusted dynamically based on TVL and RESURGE price oracle data (Chainlink).</li>
+            <li>Reward rates are set by governance through the timelock.</li>
             <li>The RewardDistributor enforces a global <code className="bg-gray-700 px-1 rounded">maxMintSupply</code> cap.</li>
-            <li>Higher RESURGE price → higher emission multiplier (up to 2×), rewarding early adopters.</li>
+            <li>An optional Chainlink price multiplier (up to 2×) exists in the distributor contract, but is disabled after initialization on the current deployment.</li>
           </ul>
         </div>
 
@@ -173,7 +172,7 @@ export default function DocsPage() {
           <li>✅ <strong>AccessControl</strong> — role-based permissions on all sensitive functions</li>
           <li>✅ <strong>Checks-Effects-Interactions</strong> pattern throughout</li>
           <li>✅ <strong>Oracle staleness checks</strong> — Chainlink price data validated before use</li>
-          <li>✅ <strong>656 Hardhat + 69 Foundry tests</strong> including fuzz / randomized invariant tests</li>
+          <li>✅ <strong>679 Hardhat (2 pending fork tests) + 69 Foundry tests</strong> including fuzz / randomized invariant tests</li>
         </ul>
 
         <div className="bg-yellow-900/20 border border-yellow-700/40 rounded-xl p-4 mt-4">

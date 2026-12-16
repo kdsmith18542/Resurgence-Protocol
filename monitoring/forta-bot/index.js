@@ -3,7 +3,7 @@
  *
  * Monitors for suspicious or critical on-chain activity:
  *  - Reentrancy attack signatures (failed txs with reentrancy revert)
- *  - Unauthorized upgrade attempts
+ *  - Contract upgrade events (all reported for operator review)
  *  - Abnormally large single-block reward claims
  *  - Admin role changes not originating from the Timelock
  *
@@ -65,7 +65,7 @@ async function handleTransaction(txEvent) {
       const newImpl = ethers.getAddress("0x" + log.topics[1].slice(26));
       findings.push(
         Finding.fromObject({
-          name: "Contract Upgraded",
+          name: "Contract Upgraded (review authorization)",
           description: `Proxy at ${log.address} upgraded to implementation ${newImpl}`,
           alertId: "RESURGE-UPGRADE-1",
           severity: FindingSeverity.High,

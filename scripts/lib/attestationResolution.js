@@ -133,14 +133,22 @@ function validateAttestationSignoff(text) {
   if (isPlaceholder(txField)) {
     throw new Error("ATTESTATION_SIGNOFF has no completed 'Vote / execution transactions' record");
   }
-  const txHashes = txField.match(/0x[0-9a-fA-F]{64}/g) || [];
+  const txHashes = (txField.match(/0x[0-9a-fA-F]{64}/g) || []).filter(
+    (h) => !/^0x0{64}$/i.test(h)
+  );
   if (txHashes.length === 0) {
     throw new Error(
-      "ATTESTATION_SIGNOFF vote/execution record must include at least one real 32-byte tx/proposal hash"
+      "ATTESTATION_SIGNOFF vote/execution record must include at least one non-zero 32-byte tx/proposal hash"
     );
   }
   const date = adoptionField(text, "Date (UTC)");
-  if (isPlaceholder(date) || !/\d{4}-\d{2}-\d{2}/.test(date)) {
+  const dateMatch = date ? date.match(/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)?/) : null;
+  if (
+    isPlaceholder(date) ||
+    !dateMatch ||
+    Number.isNaN(Date.parse(dateMatch[0])) ||
+    !/^(19|20|21)\d{2}-\d{2}-\d{2}/.test(dateMatch[0])
+  ) {
     throw new Error("ATTESTATION_SIGNOFF has no valid ISO 'Date (UTC)' adoption timestamp");
   }
   return {

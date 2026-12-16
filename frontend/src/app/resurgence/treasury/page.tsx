@@ -238,8 +238,20 @@ export default function TreasuryPage() {
             </section>
           )}
 
-          {/* Honest empty state */}
-          {!hasFeeData && (
+          {/* Unreachable / unconfigured subgraph: unknown, not zero */}
+          {!data && (
+            <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+              <h2 className="text-lg font-semibold text-ink mb-3">Treasury data unavailable</h2>
+              <p className="text-gray-400 text-sm">
+                The subgraph is unreachable or not configured, so treasury totals and fee events are
+                unknown here — not zero. Check the explorer or the on-chain{' '}
+                <code className="bg-gray-700 px-1 rounded text-gray-300">ProtocolFeePaid</code> logs.
+              </p>
+            </div>
+          )}
+
+          {/* Honest empty state when the subgraph responded but has no fee events */}
+          {data && !hasFeeData && (
             <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
               <h2 className="text-lg font-semibold text-ink mb-3">No indexed treasury fees yet</h2>
               <div className="bg-gray-900/50 rounded-lg p-5 border border-gray-700/60 text-center">

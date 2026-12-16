@@ -12,10 +12,12 @@ const SPOKE_SUBGRAPH_URLS: Record<number, string | undefined> = {
 };
 
 export function getSubgraphUrl(chainId?: number): string | null {
-  if (chainId && SPOKE_SUBGRAPH_URLS[chainId]) return SPOKE_SUBGRAPH_URLS[chainId]!;
+  if (chainId && chainId in SPOKE_SUBGRAPH_URLS) {
+    return SPOKE_SUBGRAPH_URLS[chainId] || null;
+  }
   if (HUB_SUBGRAPH_URL) return HUB_SUBGRAPH_URL;
-  if (typeof window !== 'undefined') return '/api/subgraph';
-  return 'http://localhost:3000/api/subgraph';
+  if (typeof window !== 'undefined') return '/api/subgraph?demo=1';
+  return 'http://localhost:3000/api/subgraph?demo=1';
 }
 
 interface SubgraphResponse<T> {

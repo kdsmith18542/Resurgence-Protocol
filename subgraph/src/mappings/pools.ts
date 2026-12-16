@@ -1,4 +1,5 @@
 import {
+  StakingPoolManager as StakingPoolManagerContract,
   StakingPoolAdded,
   RewardRateUpdated,
   StakingPoolPaused,
@@ -65,7 +66,12 @@ export function handleStakingPoolAdded(event: StakingPoolAdded): void {
 
 export function handleRewardRateUpdated(event: RewardRateUpdated): void {
   let deadCoinAddress = event.params.deadCoinAddress
-  let poolId = Bytes.fromHexString(deadCoinAddress.toHexString())
+  let manager = StakingPoolManagerContract.bind(event.address)
+  let poolAddressResult = manager.try_deadCoinToPoolAddress(deadCoinAddress)
+  if (poolAddressResult.reverted) return
+
+  let poolAddress = poolAddressResult.value
+  let poolId = Bytes.fromHexString(poolAddress.toHexString())
   let pool = StakingPool.load(poolId)
 
   if (pool != null) {
@@ -73,14 +79,15 @@ export function handleRewardRateUpdated(event: RewardRateUpdated): void {
     pool.save()
   }
 
-  log.info('RewardRateUpdated: deadCoin={}, newRate={}', [
+  log.info('RewardRateUpdated: deadCoin={}, pool={}, newRate={}', [
     deadCoinAddress.toHexString(),
+    poolAddress.toHexString(),
     event.params.newRatePerSecond.toString(),
   ])
 }
 
 export function handleStakingPoolPaused(event: StakingPoolPaused): void {
-  let poolId = Bytes.fromHexString(event.params.deadCoinAddress.toHexString())
+  let poolId = Bytes.fromHexString(event.params.poolAddress.toHexString())
   let pool = StakingPool.load(poolId)
 
   if (pool != null) {
@@ -90,7 +97,7 @@ export function handleStakingPoolPaused(event: StakingPoolPaused): void {
 }
 
 export function handleStakingPoolUnpaused(event: StakingPoolUnpaused): void {
-  let poolId = Bytes.fromHexString(event.params.deadCoinAddress.toHexString())
+  let poolId = Bytes.fromHexString(event.params.poolAddress.toHexString())
   let pool = StakingPool.load(poolId)
 
   if (pool != null) {
@@ -100,7 +107,7 @@ export function handleStakingPoolUnpaused(event: StakingPoolUnpaused): void {
 }
 
 export function handleStakingPoolRemoved(event: StakingPoolRemoved): void {
-  let poolId = Bytes.fromHexString(event.params.deadCoinAddress.toHexString())
+  let poolId = Bytes.fromHexString(event.params.poolAddress.toHexString())
   let pool = StakingPool.load(poolId)
 
   if (pool != null) {

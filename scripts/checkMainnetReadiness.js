@@ -78,7 +78,7 @@ function nonEmptyFileEnv(name) {
 async function checkIndexerEvidence(
   domain,
   provider,
-  { requireFromGenesis = false } = {}
+  { requireFromGenesis = false, checkpointSigner = null } = {}
 ) {
   const p = process.env.INDEXER_EVIDENCE;
   if (!p) return { ok: false, reason: "INDEXER_EVIDENCE not set" };
@@ -98,6 +98,20 @@ async function checkIndexerEvidence(
     });
     if (result.entries.length < 2) {
       return { ok: false, reason: "INDEXER_EVIDENCE needs at least two signed entries" };
+    }
+    if (
+      checkpointSigner &&
+      checkpointSigner !== ethers.ZeroAddress &&
+      !result.entries.some(
+        (entry) => String(entry.signer).toLowerCase() === checkpointSigner.toLowerCase()
+      )
+    ) {
+      return {
+        ok: false,
+        reason:
+          `INDEXER_EVIDENCE signers are not bound to the live checkpointSigner ${checkpointSigner}; ` +
+          "at least one operator checkpoint must be signed by the configured checkpoint signer",
+      };
     }
     const agreement = result.agreement;
     if (agreement.source_chain_id !== "bitcoin") {
@@ -203,8 +217,16 @@ async function main() {
   let idx = { ok: false, reason: "V2 verifier manifest missing; cannot verify indexer evidence" };
   if (manifest) {
     const domain = checkpointDomain(net.chainId, manifest.sp1DormancyVerifierV2);
+    const signerForBoundCheck = await new ethers.Contract(
+      manifest.sp1DormancyVerifierV2,
+      ["function checkpointSigner() view returns (address)"],
+      provider
+    )
+      .checkpointSigner()
+      .catch(() => ethers.ZeroAddress);
     idx = await checkIndexerEvidence(domain, provider, {
       requireFromGenesis: productionThresholds,
+      checkpointSigner: signerForBoundCheck,
     });
   }
   if (idx.ok) pass(`production gate: ${idx.summary}`);
@@ -282,7 +304,9 @@ async function main() {
     } else {
       const submitterAddress = ethers.getAddress(submitterRaw);
       const lowerSubmitter = submitterAddress.toLowerCase();
-      if (lowerSubmitter === EXPOSED_RETIRED_SUBMITTER.toLowerCase()) {
+      if (lowerSubmitter === ethers.ZeroAddress.toLowerCase()) {
+        fail("SUBMITTER_ADDRESS is the zero address; use a separate production relayer key");
+      } else if (lowerSubmitter === EXPOSED_RETIRED_SUBMITTER.toLowerCase()) {
         fail(`claim submitter ${submitterAddress} is the exposed retired key; never reuse it`);
       } else if (lowerSubmitter === BOOTSTRAP_SIGNER.toLowerCase()) {
         fail(`claim submitter ${submitterAddress} is the bootstrap/deployer key; use a separate relayer key`);
@@ -316,7 +340,7 @@ async function main() {
   });
   if (backfill.ok) pass(`backfill/index coverage: ${backfill.summary}`);
   else fail(`backfill/index coverage + guest hash: ${backfill.reason}`);
-  if (productionThresholds && idx.ok && backfill.ok) {
+  if (idx.ok && backfill.ok) {
     try {
       const consistent = validateEvidenceConsistency({
         indexerAgreement: idx.agreement,
@@ -419,6 +443,7 @@ async function main() {
     const checked = validateLiveVestingDelegate({
       delegate: vestDelegate,
       expectedDelegate: process.env.GOVERNANCE_DELEGATE || null,
+      timelock: ADDRESSES.timelock,
       isContract: Boolean(delegateCode && delegateCode !== "0x"),
     });
     pass(`vesting votes delegated to governance-controlled delegate ${checked.delegate}`);

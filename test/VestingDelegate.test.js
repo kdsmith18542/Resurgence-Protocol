@@ -56,6 +56,22 @@ describe("Vesting delegate governance proposal", function () {
       expectedDelegate: delegate,
       isContract: true,
     }).delegate).to.equal(delegate);
+    expect(validateLiveVestingDelegate({
+      delegate,
+      timelock: delegate,
+      isContract: true,
+    }).delegate).to.equal(delegate);
+    expect(() => validateLiveVestingDelegate({
+      delegate,
+      timelock: other,
+      isContract: true,
+    })).to.throw("not the timelock");
+    expect(validateLiveVestingDelegate({
+      delegate,
+      timelock: other,
+      expectedDelegate: delegate,
+      isContract: true,
+    }).delegate).to.equal(delegate);
     expect(() => validateLiveVestingDelegate({
       delegate: ethers.ZeroAddress,
       isContract: true,

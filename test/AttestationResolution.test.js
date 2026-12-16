@@ -55,10 +55,16 @@ describe("Attestation Option A governance resolution", function () {
       validateAttestationSignoff(
         adopted.replace(`propose ${tx}, execute ${tx}`, "proposal only, no tx hash")
       )
-    ).to.throw("at least one real 32-byte tx/proposal hash");
+    ).to.throw("at least one non-zero 32-byte tx/proposal hash");
     expect(() =>
       validateAttestationSignoff(adopted.replace("2026-12-15T00:00:00Z", "pending"))
     ).to.throw("Date (UTC)");
+    expect(() =>
+      validateAttestationSignoff(adopted.replace("2026-12-15T00:00:00Z", "9999-99-99"))
+    ).to.throw("Date (UTC)");
+    expect(() =>
+      validateAttestationSignoff(adopted.replaceAll(tx, "0x" + "00".repeat(32)))
+    ).to.throw("at least one non-zero");
     expect(() =>
       validateAttestationSignoff(adopted.replace("Adopt Option A", "Choose a path"))
     ).to.throw("required Option A clause");

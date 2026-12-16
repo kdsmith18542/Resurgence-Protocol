@@ -6,7 +6,7 @@
     {
       "name": "Resurgence — Contract Upgrade Watch",
       "type": "BLOCK",
-      "network": "matic",
+      "network": "arbitrum",
       "addresses": [
         "${RESURGE_TOKEN_ADDRESS}",
         "${STAKING_MANAGER_ADDRESS}",
@@ -27,7 +27,7 @@
     {
       "name": "Resurgence — Emergency Pause Watch",
       "type": "BLOCK",
-      "network": "matic",
+      "network": "arbitrum",
       "addresses": [
         "${STAKING_MANAGER_ADDRESS}",
         "${REWARD_DISTRIBUTOR_ADDRESS}"
@@ -50,35 +50,35 @@
     {
       "name": "Resurgence — Large Claim Monitor",
       "type": "BLOCK",
-      "network": "matic",
+      "network": "arbitrum",
       "addresses": ["${REWARD_DISTRIBUTOR_ADDRESS}"],
       "abi": [
-        {"type": "event", "name": "RewardsDistributed", "inputs": [{"name": "pool", "type": "address"}, {"name": "amount", "type": "uint256"}]}
+        {"type": "event", "name": "TokensMintedAndDistributed", "inputs": [{"name": "to", "type": "address", "indexed": true}, {"name": "amount", "type": "uint256", "indexed": false}]}
       ],
       "conditions": {
-        "event": [{"signature": "RewardsDistributed(address,uint256)"}],
+        "event": [{"signature": "TokensMintedAndDistributed(address,uint256)"}],
         "transaction": {
           "status": ["success"]
         }
       },
       "notify": {
         "channels": ["discord"],
-        "message": "💰 Rewards distributed: {{amount}} RESURGE to pool {{pool}}."
+        "message": "💰 Rewards distributed: {{amount}} RESURGE to {{to}}."
       }
     },
     {
       "name": "Resurgence — Governance Activity",
       "type": "BLOCK",
-      "network": "matic",
+      "network": "arbitrum",
       "addresses": ["${GOVERNANCE_ADDRESS}"],
       "abi": [
-        {"type": "event", "name": "ProposalCreated", "inputs": [{"name": "proposalId", "type": "uint256", "indexed": false}, {"name": "proposer", "type": "address", "indexed": false}, {"name": "description", "type": "string"}]},
+        {"type": "event", "name": "ProposalCreated", "inputs": [{"name": "proposalId", "type": "uint256", "indexed": false}, {"name": "proposer", "type": "address", "indexed": false}, {"name": "targets", "type": "address[]", "indexed": false}, {"name": "values", "type": "uint256[]", "indexed": false}, {"name": "signatures", "type": "string[]", "indexed": false}, {"name": "calldatas", "type": "bytes[]", "indexed": false}, {"name": "voteStart", "type": "uint256", "indexed": false}, {"name": "voteEnd", "type": "uint256", "indexed": false}, {"name": "description", "type": "string", "indexed": false}]},
         {"type": "event", "name": "ProposalExecuted", "inputs": [{"name": "proposalId", "type": "uint256", "indexed": false}]},
         {"type": "event", "name": "ProposalCanceled", "inputs": [{"name": "proposalId", "type": "uint256", "indexed": false}]}
       ],
       "conditions": {
         "event": [
-          {"signature": "ProposalCreated(uint256,address,string)"},
+          {"signature": "ProposalCreated(uint256,address,address[],uint256[],string[],bytes[],uint256,uint256,string)"},
           {"signature": "ProposalExecuted(uint256)"},
           {"signature": "ProposalCanceled(uint256)"}
         ]

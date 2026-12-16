@@ -4,6 +4,12 @@ const { resolveTimelockDelay } = require("./lib/timelockDelay");
 const { resolveGovernanceTiming, formatGovernanceTiming } = require("./lib/governanceTiming");
 
 async function main() {
+  const { chainId: deployChainId } = await ethers.provider.getNetwork();
+  if ([1, 10, 56, 137, 8453, 42161, 43114].includes(Number(deployChainId)) && process.env.ALLOW_MAINNET_DEPLOY !== "1") {
+    throw new Error(
+      "Refusing mainnet: set ALLOW_MAINNET_DEPLOY=1 only after the mainnet readiness gates pass and the launch runbook is approved"
+    );
+  }
   const [deployer] = await ethers.getSigners();
   console.log("Deploying Resurgence Protocol to Arbitrum with:", deployer.address);
 
@@ -125,15 +131,21 @@ async function main() {
 
   await timelock.revokeRole(PROPOSER_ROLE, deployer.address);
   await timelock.revokeRole(EXECUTOR_ROLE, deployer.address);
+  await timelock.revokeRole(CANCELLER_ROLE, deployer.address);
   console.log("   Governance granted PROPOSER_ROLE, EXECUTOR_ROLE, CANCELLER_ROLE");
 
   const DEFAULT_ADMIN_ROLE = await token.DEFAULT_ADMIN_ROLE();
   const MINTER_ROLE = await token.MINTER_ROLE();
   const PAUSER_ROLE = await token.PAUSER_ROLE();
+  const TIMELOCK_ROLE = await token.TIMELOCK_ROLE();
 
   await token.grantRole(DEFAULT_ADMIN_ROLE, timelockAddress);
   await token.grantRole(MINTER_ROLE, distributorAddress);
   await token.grantRole(PAUSER_ROLE, timelockAddress);
+  await token.grantRole(TIMELOCK_ROLE, timelockAddress);
+  await token.revokeRole(MINTER_ROLE, deployer.address);
+  await token.revokeRole(PAUSER_ROLE, deployer.address);
+  await token.revokeRole(TIMELOCK_ROLE, deployer.address);
   await token.revokeRole(DEFAULT_ADMIN_ROLE, deployer.address);
 
   // 7.5. Grant manager TIMELOCK_ROLE on the distributor so addStakingPool can authorize/deauthorize pools

@@ -45,12 +45,15 @@ export function useResurgeToken() {
 export function useResurgePrice(tokenAddress?: string): { price: number | null; loading: boolean } {
   const [price, setPrice] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const chainId = useChainId();
+  const platform = chainId === 42161 || chainId === 421614 ? 'arbitrum-one' : 'polygon-pos';
 
   useEffect(() => {
     if (!tokenAddress) { setLoading(false); return; }
+    setLoading(true);
     const ctrl = new AbortController();
     fetch(
-      `https://api.coingecko.com/api/v3/simple/token_price/polygon-pos?contract_addresses=${tokenAddress}&vs_currencies=usd`,
+      `https://api.coingecko.com/api/v3/simple/token_price/${platform}?contract_addresses=${tokenAddress}&vs_currencies=usd`,
       { signal: ctrl.signal }
     )
       .then(r => r.json())
@@ -61,7 +64,7 @@ export function useResurgePrice(tokenAddress?: string): { price: number | null; 
       .catch(() => setPrice(null))
       .finally(() => setLoading(false));
     return () => ctrl.abort();
-  }, [tokenAddress]);
+  }, [tokenAddress, platform]);
 
   return { price, loading };
 }
