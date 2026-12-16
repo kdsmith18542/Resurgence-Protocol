@@ -1,9 +1,13 @@
 # Mainnet readiness gates
 
-> **Status: NOT READY for mainnet (6 gate(s) open on the testnet canary, 2026-12-15).** The
-> Arbitrum Sepolia hub is a testnet canary. This checklist is enforced by
-> `node scripts/checkMainnetReadiness.js`; the script fails closed while any gate is open. Mainnet
-> deployment remains prohibited until every item is evidenced and audited.
+> **Status: NOT READY for mainnet (5 external/production gates open with current canary
+> evidence; 6 without it, 2026-12-16).** The Arbitrum Sepolia hub is a testnet canary. This
+> checklist is enforced by `node scripts/checkMainnetReadiness.js`; the script fails closed while
+> any gate is open. Mainnet deployment remains prohibited until every item is evidenced and
+> audited. The canary now passes gates 2 and 5 with `deployments/indexer-evidence-421614.json`
+> and `deployments/backfill-evidence-421614.json` (coverage `980044..980350`); production still
+> requires genesis-0 full-history backfill and an independent full node/provider (or challenge
+> window), audit, production custody/timelock, vesting delegate, and `ATTESTATION_SIGNOFF`.
 
 ## Decisions locked for mainnet
 

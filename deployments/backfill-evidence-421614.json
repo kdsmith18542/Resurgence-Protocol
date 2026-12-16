@@ -1,0 +1,23 @@
+{
+  "schema": "resurgence:backfill-evidence:v1",
+  "generated_at_utc": "2026-12-16T01:52:41.470Z",
+  "guest_program_id": "0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6",
+  "guest_elf_sha256": "88255a49154808b8e1e9aaf4272277eec5fe0ab0983cb675292fa507dc3bfb7e",
+  "guest_elf_target": "riscv32im-succinct-zkvm-elf",
+  "chains": [
+    {
+      "source_chain_id": "bitcoin",
+      "indexed_from_height": 980044,
+      "indexed_height": 980350,
+      "tip_hash": "0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26",
+      "activity_root": "0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875",
+      "complete": true,
+      "leaves": 1324195,
+      "checkpoint_nonce": 311,
+      "checkpoint_time": 1797385922,
+      "checkpoint_digest": "0x4c066a2235ff048fc9a6a2239a103f3d0f62fc2648eeee7fe7b4f6af5599893a",
+      "six_hour_cycle_completed_at": "2026-12-16T01:49:53Z"
+    }
+  ],
+  "notes": "testnet canary coverage 980044..980350 after clean 6h local-RPC cycle 2026-12-15T19:47:51Z..2026-12-16T01:49:53Z; production requires full history from genesis height 0"
+}

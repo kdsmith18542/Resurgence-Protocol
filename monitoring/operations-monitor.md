@@ -58,6 +58,9 @@ Exit codes: `0` healthy, `1` at least one alert, `2` configuration/RPC error. Ru
   `HEALTHY`). After the Base Sepolia relay/CCIP E2E mints (`totalSupply=1,002,916`,
   `totalResurgeMinted=2,916`), the monitor still reports `HEALTHY` with the supply invariant
   matched.
+- Updated 2026-12-16: monitor reported `HEALTHY` on every 5-minute check across the clean 6 h
+  local-RPC canary cycle (`2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`) and after cutover to
+  tip `980350`; supply invariant remained `1,002,916` (canary thresholds still `btc=10`, `doge=0`).
 
 For production, point `RPC_URL`/`BAALS_URL` at the mainnet hub and host-local BaaLS, set
 `MONITOR_STATE_FILE`, and wire `ALERT_WEBHOOK_URL` to the on-call channel before enabling any

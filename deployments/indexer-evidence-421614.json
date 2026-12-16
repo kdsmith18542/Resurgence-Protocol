@@ -1,6 +1,6 @@
 {
   "schema": "resurgence:indexer-evidence:v1",
-  "generated_at_utc": "2026-12-14T22:12:00.716Z",
+  "generated_at_utc": "2026-12-16T02:07:15.344Z",
   "domain": {
     "name": "BaaLSCheckpoint",
     "version": "1",
@@ -9,47 +9,47 @@
   },
   "agreement": {
     "source_chain_id": "bitcoin",
-    "tip_height": 980056,
-    "tip_hash": "0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307",
+    "tip_height": 980350,
+    "tip_hash": "0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26",
     "indexed_from_height": 980044,
-    "indexed_height": 980056,
-    "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
-    "timestamp_skew_seconds": 2
+    "indexed_height": 980350,
+    "activity_root": "0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875",
+    "timestamp_skew_seconds": 1
   },
   "checkpoints": [
     {
       "operator": "hashhard-dedi",
       "signer": "0x8F62d657bcE256aC5d383e226118F77cA9E4192F",
       "source_chain_id": "bitcoin",
-      "tip_height": 980056,
-      "tip_hash": "0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307",
+      "tip_height": 980350,
+      "tip_hash": "0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26",
       "indexed_from_height": 980044,
-      "indexed_height": 980056,
-      "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
-      "checkpoint_time": 1797286314,
-      "nonce": 8,
-      "signature": "0x91ba9a6a55cb85ec67c8d8336e5ded503505453069060a1b5f512ac68830e0987c673b79e4da18a0545d3f5ad89556eee570b9e577c46bbaa844ecf68b383b3c1bfda47ca0096a979bb5ff06f4c003671aebddf5a14c37b32e02117cee402254d83d107c657e9766fa147a9fbb8bdd8d41c0d77bea336ccea9aa20a78c717fc00f1c",
-      "digest": "0xd63f0d8d120c76d60cc76d41e3f1e307e69027721ea032fb95244e626d0b4f05",
+      "indexed_height": 980350,
+      "activity_root": "0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875",
+      "checkpoint_time": 1797386827,
+      "nonce": 314,
+      "signature": "0x9a6b10bbb816eed141a099b47ee46e48994903d187ceaed349b36d9a3af32a913c18404053211c7f45c2c1e6f62d08f71d5a70b542ca72277649ecc7f151f08a1b6c31e82329d5394c76af196b81fe3269ae69345617336c5d3e5c409fff6b177063f74b256c121ecfef52a2b6402535fea12e191971543a085554594ac23d68471c",
+      "digest": "0x0bcca666c83a8005f7f1750eaef84ae873cd7ad6eecf1f24fb4a85549e7d9fcb",
       "signature_type": "eip1271",
       "verified": true,
-      "source": "hashhard-dedi:127.0.0.1:18080/api/v1/oracle/checkpoint"
+      "source": "/tmp/dedi-final-checkpoint.json"
     },
     {
       "operator": "prlt-vps",
       "signer": "0x788768AAdd6cFB53A6e28d6aB7B57b1dF247Ba9F",
       "source_chain_id": "bitcoin",
-      "tip_height": 980056,
-      "tip_hash": "0x000000000000000000007a26f2a5f15841cc40735dd850756e53628cd81dd307",
+      "tip_height": 980350,
+      "tip_hash": "0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26",
       "indexed_from_height": 980044,
-      "indexed_height": 980056,
-      "activity_root": "0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91",
-      "checkpoint_time": 1797286316,
-      "nonce": 1,
-      "signature": "0x868454e2a82bd646e5edba30348fd10d294834ce446938fae2eb0fe2ee62e1fc096f626f6a1062e70b1dd455620adf28f1741044886c0623885bc381e5d5bdb81b",
-      "digest": "0x8b44b57687a3ec9fe518d2fa9f11609af7a1719770344eda860f2d64d2f25980",
+      "indexed_height": 980350,
+      "activity_root": "0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875",
+      "checkpoint_time": 1797386828,
+      "nonce": 2,
+      "signature": "0xd9a6c899cb425c4cbb70ae43d0a2ee26d782cd3ae0584f851db663be76c89fb73ebc6587e97c9e7be78ca18dc63247b1d2113d1f095b1e8200433a9d436fba131b",
+      "digest": "0x0bb757918fd03678292027eca272c4f87b8ae69d987e7b3cadce7e2eeb2cacc2",
       "signature_type": "eoa",
       "verified": true,
-      "source": "prlt-vps:127.0.0.1:18090/api/v1/oracle/checkpoint"
+      "source": "/tmp/prlt-final-checkpoint.json"
     }
   ]
 }

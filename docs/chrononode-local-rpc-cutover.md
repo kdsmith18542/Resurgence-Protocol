@@ -1,16 +1,23 @@
 # ChronoNode local Bitcoin Core RPC cutover + canary backfill runbook (Dedi)
 
-> **Status (2026-12-15): local-RPC cutover complete; 6 h clean cycle running.**
-> Bitcoin Core finished IBD with `blocks == headers == 980295`, `initialblockdownload=false`,
-> `pruned=false`; preflight returned `CUTOVER PREFLIGHT: READY`. The local-RPC configs were
-> installed at 16:33 UTC, follow-ingest resumed from `980057`, and archive catch-up completed at
-> 18:56:40 UTC. The activity index and signed checkpoint reached tip `980315` / nonce `258`
-> (1,181,109 leaves, root `0xab286ae6…98cd6b`) at 19:46:15 UTC; the mock v2 proof smoke test
-> passed (checkpoint nonce `255`, tip `980310`, root `0x3ce7aaee…16c10c`, 256 siblings, 130-byte
-> Safe signature); the 6 h clean-cycle monitor started at 19:47:51 UTC and ends at 01:47:51 UTC
-> Dec 16. Current deployed `chrononode-cli` is `db708fb` (release with `--features zkvm`, binary
-> `bbb40c08…8a1e`) and includes the cutover fixes below. `blocksonly=1`, `prune=0`, RPC loopback
-> `127.0.0.1:8332`. Never print RPC credentials.
+> **Status (2026-12-16): local-RPC cutover complete; 6 h clean cycle passed; canary evidence closed.**
+> Bitcoin Core finished IBD (`980295/980295`, `initialblockdownload=false`, `prune=false`);
+> preflight returned `CUTOVER PREFLIGHT: READY`. Local-RPC configs were installed at 2026-12-15
+> 16:33 UTC, follow-ingest resumed from `980057`, archive catch-up completed at 18:56:40 UTC, and
+> the 6 h clean-cycle monitor passed **`2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`**.
+> Final evidence (`deployments/backfill-evidence-421614.json`,
+> `deployments/indexer-evidence-421614.json`) is at tip **`980350`**, coverage `980044..980350`,
+> **1,324,195 leaves**, tip hash `0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26`,
+> activity root `0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875`. Fresh
+> checkpoints: Dedi Safe nonce `314` (130-byte EIP-1271) and prlt EOA nonce `2` (65-byte), 1 s
+> skew; readiness with both evidence files and `SUBMITTER_ADDRESS` reports **NOT READY (5 gates
+> open)** (gates 2 and 5 pass). The mock v2 proof smoke test passed earlier (checkpoint nonce
+> `255`, tip `980310`, root `0x3ce7aaee…16c10c`, 256 siblings, 130-byte Safe signature).
+> Dedi ingest resumed following the live tip at 02:07:46 UTC. The 6 h cycle ran on ChronoNode
+> `db708fb` binary `bbb40c08…8a1e`; immediately after the cycle, optimized `77bcb1f` (release
+> `--features zkvm`, binary `673e51d1…f361`) was deployed to both hosts and used for the final
+> checkpoints/evidence (adds in-memory watched-address matching). `blocksonly=1`, `prune=0`, RPC
+> loopback `127.0.0.1:8332`. Never print RPC credentials.
 >
 > Cutover fixes landed while exercising the real index: `221bd85` raised SQLite busy_timeout to
 > 120 s; `2b27f39` replaced the 256n node-cache proof builder with O(n)-memory
@@ -53,7 +60,7 @@ RPC (~1 MB compressed archive per block) and `index-activity` for block 500000 p
 leaves, exactly matching the unique output + prevout address set from raw `getblock ... 3`.
 The temporary data directory was removed; live data/services were untouched. This was
 re-validated on 2026-12-15 with the then-deployed `6167193` binary (`cafd2de7…7378`, now
-superseded by current cutover binary `db708fb` / `bbb40c08…8a1e`) in a fresh
+superseded by cutover binaries `db708fb` / `bbb40c08…8a1e` and `77bcb1f` / `673e51d1…f361`) in a fresh
 isolated data dir: 24 local-RPC blocks ingested in 35 s and block 500000 indexed to the same
 7,879 leaves (`root 0x4f4430a1…8337`), after which the temp dir was removed.
 
@@ -89,7 +96,7 @@ is independent of ingest.
    archive tip than the activity index.
 3. Advance the activity index through the archive tip (this uses archived blocks; new local-RPC
    blocks include prevout addresses). The existing 980044–980056 leaves were built from the
-   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `db708fb` (including `6167193`/`2992194`; binary sha256 `bbb40c08…8a1e`), which includes SQLite WAL/busy-timeout/cache and proof-memory fixes and skips
+   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `77bcb1f` (including `db708fb`/`6167193`/`2992194`; binary sha256 `673e51d1…f361`), which includes SQLite WAL/busy-timeout/cache, proof-memory, startup read-only registration, and in-memory watched-matching fixes and skips
    UTXO fallback lookups when prevout addresses are present, parses transaction `extra_data` once
    and canonicalizes each wallet once, batches full-file saves, and refreshes local checkpoint
    evidence on skipped publisher runs; for a long backlog `--flush-every 10000` is recommended
