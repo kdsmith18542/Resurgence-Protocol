@@ -130,9 +130,12 @@ reviewing scope clarifications and a short call.
 Before sending invitations/freezing:
 
 - [ ] Select audit firm/team and budget; confirm NDA/secure channel.
-- [ ] Freeze protocol commit and sibling ChronoNode/BaaLS commits; write them into the evidence
-      package and update `audit-scope.md` if any code moved.
-- [ ] Confirm the `verifyDeployedBytecode`/`auditLiveAuthority` results against the frozen commit
-      and include the deployment/address manifest for the testnet canary.
-- [ ] Keep all production thresholds off; do not deploy to mainnet until the report is accepted
-      and every gate in `mainnet-readiness.md` is evidenced.
+- [x] Freeze protocol commit and sibling ChronoNode/BaaLS commits; write them into the evidence
+      package and update `audit-scope.md` if any code moved (candidate freeze record with exact
+      commits, binaries, manifests, and evidence hashes is in `audit-scope.md` §10; tag/re-confirm
+      at kickoff).
+- [x] Confirm the `verifyDeployedBytecode`/`auditLiveAuthority` results against the frozen commit
+      and include the deployment/address manifest for the testnet canary (10/10 active contracts,
+      0 failures/3 expected warnings; manifests hashed in §10).
+- [x] Keep all production thresholds off; do not deploy to mainnet until the report is accepted
+      and every gate in `mainnet-readiness.md` is evidenced (current canary `btcMin=10`, `dogeMin=0`; readiness 5 external/production gates open).

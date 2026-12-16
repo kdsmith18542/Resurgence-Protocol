@@ -29,9 +29,9 @@ Every mint and burn path is listed in §4.
 
 Every contract that can cause RESURGE to be minted or burned, or that holds user funds, is in
 scope. Line counts are exact (`wc -l`) and were re-checked on 2026-12-14 against the freeze
-candidate: the last change under `contracts/` is the exit-desk TWAP price source (commit `2d88d19`
-on branch `exit-desk-price-source`), contracts tree `8b29a0a0…e269` (`git rev-parse <commit>:contracts`;
-the tree hash survives a rebase or squash merge). The previous freeze candidate was `239290a`
+candidate: the last change under `contracts/` is the exit-desk TWAP price source (commit `2d88d19`,
+merged to `main`), contracts tree `8b29a0a0…e269` (`git rev-parse <commit>:contracts`; the tree
+hash survives a rebase or squash merge). The previous freeze candidate was `239290a`
 (tree `abfb0a64…994c`). Any later contract change invalidates this package.
 
 | Contract | File | Lines | Area | Proxy? | Priority |
@@ -378,8 +378,7 @@ forge test                                          # Foundry suites under test/
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 
-Last run locally on the freeze candidate (`exit-desk-price-source`) and re-run on merged `main`,
-2026-12-15: `hardhat test` **679 passing, 2 pending** (the pending cases are the two Arbitrum fork
+Last run locally on the freeze candidate and re-run on merged `main`, 2026-12-15: `hardhat test` **679 passing, 2 pending** (the pending cases are the two Arbitrum fork
 tests, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test` **69 passing** (9 test
 contracts in 8 files), `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs`
 20/20. Before the price source: 656 passing, 1 pending on `main`.
@@ -433,7 +432,36 @@ hub needed the masking to show that it matches.
 Re-run after any deploy or upgrade: `RPC_URL=<arbitrum-sepolia-rpc> node scripts/verifyDeployedBytecode.js`
 (exits 1 if any executable code differs).
 
-## 10. Contact
+## 10. Audit freeze record (candidate, 2026-12-16)
+
+This is the evidence-package freeze record for audit invitations. The auditor engagement must tag
+and re-confirm these refs at kickoff; any in-scope code change after kickoff requires written
+scope agreement. Documentation/evidence-only commits after the source refs do not move the
+contracts tree.
+
+| Artifact | Frozen ref / hash |
+|---|---|
+| Protocol contracts tree | `2d88d196bb7d6217dffc5f4ae9cd42cca1c72e9e` (last commit changing `contracts/`; `git rev-parse 2d88d19:contracts` = `8b29a0a02a7390744b9c5c1881d6db14f5f8e269`) |
+| Protocol evidence/docs snapshot | `4fefcdb9efb0752c8226bdd6dee3ce9276da1433` (this freeze-record commit is docs-only) |
+| ChronoNode | `77bcb1f83532b0afc1932f8529e8ceff3ee390b8`; release (`--features zkvm`) binary sha256 `673e51d1c361a75cf310061483c7447881f11922bf98f90a8873af56182bf361` |
+| BaaLS | `d431f514bec936702e4afc81faf8717cf3d5cdd4`; Dedi binary sha256 `25521a4c36b27bbbf344b9342367532cd12b5769a9379f35636bb998cc894e76` (prlt `f0e3df6d…77f5`) |
+| Guest v2 ELF / program ID | ELF sha256 `88255a49154808b8e1e9aaf4272277eec5fe0ab0983cb675292fa507dc3bfb7e`; program ID `0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6` (`deployments/zk-verifier-v2-1797267213989.json`) |
+| Deployed hub manifest | `deployments/resurgence-deployment-manifest-20261213T190000Z.json` sha256 `6a2bfd4df10e4e43ca3200f8488e3dbce3492f012fac0967aad18a57a2fe2dc8` |
+| Checkpoint Safe manifest | `deployments/checkpoint-safe-421614.json` sha256 `5d11a5dcf6e7fc9879e5239c89d5db08d5c88cbd7a4b3771eecc9c4bb6d776eb` |
+| Fresh-hub cross-chain manifests | hub `deployments/crosschain-hub-421614.json` sha256 `fb6b2068976ee89cd120df001867dc217cd7e067f8b2dd9cfe940514500f76cd`; spoke `deployments/crosschain-base-spoke-421614.json` sha256 `4be5d152fbb70feba7aff763f694aca017ef7459a3ea68d8fcba3dd078f947cd`; E2E `deployments/base-spoke-e2e-421614.json` sha256 `371f70a0e74d01befeb9e454c71d8d2c1b9d6a795b32864ef12a09c264c7e99b` |
+| Canary indexer evidence | `deployments/indexer-evidence-421614.json` sha256 `ec83d02f0549dbb5e852e8c6c1213e960ee3c144bb6fe9fb2c776e34ff091844` (tip `980350`, root `0x77e4039c…7b875`, 1,324,195 leaves) |
+| Canary backfill/ELF evidence | `deployments/backfill-evidence-421614.json` sha256 `02a9cd4349c102749b3714d95d690670485f46bfd148c486a9da66c3190a564a` (coverage `980044..980350`, cycle `2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`) |
+
+Reproduction checks on this freeze: Hardhat `679 passing, 2 pending`; Foundry `69 passed`;
+`checkUpgrades` OK (12 implementations, 3 manifests); `checkAuditRefs` 20/20;
+`guardMainnetDeploys` 15 manifests; `verifyDeployedBytecode` 10/10 active in-scope deployments;
+`auditLiveAuthority` 0 failures/3 expected testnet warnings; `checkMainnetReadiness` with canary
+evidence and submitter reports `NOT READY (5 gate(s) open)`; ChronoNode default tests `290`,
+`--features zkvm` tests `299`, fmt/clippy/`cargo audit`/release green; BaaLS `cargo audit` 0
+vulnerabilities (5 allowed warnings); deployed release binaries max `GLIBC_2.39` on glibc `2.43`.
+The production thresholds remain off (`btcMin=10`, `dogeMin=0`) and no mainnet deployment exists.
+
+## 11. Contact
 
 - GitHub: https://github.com/kdsmith18542/Resurgence-Protocol
 - Email: grywrm1337@gmail.com
