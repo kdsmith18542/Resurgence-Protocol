@@ -195,11 +195,28 @@ describe("Security: Role-Based Access Control (All Contracts)", function () {
       await expect(registry.connect(attacker).setDefaultPolicy(policy)).to.be.reverted;
     });
 
-    it("Registry is deployed and accessible (pause not externally exposed)", async function () {
-      // LegacyClaimRegistry inherits PausableUpgradeable but doesn't expose public pause()
-      // Verify the contract is functional and roles are set
+    it("Registry pause is timelock-only and blocks claim entrypoints", async function () {
       expect(await registry.hasRole(await registry.DORMANCY_ORACLE_ROLE(), oracle.address)).to.be.true;
       expect(await registry.hasRole(await registry.RISK_MANAGER_ROLE(), riskManager.address)).to.be.true;
+      await expect(registry.connect(attacker).pause()).to.be.reverted;
+      await registry.connect(timelock).pause();
+      expect(await registry.paused()).to.be.true;
+      const claim = makeClaim("paused-claim-addr");
+      await expect(
+        registry.connect(oracle).submitLegacyClaim(claim, "0x")
+      ).to.be.revertedWithCustomError(registry, "EnforcedPause");
+      await expect(registry.connect(attacker).unpause()).to.be.reverted;
+      await registry.connect(timelock).unpause();
+      expect(await registry.paused()).to.be.false;
+    });
+
+    it("Controller pause is timelock-only and blocks reward minting", async function () {
+      await expect(controller.connect(attacker).pause()).to.be.reverted;
+      await controller.connect(timelock).pause();
+      expect(await controller.paused()).to.be.true;
+      await expect(controller.connect(attacker).unpause()).to.be.reverted;
+      await controller.connect(timelock).unpause();
+      expect(await controller.paused()).to.be.false;
     });
 
     it("Attacker cannot upgrade registry", async function () {

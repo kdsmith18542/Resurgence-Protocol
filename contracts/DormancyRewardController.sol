@@ -434,4 +434,14 @@ contract DormancyRewardController is Initializable, AccessControlUpgradeable, Pa
 
     /// @inheritdoc UUPSUpgradeable
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
+
+    /// @notice Pauses reward minting. Timelock governance only.
+    function pause() external onlyRole(TIMELOCK_ROLE) {
+        _pause();
+    }
+
+    /// @notice Unpauses reward minting. Timelock governance only.
+    function unpause() external onlyRole(TIMELOCK_ROLE) {
+        _unpause();
+    }
 }

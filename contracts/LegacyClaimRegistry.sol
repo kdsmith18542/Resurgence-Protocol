@@ -505,6 +505,13 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
 
         _validatePolicy(claim);
 
+        // zk claims cannot enter the legacy quarantine/release flow: if the governance-fixed
+        // reward exceeds the policy's per-claim cap, fail closed instead of minting past it.
+        ClaimPolicy memory policy = _getPolicy(claim.sourceChainId);
+        if (claim.rewardAmount > policy.maxRewardPerClaim) {
+            revert LegacyClaimRegistry_PolicyValidationFailed();
+        }
+
         if (rewardController == address(0)) revert LegacyClaimRegistry_RewardControllerNotSet();
 
         claims[claimId] = claim;
@@ -737,6 +744,16 @@ contract LegacyClaimRegistry is Initializable, AccessControlUpgradeable, Pausabl
 
     /// @inheritdoc UUPSUpgradeable
     function _authorizeUpgrade(address newImplementation) internal override onlyRole(TIMELOCK_ROLE) {}
+
+    /// @notice Pauses claim submissions, releases and rejections. Timelock governance only.
+    function pause() external onlyRole(TIMELOCK_ROLE) {
+        _pause();
+    }
+
+    /// @notice Unpauses claim operations. Timelock governance only.
+    function unpause() external onlyRole(TIMELOCK_ROLE) {
+        _unpause();
+    }
 
     // ── Storage appended in the mint-authorization hardening upgrade ─────────
     // Keep new state variables below this line to preserve the proxy storage layout.

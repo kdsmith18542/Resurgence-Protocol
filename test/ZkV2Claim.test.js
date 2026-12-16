@@ -359,6 +359,39 @@ describe("zk v2 claim wiring", function () {
     ).to.be.revertedWithCustomError(verifier, "SP1DormancyVerifierV2_InvalidProof");
   });
 
+  it("enforces maxRewardPerClaim on the v2 path", async function () {
+    await registry.connect(timelock).setDefaultPolicy(policy({ maxRewardPerClaim: ethers.parseEther("499") }));
+    const zk = zkClaim();
+    const checkpoint = await makeCheckpoint();
+    const signature = await signCheckpoint(checkpoint);
+    const claim = await legacyClaim(zk, checkpoint);
+    const publicValues = await registerProof(zk, checkpoint);
+
+    await expect(
+      registry
+        .connect(attacker)
+        .submitZkDormancyClaimV2(PROOF, publicValues, zk, checkpoint, signature, claim)
+    ).to.be.revertedWithCustomError(registry, "LegacyClaimRegistry_PolicyValidationFailed");
+    expect(await token.balanceOf(user.address)).to.equal(0n);
+  });
+
+  it("pauses v2 claims when the controller is paused", async function () {
+    await controller.connect(timelock).pause();
+    const zk = zkClaim();
+    const checkpoint = await makeCheckpoint();
+    const signature = await signCheckpoint(checkpoint);
+    const claim = await legacyClaim(zk, checkpoint);
+    const publicValues = await registerProof(zk, checkpoint);
+
+    await expect(
+      registry
+        .connect(attacker)
+        .submitZkDormancyClaimV2(PROOF, publicValues, zk, checkpoint, signature, claim)
+    ).to.be.revertedWithCustomError(controller, "EnforcedPause");
+    await controller.connect(timelock).unpause();
+    expect(await controller.paused()).to.be.false;
+  });
+
   it("leaves the v1 entrypoint functional when a chain is pinned to v1", async function () {
     // The v1 path is covered in detail by MintAuthorizationHardening; this only proves the
     // version gate does not break a chain that is intentionally left on v1.
