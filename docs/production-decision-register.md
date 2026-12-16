@@ -18,6 +18,13 @@
 | 9 | Production tokenomics / DOGE | Confirm launch `maxBoostBps=10000`, native `0.25 RESURGE/s` bootstrap, claim caps, and whether/when DOGE is enabled | Keep BTC threshold at canary `10` and DOGE off (`dogeMin=0`) until audit, backfill, independent-indexer/challenge, and legal gates pass; then propose `262800` BTC / `2628000` DOGE separately | [`mainnet-readiness.md`](mainnet-readiness.md) gates 6/9, `scripts/minting/params.mainnet.js`, `checkMainnetReadiness.js` |
 | 10 | Monitoring / incident response | Choose alert webhook/channel and on-call owner; confirm emergency pause/stop-rate governance runbook | Wire monitor webhook, alert on freshness/signer/nonce/mint-cap/supply invariant anomalies, and rehearse stop-rate/pause proposal | [`monitoring/operations-monitor.md`](../monitoring/operations-monitor.md), `scripts/monitorOperations.js`, `monitoring/` configs |
 
+> **Production ChronoNode scaling note (2026-12-16):** the canary local-RPC checkpoint publisher
+> recomputes the SMT root from ~1.3M leaves in ~2 min CPU and ~444 MiB RSS per publication
+> (O(leaves × 256) hashing). That fits the 5-minute canary cadence, but full-history production
+> indexing/proving must be benchmarked on the chosen host and may require an incremental/
+> persistent SMT root cache or a larger CPU budget; include this in decision 4/5 and the audit
+> scope before enabling production thresholds.
+
 ## Recommended next sequence (once decisions 1–4 are made)
 
 1. Freeze audit commits and send [`audit-rfp.md`](audit-rfp.md); run legal review in parallel.

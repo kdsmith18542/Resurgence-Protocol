@@ -106,6 +106,31 @@ proposal/vote/queue/execute tx hashes as the `ATTESTATION_SIGNOFF` evidence file
    an independent unpruned Bitcoin Core node via local RPC (or a self-hosted Esplora/paid
    provider with enough quota); plan for ~1 TB+ for a full unpruned node, not a 75 GB host.
 
+### 4.1 Production ChronoNode runtime notes (from the 2026-12-15/16 canary cutover)
+
+- **Build with the prover feature:** `cargo build --release --locked --features zkvm`. A default
+  release binary still builds, but `chrononode-cli prove --zkvm sp1v2` fails with “zkVM feature is
+  not enabled”; verify the binary hash and `GLIBC_*` symbol ceiling against the production host.
+- **Local RPC mode:** `[adapters.bitcoin-light] mode = "rpc"`, `rpc_url =
+  "http://127.0.0.1:8332"` with credentials from the host-only `config.toml`; Bitcoin Core needs
+  `prune=0` and `getblock(..., 3)` prevout readback. Never point production at public Esplora.
+- **SQLite concurrency/performance:** current code uses WAL, `synchronous=NORMAL`,
+  `temp_store=MEMORY`, a 120 s busy timeout, and a 512 MiB default page cache. On the HDD Dedi
+  host the follow-ingest service overrides `CHRONONODE_SQLITE_CACHE_KIB=2097152` (2 GiB); size
+  per production host RAM while leaving room for the node and monitor. Keep ingest and the
+  independent 5-minute checkpoint publisher running as separate services; avoid long ad-hoc
+  dormancy scans overlapping backfill/checkpoint work on slow disks.
+- **Canary benchmark/caveat:** at 1.3M leaves, `checkpoint-publish` root recomputation cost ~2 min
+  CPU and ~444 MiB RSS per publication (within the 5-minute/600 s freshness window, but
+  O(leaves × 256) hashing). Before production full-history scale, benchmark and budget CPU/RAM or
+  implement an incremental/persistent SMT root cache; the canary is not a production throughput
+  benchmark.
+- **Evidence hygiene:** run `--flush-every 10000` for large backfills, never pair `--mock` with
+  `--submit`, and pause optional long scans during the clean-cycle evidence window. Copy the
+  exact signed checkpoint plus leaf count and cycle-completion timestamp into
+  `createBackfillEvidence.js`; align both indexers to the exact same tip/root before collecting
+  `INDEXER_EVIDENCE`.
+
 ## 5. Readiness gate — must print ALL GATES EVIDENCED
 
 Set all evidence env vars and run from the protocol repo:

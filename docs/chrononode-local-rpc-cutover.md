@@ -26,7 +26,11 @@
 > (Dedi ingest overrides `CHRONONODE_SQLITE_CACHE_KIB=2097152`); `db708fb` made `register_chain`
 > read-before-write so the periodic publisher no longer takes the writer lock at startup.
 > The dormancy-scan timer ran successfully at 17:59–18:01 UTC (3 watched addresses: 1 dormant,
-> 2 active) and is paused during the 6 h cycle to avoid SQLite read contention on the HDD host.
+> 2 active), was paused during the 6 h cycle to avoid SQLite read contention on the HDD host, and
+> was re-enabled after the cycle (its 02:10:51 UTC run completed in 7.2 s, 1 dormant / 2 active).
+> Checkpoint publication at 1.3M leaves costs ~2 min CPU / ~444 MiB RSS per run (O(leaves × 256)
+> hashing): fine for the 5-minute canary cadence, but production full-history scale needs a
+> benchmarked CPU budget or incremental/persistent SMT root cache.
 
 ## Preconditions
 
