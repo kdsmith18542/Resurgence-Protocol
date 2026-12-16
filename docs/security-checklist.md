@@ -18,6 +18,12 @@ Per the historical `docs/formaltech.md` Section VII and `rpbp.txt` Security Stra
 - [x] No single EOA holds admin/upgrade/pause roles post-deployment; the approved BaaLS oracle and submitter service keys are EOAs and are documented in `docs/role-check.md`
 - [x] UUPS upgrade authorization restricted to Timelock
 
+> **Known gaps found by deep verification (2026-12-16):** `LegacyClaimRegistry` and
+> `DormancyRewardController` inherit `PausableUpgradeable` and use `whenNotPaused`, but expose no
+> `pause()`/`unpause()` entrypoint, so those guards are inert. Neither contract was changed after
+> the contracts freeze; track for audit/remediation. `maxRewardPerClaim` is also not enforced on
+> the zk claim paths (`_prepareZkClaim`).
+
 ### Token (ResurgeToken)
 - [x] Capped supply enforced (`ERC20Capped`)
 - [x] Mint function only callable by MINTER_ROLE
@@ -37,7 +43,7 @@ Per the historical `docs/formaltech.md` Section VII and `rpbp.txt` Security Stra
 - [x] Reward minting via authorized distributor only
 - [x] User cannot claim more rewards than earned
 - [x] `totalStakedSupply` always equals sum of all `userStakedAmount`
-- [x] Pause prevents all user actions; unpause restores
+- [x] Pause blocks new stakes and pausable reward/mint paths; withdrawals (`unstake`) remain open by design
 
 ### Reward Distributor
 - [x] Only authorized pools can call `mintAndDistribute`
@@ -49,7 +55,7 @@ Per the historical `docs/formaltech.md` Section VII and `rpbp.txt` Security Stra
 
 ### Staking Pool Manager
 - [x] No duplicate pools for same dead coin
-- [x] Pool removal properly unauthorizes from distributor
+- [x] Pool removal zeroes the rate and keeps distributor authorization so accrued rewards remain claimable; `deauthorizeRetiredPool` severs authorization only when rate/principal/outstanding rewards are zero
 - [x] `supportedDeadCoins` array stays consistent
 - [x] Only TIMELOCK_ROLE can add/remove pools
 - [x] Batch operations properly validate arrays
@@ -75,7 +81,7 @@ Per the historical `docs/formaltech.md` Section VII and `rpbp.txt` Security Stra
 ### Upgrade Safety
 - [x] All upgradeable contracts use UUPS pattern
 - [x] `_authorizeUpgrade` restricted to Timelock
-- [x] Storage gaps present (50 slots) for future variables
+- [x] Storage gaps present per contract (for example 30 slots on `RewardDistributor`) for future variables
 - [x] `_disableInitializers()` called in all constructors
 - [x] Governance and Timelock intentionally non-upgradeable
 
@@ -117,7 +123,7 @@ Run with Foundry `forge test --fuzz-runs 10000`:
 3. ConsenSys Diligence — DeFi protocol specialists
 
 ### Audit Scope
-- All 5 core contracts + ResurgeStakingPool
+- All contracts in `docs/audit-scope.md` §2 (core hub, claims/zk, exit desk)
 - Deployment scripts (role transfers, initialization)
 - Upgrade paths (UUPS proxy state preservation)
 - Cross-chain bridge contracts (when implemented)

@@ -1,9 +1,11 @@
 # Mainnet readiness gates
 
-> **Status: NOT READY for mainnet (5 external/production gates open with current canary
-> evidence; 6 without it, 2026-12-16).** The Arbitrum Sepolia hub is a testnet canary. This
-> checklist is enforced by `node scripts/checkMainnetReadiness.js`; the script fails closed while
-> any gate is open. Mainnet deployment remains prohibited until every item is evidenced and
+> **Status: NOT READY for mainnet (5 failure lines open with the current canary evidence files;
+> 7 without them, 2026-12-16).** The Arbitrum Sepolia hub is a testnet canary. This
+> checklist is enforced in two layers: `node scripts/checkMainnetReadiness.js` fails closed on the
+> on-chain/evidence subset it can check automatically, and the separate operational checks listed
+> in gate 9 (audit-authority/bytecode/upgrades/audit tools, monitoring, ELF hash) must be run and
+> recorded by the operator. The script is not a substitute for those manual checks. Mainnet deployment remains prohibited until every item is evidenced and
 > audited. The canary now passes gates 2 and 5 with `deployments/indexer-evidence-421614.json`
 > and `deployments/backfill-evidence-421614.json` (coverage `980044..980350`); production still
 > requires genesis-0 full-history backfill and an independent full node/provider (or challenge
@@ -41,10 +43,12 @@
    and signers, matching `source_chain_id`/`tip_height`/`tip_hash`/`indexed_from_height`/
    `indexed_height`/`activity_root`, and timestamp skew <= 900 s) and pass the output as
    `INDEXER_EVIDENCE`. `checkMainnetReadiness.js` re-verifies every signature under the live
-   `SP1DormancyVerifierV2` address and hub chain id instead of trusting the file's fields. Once
+   `SP1DormancyVerifierV2` address and hub chain id and requires at least one evidence signer to
+   equal the live `checkpointSigner()`; it does not trust an arbitrary signer field. Once
    production thresholds are configured, the two-indexer evidence must start at genesis height
-   `0` and be consistent with `BACKFILL_EVIDENCE` (coverage start, and tip hash/root when the
-   checkpoints cover the same height).
+   `0`; the script also cross-checks indexer/backfill consistency (coverage start, and tip
+   hash/root when heights match). The challenge-window alternative is not implemented in the
+   script yet: until it is, only two-indexer evidence can pass gate 2.
    Public Blockstream/mempool.space Esplora endpoints are free and unauthenticated — there is no
    Blockstream API-key tier — but they are rate-limited and only suitable for the testnet canary
    range; a production second indexer needs its own unpruned Bitcoin Core node / local RPC (or an
@@ -61,13 +65,16 @@
    blob; `docs/ZK_CHECKPOINT_FEED.md` in the BaaLS repo). The testnet canary now rehearses this
    with a real 2-of-3 Safe (`0x8F62d657bcE256aC5d383e226118F77cA9E4192F`) wired through
    governance on 2026-12-14, so the mechanical check passes; production still requires
-   independently held owners, governance configuration, and the remaining gates.
+   independently held owners, governance configuration, and the remaining gates. The readiness
+   script only calls `getThreshold()`/`getOwners()` — it does not verify the canonical Safe code
+   hash, owner independence, or governance control of the Safe; those are operational checks.
 4. **Freshness tightened.** Production `maxCheckpointAge <= 900` seconds and `nonceLag >= 3`;
    checkpoint publisher runs at least every 5–10 minutes. **Testnet canary rehearsal closed
    2026-12-14:** ChronoNode `checkpoint-publish` timer publishes Safe-signed checkpoints every
    5 min and governance tightened `maxCheckpointAge` from 3600 s to 600 s (proposal
-   `46282233…016786`, execute tx `0x7238ebb2…bd94e`); readiness check now prints
-   `maxCheckpointAge=600s` PASS and `NOT READY (6 gate(s) open)`.
+   `46282233…016786`, execute tx `0x7238ebb2…bd94e`); readiness check prints
+   `maxCheckpointAge=600s` PASS (with the final canary evidence the script reports
+   `NOT READY (5 gate(s) open)`).
 5. **Backfill + complete index coverage.** ChronoNode activity index covers every address with
    activity from `indexedFromHeight` through the tip; provider backfill evidence for old history
    is recorded; bytecode/hash of the deployed guest matches `sp1-elf/VKEY-v2`. Provide JSON via
@@ -79,38 +86,52 @@
    backfill evidence to start at genesis height `0` and include a valid
    `six_hour_cycle_completed_at` timestamp after a clean 6 h ingest cycle; canary-level
    `indexed_from_height` evidence or evidence without the cycle timestamp is rejected in that
-   state.
+   state. **Limitation:** the checker validates the JSON structure and manifest fields only. It
+   does not hash the ELF file (compare `sha256sum` and `VKEY-v2` separately), verify a checkpoint
+   signature inside the backfill file (the builder copies fields/digest, not a signature), or
+   independently prove the 6 h cycle timestamp/leaf count — the operator must retain the raw
+   checkpoint, ingest logs and ELF evidence.
 6. **Tokenomics governance.** `maxBoostBps=10000`, native rate `0.25/s` bootstrap (or an explicit
    published budget vote), claim caps set explicitly, and a stop-rate/rate-review proposal
    scheduled. `checkMainnetReadiness.js` reads the native pool's `maxBoostBps` and
    `rewardRatePerSecond` (overridable for a published vote via `EXPECTED_MAX_BOOST_BPS` /
    `EXPECTED_NATIVE_RATE_WEI`), checks the dormancy controller's epoch duration is in
-   `1h..365d` and its wallet/chain/global caps are monotone. `docs/economics.md` and
-   `docs/tokenomics-review.md` must quote the live/proposed values without drift.
+   `1h..365d` and its wallet/chain/global caps are monotone. The script does not verify the
+   vote/proposal schedule or non-zero caps; those and `docs/economics.md` /
+   `docs/tokenomics-review.md` consistency are recorded operational checks.
 7. **Vesting delegation.** `ResurgeToken.delegates(ResurgeVesting)` is the governance multisig or
    another governance-controlled delegate, **not** the bootstrap signer; vote concentration is
-   documented.
+   documented. The readiness script requires the delegate to be a contract distinct from the
+   bootstrap signer, and either the timelock itself or the explicit `GOVERNANCE_DELEGATE`
+   address; it cannot prove independent ownership of a multisig.
 8. **Attested path decision (Option A selected 2026-12-14).** Keep type-5 attested/oracle claims
    disabled on mainnet; zk v2 is the only public claim path; the BaaLS submitter is relayer-only.
    Provide the governance-adopted resolution (`docs/attestation-signoff-resolution.md`) as
    `ATTESTATION_SIGNOFF`; the readiness check validates the resolution ID/clauses and completed
-   adoption record (no template placeholders, at least one real 32-byte tx/proposal hash, ISO
-   adoption date) and also verifies the BaaLS submitter does not hold `DORMANCY_ORACLE_ROLE` on
-   the registry/distributor or `RELAY_MINTER_ROLE` on the distributor.
-9. **Operational checks.** `auditLiveAuthority.js` zero failures, `verifyDeployedBytecode.js`
-   matches the audited commit, `checkUpgrades.js` green, `cargo audit` clean, monitoring/alerts
-   on minted amounts and checkpoint freshness (`scripts/monitorOperations.js` + the host
+   adoption record (no template placeholders, at least one non-zero 32-byte tx/proposal hash,
+   valid ISO adoption date) and also verifies the configured BaaLS submitter does not hold
+   `DORMANCY_ORACLE_ROLE` on the registry/distributor or `RELAY_MINTER_ROLE` on the distributor.
+   It does not verify the adoption tx on chain, enumerate other role holders/policies, or prove
+   relay limits are closed; those remain explicit operational checks, and Option A tooling is a
+   record-only proposal (it does not revoke roles).
+9. **Operational checks.** Run and retain outputs of `auditLiveAuthority.js` (zero failures),
+   `verifyDeployedBytecode.js` (matches the audited commit), `checkUpgrades.js` green, `cargo
+   audit` (0 unignored vulnerabilities under the configured ignores), monitoring/alerts on
+   minted amounts and checkpoint freshness (`scripts/monitorOperations.js` + the host
    `resurgence-monitor.timer`, with `ALERT_WEBHOOK_URL` wired in production; see
-   `monitoring/operations-monitor.md`), Dedi binary/glibc compatibility verified, timelock
+   `monitoring/operations-monitor.md`), Dedi binary/glibc compatibility, timelock
    `getMinDelay() >= 2 days`, and the configured `sp1Verifier` address has deployed code with the
-   on-chain v2 program ID matching the audited manifest. (`checkMainnetReadiness.js` fails closed
-   on a no-code SP1 verifier, a short timelock delay, or a shared/exposed submitter key; the first
-   testnet V2 deployment inherited a no-code SP1 address from the retired v1 deployment and was
-   repaired through `scripts/fixZkV2Sp1Verifier.js`.)
-10. **No mainnet deployment before all gates.** Testnet-only scripts refuse mainnet, hub/vesting
-    deployment scripts require the explicit post-gate `ALLOW_MAINNET_DEPLOY=1` opt-in (vesting
-    also requires explicit production addresses and a governance-controlled delegate), and the
-    readiness script exits non-zero until evidence is supplied.
+   on-chain v2 program ID matching the audited manifest. `checkMainnetReadiness.js` checks only a
+   subset of gate 9: timelock delay, SP1 verifier code, program-ID match and verifier ownership.
+   It does not run the other tools or check monitoring/glibc; those outputs are required evidence.
+   (The script fails closed on a no-code SP1 verifier, a short timelock delay, or a
+   shared/exposed/zero submitter key.)
+10. **No mainnet deployment before all gates.** Testnet-only scripts refuse mainnet; the
+    hub/vesting/legacy L2/exit-desk deploy scripts require the explicit post-gate
+    `ALLOW_MAINNET_DEPLOY=1` opt-in (vesting also requires explicit production addresses and a
+    governance-controlled delegate), and the readiness script exits non-zero until evidence is
+    supplied. Query `CHAIN=arbitrum`/`RPC_URL` explicitly for mainnet tools such as
+    `auditLiveAuthority.js`.
 
 See [`mainnet-launch-runbook.md`](mainnet-launch-runbook.md) for the ordered post-gate launch
 procedure and [`production-decision-register.md`](production-decision-register.md) for the

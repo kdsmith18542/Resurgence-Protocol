@@ -87,8 +87,11 @@ attested path disabled on mainnet and make checkpoint-anchored zk v2 the only pu
    `/secure/attestation-signoff-mainnet.txt`). Do not commit secrets or fake evidence. The
    readiness checker validates the evidence file (not just non-empty): it requires
    `RES-MAINNET-ATTESTATION-001` and the required Option A clauses, a completed `Adopted by`
-   field, a `Vote / execution transactions` field with at least one real 32-byte tx/proposal hash,
-   an ISO `Date (UTC)`, and rejects template placeholders (`_<...>_`) or drafts.
+   field, a `Vote / execution transactions` field with at least one non-zero 32-byte tx/proposal hash,
+   a valid ISO `Date (UTC)`, and rejects template placeholders (`_<...>_`) or drafts. These checks
+   are syntactic: the script does not fetch the tx or verify governance execution, and it checks
+   only the configured submitter address (not every role holder/policy). Keep the tx evidence and
+   explorer/role-check output with the secure record.
 4. Run `checkMainnetReadiness.js` with `ATTESTATION_SIGNOFF` and `SUBMITTER_ADDRESS`; confirm the
    script passes the attested-role and signoff checks. Gate 8 can only be marked done after that.
 

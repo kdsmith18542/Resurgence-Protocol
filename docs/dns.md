@@ -10,9 +10,10 @@ rebuild or a move does not have to be reverse-engineered from a running box.
 
 ## Status: created (2026-12-13)
 
-All nine names below are live and resolve to `40.160.34.83` on the authoritative nameservers
-(`dns1/dns2.registrar-servers.com`, Namecheap). Verified by querying those servers directly.
-`api` and `app` were added too, so the optional aliases are available.
+All nine names below resolve to `40.160.34.83` on the authoritative nameservers
+(`dns1/dns2.registrar-servers.com`, Namecheap). Five have a live upstream today; `wallet`,
+`status`, `app` and `api` are DNS-only (no Caddy site/upstream deployed). Verified by querying
+those servers directly.
 
 If a name looks unresolvable from a workstation, check the authoritative server before assuming a
 mistake — the earlier caveat about propagation applies, and a local resolver can hold a negative

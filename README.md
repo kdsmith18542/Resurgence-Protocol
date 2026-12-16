@@ -42,7 +42,7 @@ User Wallet
                          │                             │
                   StakingPoolManager             RewardDistributor
                   (deploys & configures         (mints RESURGE on claim,
-                   pools via governance)         enforces 1B cap)
+                   pools via governance)         enforces 500M mint cap)
 ```
 
 **Trust model (post-deployment):**
@@ -107,7 +107,7 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 ## Testing
 
 ```bash
-# Run full suite (656 tests, ~2min)
+# Run full suite (679 passing, 2 pending — fork tests gated; ~2min)
 npx hardhat test
 
 # Run with gas report
@@ -169,7 +169,7 @@ npx hardhat run scripts/deploySpoke.js --network base
 ```
 
 ### Post-deployment steps
-1. **Seed DEX liquidity** — `scripts/addLiquidity.js` (Uniswap v3 or Camelot RESURGE/ETH on Arbitrum)
+1. **Seed DEX liquidity** — note `scripts/addLiquidity.js` is the legacy Polygon Quickswap script; Arbitrum Uniswap v3/Camelot liquidity needs a separate setup
 2. **Deploy initial dead coin pools** — `scripts/proposeInitialPools.js`
 3. **Vote → Queue → Execute** — `scripts/voteProposal.js`, `scripts/queueAndExecuteProposal.js`
 
@@ -200,24 +200,24 @@ npm run build                # static export to frontend/out/
 |---|---|
 | `/` | Landing page |
 | `/dashboard` | User portfolio, positions, recent activity, Claim All |
-| `/pools` | All dead coin staking pools with APR |
-| `/pools/[address]` | Individual pool — stake / unstake / claim |
-| `/governance` | Proposal list |
-| `/governance/[id]` | Proposal detail — vote for / against / abstain |
+| `/pools` and `/pools/detail?address=` | Dead coin staking pools showing RESURGE-per-day rewards (not USD APR); stake / unstake / claim |
+| `/governance` and `/governance/detail?id=` | Proposal list and detail — vote for / against / abstain |
 | `/analytics` | TVL breakdown by pool, emission schedule, token supply |
+| `/resurgence/treasury` | Protocol fee disclosure and indexed treasury fees |
 | `/docs` | Protocol documentation |
 
 **Environment variables required:**
 ```
 NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS=
-NEXT_PUBLIC_STAKING_MANAGER_ADDRESS=
+NEXT_PUBLIC_STAKING_POOL_MANAGER_ADDRESS=
 NEXT_PUBLIC_REWARD_DISTRIBUTOR_ADDRESS=
 NEXT_PUBLIC_GOVERNANCE_ADDRESS=
 NEXT_PUBLIC_TIMELOCK_ADDRESS=
 NEXT_PUBLIC_RESURGE_STAKING_POOL_ADDRESS=
-NEXT_PUBLIC_SUBGRAPH_URL=          # leave blank to use built-in dev simulator
-NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=
+NEXT_PUBLIC_SUBGRAPH_URL=          # deployed subgraph endpoint; static export needs a real URL
+NEXT_PUBLIC_WC_PROJECT_ID=
 ```
+`/api/subgraph` is a local dev simulator only and returns data only when called with `?demo=1`; it is not part of the static export.
 
 **IPFS deployment:**
 ```bash
@@ -234,11 +234,12 @@ cd subgraph
 npm install
 graph codegen && graph build
 
-# Before deploying: replace placeholder addresses in subgraph.yaml
+# subgraph.yaml is populated for the current Arbitrum Sepolia testnet hub; update
+# addresses for a new deployment before building/deploying.
 graph deploy --product hosted-service <your-org>/resurgence-protocol
 ```
 
-**Entities:** `ResurgeToken`, `StakingPool`, `StakingPosition`, `StakingEvent`, `User`, `GovernanceProposal`, `VoteReceipt`, `RewardClaimEvent`.
+**Entities:** the schema defines 24 entity types (including `ResurgeToken`, `StakingPool`, `StakingPosition`, `StakingEvent`, `User`, `GovernanceProposal`, `VoteReceipt`, `RewardClaimEvent`, legacy-claim and protocol-fee entities).
 
 ---
 
@@ -252,7 +253,7 @@ Pre-configured templates in `monitoring/`:
 | `defender-sentinel.json` | OpenZeppelin Defender | Import via Defender API (fill `${ADDRESS}` vars first) |
 | `forta-bot/` | Forta | `cd monitoring/forta-bot && npm install && forta publish` |
 
-**Forta bot detects:** reentrancy attempts, unauthorized upgrades, unexpected role grants, large reward claims (>100k RESURGE).
+**Forta bot detects:** reentrancy attempts, contract upgrades (every upgrade is reported for operator review), unexpected role grants, large reward claims (>100k RESURGE).
 
 ---
 
@@ -347,7 +348,7 @@ must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.
 | [`docs/exit-desk-launch-values.md`](docs/exit-desk-launch-values.md) | Exit desk launch values, roles, sanctions screening and token rules |
 | [`docs/security-checklist.md`](docs/security-checklist.md) | Pre-audit self-review checklist |
 | [`docs/formaltech.md`](docs/formaltech.md) | Historical formal design note (earlier global-emission architecture) |
-| [`docs/cross-chain.md`](docs/cross-chain.md) | Cross-chain architecture research (Phase E; no live receiver/spoke) |
+| [`docs/cross-chain.md`](docs/cross-chain.md) | Cross-chain architecture and the testnet-only Base Sepolia receiver/spoke rehearsal (mainnet spokes off pending audit) |
 | [`docs/Legacy_Asset_Claim_Engine_Tech_Spec.md`](docs/Legacy_Asset_Claim_Engine_Tech_Spec.md) | Historical LACE design spec; current zk bounty plan is in `docs/zk-plan-v2.md` |
 | [`plan.md`](plan.md) | Historical development roadmap; current status is in `TODO.md` |
 

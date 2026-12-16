@@ -43,7 +43,7 @@
   blocks (~5y) and `2,628,000` DOGE blocks (~5y); do not set those until the mainnet gates pass.
 - Guest v1 (`0x003d5af2…1532`, `0x000820d4…63d3`) is historical and **must not go on chain**;
   the 32-bit v2 ELF is `sha256=88255a49…3bfb7e` and commits the v2 public-values blob
-  (416 bytes for a ≤64-byte wallet, up to 480 at the 128-byte limit) in 4,908,121 cycles.
+  (384 bytes for a 1–32-byte wallet, 416 for 33–64 bytes, up to 480 at the 128-byte limit; the canary wallet is 416 bytes) in 4,908,121 cycles.
 - ChronoNode v2 supersedes the full-window v1 fetch: the persistent SMT index covers the
   archive and `prove --zkvm sp1v2` fetches only the tip block hash + checkpoint, emitting the
   256-sibling proof. BaaLS dispatches `submitZkDormancyClaimV2` when `zk_proof_version == 2`.
@@ -432,8 +432,10 @@ for a compromised or mistaken indexer; a multisig alone does not prove completen
 - `canonicalize_address(chain, s)` shared by host/BaaLS/claims.
 - `crates/chrononode-cli`: `index-activity --chain [--from --to --refresh --reset]`, and
   `prove --zkvm sp1v2 --chain --address --recipient` fetches only the tip block hash, requests the
-  EIP-712 signed checkpoint from BaaLS, validates/embeds it, writes canonical hashes + 256
-  siblings into the proof JSON, and supports `--submit` to POST `/api/v1/oracle/attest`.
+  EIP-712 signed checkpoint from BaaLS, checks the returned shape/fields match and embeds it
+  (signature verification happens on chain; the client does not recover the signer locally), writes
+  canonical hashes + 256 siblings into the proof JSON, and supports `--submit` to POST
+  `/api/v1/oracle/attest`.
 - `crates/chrononode-core/src/zkvm.rs`: `GuestInputV2`,
   `generate_sp1_proof_onchain_v2`, `verify_sp1_proof_v2`; `CHRONONODE_SP1_ELF` points at v2.
 - 32-bit build: use the v3.4.0 image's own `cargo prove` (the host binary is newer and passes a
@@ -446,7 +448,7 @@ for a compromised or mistaken indexer; a multisig alone does not prove completen
 
 ## 8. BaaLS changes
 
-**Landed and wired 2026-12-14 (commit `6eb177d`):** canonical hashes and reward read in
+**Landed and wired 2026-12-14 (across `8f361d0`, `48fb954`, `893eefe`, `1f4bebb`, `6eb177d`):** canonical hashes and reward read in
 `src/evm_submitter.rs`; exact v2 calldata encoder (`encode_submit_zk_dormancy_v2`) verified against
 `test/vectors/zk-v2-calldata.json`; EIP-712 checkpoint digest/signer/recover in `src/checkpoint.rs`
 verified against the ethers vector (`digest 0xf8cc…b310`, signature `0x3ed9…1c1b`).
@@ -457,9 +459,11 @@ v2 attestations structurally at `/oracle/attest`, and preserves the checkpoint/s
 Deployed on Dedi with the separate checkpoint key in `/etc/baals/evm.env`; timelock-owned V2
 verifier and live testnet canary recorded in `docs/testnet.md`.
 
-- New `POST /oracle/checkpoint` (loopback/authenticated, rate-limited): accepts
-  `{source_chain_id, tip_height, tip_hash, indexed_from_height, indexed_height, activity_root}`,
-  validates coverage (`indexed_from <= indexed_height`, `tip_height == indexed_height`), assigns
+- New `POST /oracle/checkpoint` (loopback-only, no JWT, global 50/s per-client rate limit):
+  accepts `{source_chain_id, tip_height, tip_hash, indexed_from_height, indexed_height,
+  activity_root, checkpoint_time, nonce}` (the JSON struct requires the last two fields even
+  though the server overwrites them), validates coverage (`indexed_from <= indexed_height`,
+  `tip_height == indexed_height`), assigns
   `checkpointTime = now` and `nonce = last + 1`, signs the EIP-712 checkpoint with the
   **checkpoint signer** (EOA or Safe/EIP-1271; separate from the claim submitter key), and
   returns `{checkpoint, signature}`. Persist under `oracle:checkpoint:{chain}:{nonce}`; publish a
@@ -470,7 +474,8 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
   `zkRewardPerClaim(chain)` from the registry (no local reward formula for zk), sets
   `dormancySeconds=0`, `lastSeenTimestamp=checkpointTime` (informational), and passes
   `lastActivity`, `firstSeen`, checkpoint, and signature. Re-measure gas; 1.5M may need a bump.
-- If the registry reward is zero or differs from the governance value, abort before submitting.
+- Read `zkRewardPerClaim(chain)` from the registry and abort if it is zero; otherwise the on-chain
+  value is authoritative (there is no local reward formula on the zk path).
 
 ## 9. Tests and gates (all green before `zkProofEnabled=true`)
 

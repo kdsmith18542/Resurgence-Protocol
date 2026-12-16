@@ -11,11 +11,16 @@
 
 - ChronoNode creates a `DormancyProof` for a watched address, optionally auto-submits it to BaaLS
   `POST /api/v1/oracle/attest`.
-- BaaLS verifies the ChronoNode operator ed25519 signature over the canonical proof fields,
-  counter-signs an `OracleAttestation` with its ed25519 node key, and stores it in oracle storage.
+- BaaLS verifies the ed25519 signature over the canonical proof fields against the
+  `signer_pubkey` embedded in the untrusted proof JSON (it does **not** pin an allowlisted operator
+  public key), counter-signs an `OracleAttestation` with its ed25519 node key, and stores it in
+  oracle storage. Keep the loopback endpoint private; do not carry the attested path to mainnet.
 - BaaLS's EVMSubmitter loop (separate secp256k1 key) reads pending attestations and calls
   `LegacyClaimRegistry.submitLegacyClaim` (type 5, `PublicRpcEvidenceProof`) or the zk v1/v2 zk
-  entrypoints. The registry applies policy/epoch caps and mints via the controller.
+  entrypoints. The registry applies policy/epoch caps and mints via the controller. The attested
+  path remains executable in code and uses a local legacy reward table; Option A ("relayer-only")
+  is enforced by **not granting** `DORMANCY_ORACLE_ROLE`/`RELAY_MINTER_ROLE` and disabling policies,
+  not by a separate BaaLS flag.
 - The solver/claimant does not sign the attested path; the oracle key is trusted for the claim
   facts. This is why the attested path is a capped testnet canary, not a mainnet design.
 

@@ -67,7 +67,7 @@ hash survives a rebase or squash merge). The previous freeze candidate was `2392
 | `IBuyback` (`IBuybackSwapAdapter`, `IBuybackPriceSource`) | `contracts/exitdesk/IBuyback.sol` | 23 | Interface | — | Low |
 | `MockOracle` | `contracts/MockOracle.sol` | 39 | Test-only | None | Low (testnet only) |
 | `ERC20Mock` | `contracts/ERC20Mock.sol` | 16 | Test-only | None | Low |
-| `MockBuybackParts` | `contracts/mocks/MockBuybackParts.sol` | 91 | Test-only | None | Low |
+| `MockBuybackParts` | `contracts/mocks/MockBuybackParts.sol` | 97 | Test-only | None | Low |
 | `MockCCIPRouter` | `contracts/mocks/MockCCIPRouter.sol` | 88 | Test-only | None | Low |
 | `MockExitDeskTokens` | `contracts/mocks/MockExitDeskTokens.sol` | 61 | Test-only | None | Low |
 | `MockSP1DormancyVerifier` | `contracts/mocks/MockSP1DormancyVerifier.sol` | 27 | Test-only | None | Low |
@@ -129,14 +129,14 @@ User Wallet
 
 - `ResurgeToken.MINTER_ROLE` → `RewardDistributor`; the deploy script revokes the deployer's
   `MINTER_ROLE`, `PAUSER_ROLE` and `TIMELOCK_ROLE` and renounces `DEFAULT_ADMIN_ROLE`
-  (`scripts/deployResurgenceProtocol.js:190-195`)
+  (`scripts/deployResurgenceProtocol.js:211-218`, `:159-165` for timelock roles)
 - `ResurgeToken.DEFAULT_ADMIN_ROLE`, `PAUSER_ROLE`, `TIMELOCK_ROLE` → TimelockController
 - `RewardDistributor.TIMELOCK_ROLE` → TimelockController **and** `StakingPoolManager` (granted at
-  `scripts/deployResurgenceProtocol.js:200` so `addStakingPool` can authorize pools)
+  `scripts/deployResurgenceProtocol.js:224` so `addStakingPool` can authorize pools)
 - `SP1_VERIFIER_ROLE`, `RELAY_MINTER_ROLE`, `DORMANCY_ORACLE_ROLE`, `ORACLE_MANAGER_ROLE`,
   `EMERGENCY_PAUSER` → governance-selected addresses; none should be an EOA at launch
 - `DormancyRewardController` must itself be in `RewardDistributor.authorizedStakingPools`, because
-  `mintReward` calls `mintAndDistribute` (`DormancyRewardController.sol:331`)
+  `mintReward` calls `mintAndDistribute` (`DormancyRewardController.sol:381`)
 - `SP1DormancyVerifier` ownership (Ownable2Step) → TimelockController after setup
 - `DeadTokenRegistry.GUARDIAN_ROLE` → a separate fast-stop multisig (pause/delist only)
 - No exit-desk contract holds any role on `ResurgeToken` or `RewardDistributor`
@@ -155,18 +155,18 @@ Everything that creates or destroys RESURGE, with the guard and the rate limit o
 | `mint(to, amount)` | `ResurgeToken.sol:78` | `MINTER_ROLE` | `cap()` = `initialCap() - totalBurned` | Live; only callable by `RewardDistributor` |
 | `mintAndDistribute(to, amount)` | `RewardDistributor.sol:242` | `authorizedStakingPools[msg.sender]`, `whenNotPaused`, `nonReentrant` | `maxMintSupply` only — **no per-tx or per-period cap** | Live for authorized pools |
 | `mintForBridge(user, amount)` | `RewardDistributor.sol:356` | `authorizedBridges[msg.sender]` | `maxMintSupply`; the receiver's `maxBridgeMintPerMessage` (100,000) is a **per-message** cap only (`CrossChainReceiver.sol:56`, `:79`) | Off: no receiver deployed or authorized |
-| `mintForRelay(user, amount, chainId, sender, nonce)` | `RewardDistributor.sol:259` | `RELAY_MINTER_ROLE`, approved `(sourceChainId, crossChainSender)`, replay key | `maxRelayMintPerTx` + `maxRelayMintPerPeriod` per period ≤ 30 days, **fails closed at 0** (`:289-301`) | Off: limits unset, no role holder |
-| `verifyAndMint(...)` | `RewardDistributor.sol:514` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:502-503`); one claim per source wallet (`RewardDistributor.sol:531`, `DormancyRewardController.sol:259`) | Off: role unheld and amount 0; the live verifier is set for the zk path |
+| `mintForRelay(user, amount, chainId, sender, nonce)` | `RewardDistributor.sol:265` | `RELAY_MINTER_ROLE`, approved `(sourceChainId, crossChainSender)`, replay key | `maxRelayMintPerTx` + `maxRelayMintPerPeriod` per period ≤ 30 days, **fails closed at 0** (`:293-301`) | Off: limits unset, no role holder |
+| `verifyAndMint(...)` | `RewardDistributor.sol:514` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:502-503`); one claim per source wallet (`RewardDistributor.sol:531`, `DormancyRewardController.sol:264`) | Off: role unheld and amount 0; the live verifier is set for the zk path |
 | `submitDormancyProof(...)` | `RewardDistributor.sol:489` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:498`) |
 | `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:361` | `onlyRegistry` + `whenNotPaused` | Contract defaults are 100k/1M/1M per 7-day epoch (`:165-167`, `:368-378`); the live testnet is **10k/20k/50k per 1-day epoch**; epochs advance lazily (`:174-181`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:730`) |
-| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `submitZkDormancyClaimV2` / `releaseClaim` | `LegacyClaimRegistry.sol:291`, `:301`, `:412`, `:441`, `:540` | Oracle role or EIP-712 attestation; zk v1 needs an SP1 proof and a governance-set fixed reward; zk v2 adds a BaaLS checkpoint (EIP-712/1271) and `zkProofVersion==2` | Policy caps (`maxRewardPerClaim`, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget, then the controller's epoch caps and one-claim-per-wallet | On only if policies, controller and zk rewards are configured; v2 also requires `minDormancySeconds==0` |
+| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `submitZkDormancyClaimV2` / `releaseClaim` | `LegacyClaimRegistry.sol:291`, `:301`, `:412`, `:441`, `:540` | Oracle role or EIP-712 attestation; zk v1 needs an SP1 proof and a governance-set fixed reward; zk v2 adds a BaaLS checkpoint (EIP-712/1271) and `zkProofVersion==2` | Policy caps (`maxRewardPerClaim` on the legacy/quarantine path — **not** enforced by `_prepareZkClaim` — plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget, then the controller's epoch caps and one-claim-per-wallet | On only if policies, controller and zk rewards are configured; v2 also requires `minDormancySeconds==0` |
 
 ### 4.2 Burn paths
 
 | Function | Contract | Guard | Effect |
 |---|---|---|---|
 | `burn` / `burnFrom` | `ResurgeToken.sol` (ERC20Burnable) | Any holder | `totalBurned += amount`, which lowers `cap()` by the same amount (`:104-106`, `:90-92`). Burns never create mint room. |
-| `unstake` (early-unstake penalty) | `ResurgeStakingPool.sol:257` | `nonReentrant` only — deliberately **not** `whenNotPaused`, so a pause cannot trap principal | Penalty `earlyUnstakePenaltyBps` (500 default, ≤ 2500 cap at `:440`) is burned; the rest returns to the staker. `DeadCoinStakingPool.unstake` (`:225`) follows the same rule. |
+| `unstake` (early-unstake penalty) | `ResurgeStakingPool.sol:272` | `nonReentrant` only — deliberately **not** `whenNotPaused`, so a pause cannot trap principal | Penalty `earlyUnstakePenaltyBps` (500 default, ≤ 2500 cap at `:493`) is burned; the rest returns to the staker. `DeadCoinStakingPool.unstake` (`:241`) follows the same rule. |
 | `buyAndBurn(asset)` | `BuybackBurner.sol:171-182` | Anyone, `whenNotPaused` | Spends up to `maxAmountPerBuy` through the timelock-approved adapter and burns **all** RESURGE the burner holds |
 | `burnHeld()` | `BuybackBurner.sol:208-214` | Anyone, `whenNotPaused` | Burns RESURGE sent to the burner |
 | `burn(token, amount, evidenceHash)` | `DeskVault.sol:53-64` | `TIMELOCK_ROLE` | Sends **dead tokens** to `0x…dEaD`; not a RESURGE burn |
@@ -197,10 +197,10 @@ addresses rather than trusting this table.
 4. `rewardPerTokenStored` is monotonically non-decreasing
 5. `earned(user)` always returns ≤ actual accumulated rewards (no over-minting)
 6. UUPS `_authorizeUpgrade()` only callable by `TIMELOCK_ROLE` on every upgradeable contract
-7. `ResurgeStakingPool` early-unstake penalty is burned (to `address(0)`), not sent to treasury; neither pool's `unstake` can be blocked by a pause (`ResurgeStakingPool.sol:257`, `DeadCoinStakingPool.sol:225`)
-8. Oracle price is validated for staleness before the multiplier is used (`RewardDistributor.sol:402-437`)
+7. `ResurgeStakingPool` early-unstake penalty is burned (to `address(0)`), not sent to treasury; neither pool's `unstake` can be blocked by a pause (`ResurgeStakingPool.sol:272`, `DeadCoinStakingPool.sol:241`)
+8. Oracle price is validated for staleness before the multiplier is used (`RewardDistributor.sol:413-437`)
 9. `userReceived + treasuryReceived == totalRewardsEarned` on every dead-coin claim
-10. `protocolFeeBps <= 3000` and can only change through `TIMELOCK_ROLE` (`DeadCoinStakingPool.sol:440`)
+10. `protocolFeeBps <= 3000` and can only change through `TIMELOCK_ROLE` (`DeadCoinStakingPool.sol:459`)
 11. `RewardDistributor.totalResurgeMinted` tracks every mint path: it is written exactly once per
     successful mint in `mintAndDistribute`, `mintForRelay`, `mintForBridge` and `verifyAndMint`, and
     there is no other caller of `ResurgeToken.mint`
@@ -221,28 +221,30 @@ addresses rather than trusting this table.
     (`DeadTokenRegistry.sol:64-67`, `:87`)
 19. `LegacyClaimRegistry`: claim status never leaves a terminal state; `consumedClaims` and
     `consumedProofs` are never cleared; a zk claim's `rewardAmount` equals `zkRewardPerClaim[chain]`
-    (`:403-406`)
+    (`:494-496`)
 20. `DormancyRewardController`: for each epoch index, `walletEpochMinted <= maxRewardPerWalletPerEpoch`,
     `chainEpochMinted <= maxRewardPerChainPerEpoch` and `globalEpochMinted <= maxRewardGlobalPerEpoch`
 21. `SP1DormancyVerifier`: `publicInputs` bind chain, wallet, block range, threshold **and recipient**
-    (`:164-168`); each `(chainId, walletAddress)` can be rewarded once (`:170-173`)
-22. `RewardDistributor` replay sets are write-once per key: `processedSP1Proofs` (`:527-528`) and
-    `processedRelays` (`:272-274`)
-23. Relay minting fails closed: any of the three relay limits at 0 reverts (`:290-292`)
+    (`:162-165`); each `(chainId, walletAddress)` can be rewarded once via the minting contracts'
+    claimed-wallet registries (`DormancyRewardController.sol:264`, `:330-347`;
+    `RewardDistributor.sol:530-543`) — the verifier no longer holds a wallet registry
+22. `RewardDistributor` replay sets are write-once per key: `processedSP1Proofs` (`:541-542`) and
+    `processedRelays` (`:278-280`)
+23. Relay minting fails closed: any of the three relay limits at 0 reverts (`:295-298`)
 24. `NonEvmStakingPool`: one staker per `(chainId, walletHash)`; only the registrant can unregister
 25. `ResurgeStakingPool` staked-vote checkpoints stay consistent with `totalStakedSupply` across
     stake, unstake, compounding and delegation changes
-26. `RewardDistributor` proxy storage layout stays at the 53 slots already deployed (the 31-slot
-    `__gap` exists for this, `:571-578`); confirm with the upgrade-safety gate, not by inspection alone
+26. `RewardDistributor` proxy storage layout stays at the 53 slots already deployed (the 30-slot
+    `__gap` exists for this, `:591-598`); confirm with the upgrade-safety gate, not by inspection alone
 27. No EOA holds a privileged role post-deployment on any contract in §2, including the
     non-upgradeable ones
 28. `DeadCoinStakingPool._stakeInternal` credits exactly the measured balance delta: it reverts
-    `FeeOnTransferNotSupported` when the received amount differs from `_amount` (`:189`), so
+    `FeeOnTransferNotSupported` when the received amount differs from `_amount` (`:212-216`), so
     `totalStakedSupply` never exceeds the tokens actually held
-29. Retiring a pool never strands claims: `removeStakingPool` sets the pool's rate to 0 and **keeps**
-    its distributor authorization (`StakingPoolManager.sol:246`, `:272`), and
-    `deauthorizeRetiredPool` refuses to revoke authorization while `rewardRatePerSecond != 0` or
-    `totalStakedSupply != 0` (`:283`)
+29. Retiring a pool never strands claims: `removeStakingPool` sets the pool's rate to 0
+    (`StakingPoolManager.sol:283`) and **keeps** its distributor authorization, and
+    `deauthorizeRetiredPool` refuses to revoke authorization while `rewardRatePerSecond != 0`,
+    `totalStakedSupply != 0`, or `outstandingRewards() != 0` (`:312-317`)
 30. v2 checkpoint verification binds the configured EIP-712/EIP-1271 signer, chain id, verifier
     domain, coverage (`indexedFromHeight`/`indexedHeight`), tip height/hash, activity root,
     checkpoint time, and monotonic nonce; freshness (`maxCheckpointAge`), `nonceLag`,
@@ -258,14 +260,14 @@ addresses rather than trusting this table.
 | # | Issue | Severity | Status | Notes |
 |---|---|---|---|---|
 | 1 | OZ v5 removed `ReentrancyGuardUpgradeable` | Informational | Resolved in repo | Local shim at `contracts/utils/ReentrancyGuardUpgradeable.sol`: ERC-7201 slot `0x9b779b17…55f00`, `__ReentrancyGuard_init()` sets `NOT_ENTERED = 1`, so it is proxy-safe. OZ's v5 alternatives are the non-upgradeable guard and the transient variant; the shim keeps the storage-based slot for chains without EIP-1153. |
-| 2 | Dead-coin tokens that charge a transfer fee or rebase | Medium | Mitigated in code, still an admission rule | `_stakeInternal` now measures the balance delta and reverts `FeeOnTransferNotSupported` when it differs from `_amount` (`:189`), so such a token cannot be staked and accounting cannot drift. Residual risk: a token that starts charging a fee *after* listing bricks staking for its holders, so admission rules still apply (`docs/economics.md` §3). |
+| 2 | Dead-coin tokens that charge a transfer fee or rebase | Medium | Mitigated in code, still an admission rule | `_stakeInternal` now measures the balance delta and reverts `FeeOnTransferNotSupported` when it differs from `_amount` (`:212-216`), so such a token cannot be staked and accounting cannot drift. Residual risk: a token that starts charging a fee *after* listing bricks staking for its holders, so admission rules still apply (`docs/economics.md` §3). |
 | 3 | `mintAndDistribute` has no per-epoch or per-period cap | High | Acknowledged (design) | Authority is the only gate. A pool with a high rate and thin stake can mint its whole accrual at once, up to `maxMintSupply`. Rate changes are timelock calls with no expiry. |
 | 4 | `mintForBridge` has no per-period cap | High | Acknowledged | `CrossChainReceiver.maxBridgeMintPerMessage` (100,000) is per message, not per day. Path is off at launch. |
 | 5 | `verifyAndMint` has no epoch cap | Medium | Acknowledged | Fixed `sp1RewardAmount` per proof; total exposure is `eligible wallets × sp1RewardAmount`. Path is off at launch. Batch or multi-proof exposure should be re-reviewed before enabling. |
-| 6 | Retired pools and unclaimed rewards | Low | Resolved in code | `removeStakingPool` now zeroes the pool's rate and keeps it authorized, so rewards already earned stay claimable (`StakingPoolManager.sol:246`); authorization is severed only by `deauthorizeRetiredPool`, which requires a zero rate and zero staked principal (`:283`). Residual risk: the deauthorization is still a manual governance judgement — call it only after every claim has landed. |
-| 7 | Chainlink oracle: single feed, no second source | Medium | Acknowledged | Stale or failed data falls back to `oracleLastPrice` or returns invalid (`RewardDistributor.sol:402-437`); `getEmissionMultiplier` returns 1× when invalid. The multiplier only applies when `dynamicRateEnabled` is true, which is false after init. |
-| 8 | Governance `proposalThreshold` is a constructor value | Low | Corrected | It is **not** immutable: `GovernorSettings` exposes `updateProposalThreshold` / `updateVotingDelay` / `updateVotingPeriod`, callable only through governance. The deploy script passes `1000e18` (`scripts/deployResurgenceProtocol.js:118`), while `README.md` and this document previously said 100k; treat the script value as authoritative until a vote changes it. |
-| 9 | Timelock delay is a deploy-time input | Low | Mitigated in scripts | `minDelay` comes from `resolveTimelockDelay` (`scripts/deployResurgenceProtocol.js:28`), which floors every mainnet chain at 2 days (`scripts/lib/timelockDelay.js:15`) and raises a lower `TIMELOCK_MIN_DELAY` with a warning (`:62-70`); testnets use the rehearsal delay (60 s on the fresh Arbitrum Sepolia hub; the default script value is 3600 s unless overridden). The floor is a script property, not a contract one: verify `getMinDelay()` on the deployed timelock. |
+| 6 | Retired pools and unclaimed rewards | Low | Resolved in code | `removeStakingPool` zeroes the pool's rate (`StakingPoolManager.sol:283`) and keeps it authorized, so rewards already earned stay claimable; authorization is severed only by `deauthorizeRetiredPool`, which requires zero rate, zero staked principal, and zero `outstandingRewards()` (`:312-317`). Residual risk: deauthorization is a manual governance judgement, and pre-upgrade claims can make the saturating `outstandingRewards()` subtraction report 0 while post-upgrade rewards accrued — review at audit. |
+| 7 | Chainlink oracle: single feed, no second source | Medium | Acknowledged | Stale or failed data falls back to `oracleLastPrice` or returns invalid (`RewardDistributor.sol:413-437`); `getEmissionMultiplier` returns 1× when invalid. The multiplier only applies when `dynamicRateEnabled` is true, which is false after init. |
+| 8 | Governance `proposalThreshold` is a constructor value | Low | Corrected | It is **not** immutable: `GovernorSettings` exposes `updateProposalThreshold` / `updateVotingDelay` / `updateVotingPeriod`, callable only through governance. The deploy script passes `1000e18` (`scripts/deployResurgenceProtocol.js:139`), while `README.md` and this document previously said 100k; treat the script value as authoritative until a vote changes it. |
+| 9 | Timelock delay is a deploy-time input | Low | Mitigated in scripts | `minDelay` comes from `resolveTimelockDelay` (`scripts/deployResurgenceProtocol.js:37-41`), which floors every mainnet chain at 2 days (`scripts/lib/timelockDelay.js:15`) and raises a lower `TIMELOCK_MIN_DELAY` with a warning (`:62-70`); testnets use the rehearsal delay (60 s on the fresh Arbitrum Sepolia hub; the default script value is 3600 s unless overridden). The floor is a script property, not a contract one: verify `getMinDelay()` on the deployed timelock. |
 | 10 | `ResurgeStakingPool` vote weight while staked | Low | By design | Staked RESURGE keeps voting power via checkpoints; boosts never change vote weight (`ResurgenceGovernance.sol:167-181`). |
 | 11 | Exit-desk buyback price source is new and not yet deployed | Medium | Written, needs review | `UniswapV3TwapPriceSource` prices the adapter's own pools (resolved through the Uniswap v3 factory) from a 30 min–24 h mean tick, and reverts on short history, harmonic-mean liquidity below a per-pool floor, out-of-range ticks or a zero quote (`UniswapV3TwapPriceSource.sol:172`, `:196`, `:202`). It never reads `slot0` or `liquidity()`. Floors are chosen when the RESURGE pool is seeded, and each pool must keep 30 min of observations (`increaseObservationCardinalityNext`). Until the timelock approves it, the burn share waits (`BuybackBurner` requires both `swapAdapter` and `priceSource`). |
 | 16 | TWAP can be stale right after an Arbitrum sequencer outage | Low | Acknowledged | The 30-minute window can span the outage. There is no sequencer-uptime check; each buy is capped ($50 or 0.03 ETH per hour) and the timelock can set a floor price. |
@@ -274,6 +276,11 @@ addresses rather than trusting this table.
 | 13 | `CrossChainSender` enables both bridge paths at construction | Low | Acknowledged | `ccipEnabled` and `relayEnabled` default to true (`:80-81`); the effective gate is hub-side authorization plus configured relay limits. |
 | 14 | `BuybackBurner.buyAndBurn` is permissionless | Low | By design | The caller cannot choose amount, route or price; every buy is capped and interval-limited, and the minimum out comes from the approved price source (`:146-165`). |
 | 15 | `UniswapV3SwapAdapter` has no deadline parameter | Low | By design | Targets SwapRouter02, whose `ExactInputParams` has no deadline (`UniswapV3SwapAdapter.sol:8-19`). Buys are capped and permissionless, so a stale transaction can only fill at a price the burner already refuses. |
+| 18 | `LegacyClaimRegistry` and `DormancyRewardController` pause guards are inert | Medium | Open (audit) | Both inherit `PausableUpgradeable` and gate entry points with `whenNotPaused`, but expose no `pause()`/`unpause()` function, so there is no emergency stop on the claim path. Found in the 2026-12-16 deep verification; not changed after the contract freeze. |
+| 19 | `maxRewardPerClaim` not enforced on zk claim paths | Medium | Acknowledged (audit) | `_prepareZkClaim` calls `_validatePolicy` and enforces `maxRewardPerEpoch`/fixed reward, but does not apply `maxRewardPerClaim` (which only diverts the legacy path to quarantine). The v2 path relies on the fixed `zkRewardPerClaim` plus epoch/global caps. |
+| 20 | Retired-pool outstanding check can saturate | Low | Acknowledged (audit) | Pre-upgrade claims can make `totalClaimed > totalAccrued`; `outstandingRewards()` saturates to 0, so post-upgrade accrued rewards could coexist with a zero reading. See finding 12 in `docs/contract-reviews.md`. |
+| 21 | BaaLS `POST /api/v1/oracle/attest` does not pin the operator key | Medium (testnet attested path) | Mitigated by Option A / loopback | BaaLS verifies the ed25519 signature against the `signer_pubkey` embedded in the proof JSON, not an allowlisted operator key. The endpoint is loopback-only and mainnet keeps the attested path closed (Option A), but the testnet canary relies on host isolation. |
+| 22 | Readiness checker is an automated subset, not full gate proof | Informational | Documented 2026-12-16 | `checkMainnetReadiness.js` binds indexer signers to the live checkpoint signer, checks the configured submitter's roles, and validates evidence structure/syntax; it does not verify adoption tx hashes on chain, enumerate other role holders/policies, hash the guest ELF, prove the 6 h cycle, or run gate 9's audit/bytecode/cargo/monitoring commands. Gate 9 outputs and raw evidence must be retained separately; `ATTESTATION_SIGNOFF` and Option A role revocation are operational checks. |
 
 ## 7. Test Coverage
 
@@ -307,11 +314,11 @@ Hardhat files, by area:
   `ZkPublicValuesVector.test.js` (pinned v1 public-values encoding),
   `ExitDesk.test.js`, `ExitDeskParams.test.js` (the launch values in
   `scripts/exitDesk/params.arbitrum.js` against the real contracts), `BuybackBurner.test.js`,
-  `ExitDeskDeployPlan.test.js`, `ExitDeskLaunchChecks.test.js`, `ExitDeskFork.test.js` (the one
-  pending case: skipped unless `FORK_ARBITRUM=true`), `UniswapV3TwapPriceSource.test.js` (TWAP maths,
+  `ExitDeskDeployPlan.test.js`, `ExitDeskLaunchChecks.test.js`, `ExitDeskFork.test.js` (skipped unless
+  `FORK_ARBITRUM=true`), `UniswapV3TwapPriceSource.test.js` (TWAP maths,
   quoting, refusals, deploy checks, and the source wired into `BuybackBurner`),
   `UniswapV3TwapPriceSourceFork.test.js` (real Arbitrum USDC/WETH pool; skipped unless
-  `FORK_ARBITRUM=true`; passed live 2026-12-14)
+  `FORK_ARBITRUM=true`; passed live 2026-12-14 — these two are the 2 pending Hardhat cases)
 - Integration: `integration/fullLifecycle`, `integration/LaceE2EIntegration`,
   `integration/GovernanceCycle`, `integration/StakingRewardCycle`, `integration/UpgradePreservation`
 - Cross-chain: `CrossChainCCIP.test.js`, `crosschain/CrossChain.test.js`
@@ -381,7 +388,10 @@ the code moves).
 Last run locally on the freeze candidate and re-run on merged `main`, 2026-12-15: `hardhat test` **679 passing, 2 pending** (the pending cases are the two Arbitrum fork
 tests, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test` **69 passing** (9 test
 contracts in 8 files), `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs`
-20/20. Before the price source: 656 passing, 1 pending on `main`.
+21/21. Re-run after the 2026-12-16 verification corrections: same Hardhat/Foundry counts,
+`checkUpgrades` 12/3, `checkAuditRefs` 21/21, `guardMainnetDeploys` 16 manifests, frontend
+typecheck/static build green, subgraph codegen/build green. Before the price source: 656 passing,
+1 pending on `main`.
 Live checks (re-run 2026-12-15): `verifyDeployedBytecode` 10/10 active in-scope deployments,
 `auditLiveAuthority` 0 failures (3 expected testnet warnings: missing RATE_SETTER_ROLE getter,
 legacy timelock CANCELLER_ROLE held by test wallet, and premint-vs-mint gap reconciling to the
@@ -400,7 +410,9 @@ Against the fresh Arbitrum Sepolia hub after the v2 registry/controller upgrade
 (`subgraph/subgraph.yaml` addresses plus the active claim-path contracts from the deployment and
 zk-v2 manifests), 2026-12-14: **10 of 10 active in-scope deployments run this repository's
 code** (9 are byte-identical including metadata and immutables; `NonEvmStakingPool` has the same
-executable code with only a metadata trailer difference).
+executable code with only a metadata trailer difference). These 10 are the 8 core hub deployments
+(6 UUPS proxies plus direct Governance and Timelock), the controller proxy, and the direct V2
+verifier.
 
 | Contract | Address checked | Result |
 | --- | --- | --- |
@@ -442,9 +454,9 @@ contracts tree.
 | Artifact | Frozen ref / hash |
 |---|---|
 | Protocol contracts tree | `2d88d196bb7d6217dffc5f4ae9cd42cca1c72e9e` (last commit changing `contracts/`; `git rev-parse 2d88d19:contracts` = `8b29a0a02a7390744b9c5c1881d6db14f5f8e269`) |
-| Protocol evidence/docs snapshot | `4fefcdb9efb0752c8226bdd6dee3ce9276da1433` (this freeze-record commit is docs-only) |
-| ChronoNode | `77bcb1f83532b0afc1932f8529e8ceff3ee390b8`; release (`--features zkvm`) binary sha256 `673e51d1c361a75cf310061483c7447881f11922bf98f90a8873af56182bf361` |
-| BaaLS | `d431f514bec936702e4afc81faf8717cf3d5cdd4`; Dedi binary sha256 `25521a4c36b27bbbf344b9342367532cd12b5769a9379f35636bb998cc894e76` (prlt `f0e3df6d…77f5`) |
+| Protocol evidence/docs snapshot | `4fefcdb9efb0752c8226bdd6dee3ce9276da1433` (evidence/docs snapshot; §10 added in `d4da023`; later docs/script verification corrections do not move the contracts tree) |
+| ChronoNode | `e5023cae8f7ce49a21f8d2d2a73f7cc3111edac6` (docs/config follow-up to `77bcb1f83532b0afc1932f8529e8ceff3ee390b8`; no runtime code change); release (`--features zkvm`) binary sha256 `673e51d1c361a75cf310061483c7447881f11922bf98f90a8873af56182bf361` |
+| BaaLS | `015084c0b61dcdc02fd6cdf1cb22ba0e36d85583` (test/docs follow-up to `d431f514bec936702e4afc81faf8717cf3d5cdd4`; deployed binary unchanged); Dedi binary sha256 `25521a4c36b27bbbf344b9342367532cd12b5769a9379f35636bb998cc894e76` (prlt `f0e3df6d…77f5`) |
 | Guest v2 ELF / program ID | ELF sha256 `88255a49154808b8e1e9aaf4272277eec5fe0ab0983cb675292fa507dc3bfb7e`; program ID `0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6` (`deployments/zk-verifier-v2-1797267213989.json`) |
 | Deployed hub manifest | `deployments/resurgence-deployment-manifest-20261213T190000Z.json` sha256 `6a2bfd4df10e4e43ca3200f8488e3dbce3492f012fac0967aad18a57a2fe2dc8` |
 | Checkpoint Safe manifest | `deployments/checkpoint-safe-421614.json` sha256 `5d11a5dcf6e7fc9879e5239c89d5db08d5c88cbd7a4b3771eecc9c4bb6d776eb` |
@@ -453,12 +465,15 @@ contracts tree.
 | Canary backfill/ELF evidence | `deployments/backfill-evidence-421614.json` sha256 `02a9cd4349c102749b3714d95d690670485f46bfd148c486a9da66c3190a564a` (coverage `980044..980350`, cycle `2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`) |
 
 Reproduction checks on this freeze: Hardhat `679 passing, 2 pending`; Foundry `69 passed`;
-`checkUpgrades` OK (12 implementations, 3 manifests); `checkAuditRefs` 20/20;
-`guardMainnetDeploys` 15 manifests; `verifyDeployedBytecode` 10/10 active in-scope deployments;
+`checkUpgrades` OK (12 implementations, 3 manifests); `checkAuditRefs` 21/21;
+`guardMainnetDeploys` 16 manifests; `verifyDeployedBytecode` 10/10 active in-scope deployments;
 `auditLiveAuthority` 0 failures/3 expected testnet warnings; `checkMainnetReadiness` with canary
 evidence and submitter reports `NOT READY (5 gate(s) open)`; ChronoNode default tests `290`,
-`--features zkvm` tests `299`, fmt/clippy/`cargo audit`/release green; BaaLS `cargo audit` 0
+`--features zkvm` tests `299`, fmt/clippy/release green and `cargo audit` exits 0 under 2
+configured ignores with 20 warnings; BaaLS tests `175`, fmt/clippy green, `cargo audit` 0
 vulnerabilities (5 allowed warnings); deployed release binaries max `GLIBC_2.39` on glibc `2.43`.
+Post-freeze verification corrections (2026-12-16) updated docs, readiness/guard scripts, subgraph
+mapping, frontend states and sibling-repo docs/tests; the `contracts/` tree is unchanged.
 The production thresholds remain off (`btcMin=10`, `dogeMin=0`) and no mainnet deployment exists.
 
 ## 11. Contact

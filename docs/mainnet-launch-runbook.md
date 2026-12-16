@@ -2,10 +2,13 @@
 
 > **Status: NOT READY.** This is the ordered launch procedure for when the gates in
 > [`mainnet-readiness.md`](mainnet-readiness.md) are evidenced and the external audit is complete.
-> Testnet-only scripts refuse mainnet, hub/vesting deploy scripts require the explicit post-gate
-> opt-in `ALLOW_MAINNET_DEPLOY=1` (vesting also requires explicit production addresses and a
-> governance-controlled delegate), and `scripts/checkMainnetReadiness.js` exits non-zero until
-> every gate has real evidence. Nothing in this runbook authorizes a mainnet deployment today.
+> Testnet-only scripts refuse mainnet; the hub/vesting/legacy L2/exit-desk deploy scripts
+> require the explicit post-gate opt-in `ALLOW_MAINNET_DEPLOY=1` (vesting also requires explicit
+> production addresses and a governance-controlled delegate), and
+> `scripts/checkMainnetReadiness.js` exits non-zero until the automatic evidence gates pass.
+> The readiness script checks a subset of the gates; gate 9's audit-authority/bytecode/upgrade/
+> cargo/monitoring/ELF checks must also be run and recorded. Nothing in this runbook authorizes
+> a mainnet deployment today.
 
 ## 0. Preconditions (all required before any mainnet transaction)
 
@@ -46,7 +49,10 @@
    - `BAALS_CHECKPOINT_CHAIN_ID=42161`
    - Remove `BAALS_CHECKPOINT_PRIVATE_KEY` from the service environment.
 3. Keep the claim submitter (`BAALS_EVM_PRIVATE_KEY`) a distinct key/role. Supply its address as
-   `SUBMITTER_ADDRESS` to the readiness check.
+   `SUBMITTER_ADDRESS` to the readiness check. Note: BaaLS `POST /api/v1/oracle/attest` verifies the
+   ed25519 signature against the pubkey embedded in the untrusted proof JSON and does not pin an
+   operator pubkey allowlist; keep the endpoint loopback-only, and on mainnet do not grant the
+   attested submitter `DORMANCY_ORACLE_ROLE` (Option A above).
 4. Deploy `SP1DormancyVerifierV2` with the audited 32-bit v2 guest program ID, transfer ownership
    to the timelock and have the timelock accept, set `checkpointSigner=Safe`,
    `maxCheckpointAge<=900`, `nonceLag>=3`, and `sp1Verifier` code checked before use. Record the
@@ -58,8 +64,12 @@ Adopt and record a governance decision (`docs/attestation-submitter-design.md` O
 oracle-signed type-5 claims disabled on mainnet, with zk v2 as the public path. Use
 `scripts/proposeAttestationResolution.js` (resolution text:
 `docs/attestation-signoff-resolution.md`; preflight requires `SUBMITTER_ADDRESS` and refuses
-attested/relay role holders and the retired exposed key). Save the adopted resolution with real
-proposal/vote/queue/execute tx hashes as the `ATTESTATION_SIGNOFF` evidence file; do not enable
+attested/relay role holders and the retired exposed key). The proposal is record-only (a view
+call); revoke/never grant `DORMANCY_ORACLE_ROLE` and `RELAY_MINTER_ROLE` on chain in separate
+transactions, verify role holders/policies have no EOA holders, and save the adopted resolution
+with real proposal/vote/queue/execute tx hashes as the `ATTESTATION_SIGNOFF` evidence file. The
+readiness check validates the signoff text/syntax and the configured submitter's roles only —
+it does not verify the adoption tx on chain or enumerate every role holder. Do not enable
 `DORMANCY_ORACLE_ROLE` or `RELAY_MINTER_ROLE` for a single EOA on mainnet.
 
 ## 4. Backfill, index, and independent checkpoints
@@ -110,14 +120,17 @@ proposal/vote/queue/execute tx hashes as the `ATTESTATION_SIGNOFF` evidence file
 
 - **Build with the prover feature:** `cargo build --release --locked --features zkvm`. A default
   release binary still builds, but `chrononode-cli prove --zkvm sp1v2` fails with “zkVM feature is
-  not enabled”; verify the binary hash and `GLIBC_*` symbol ceiling against the production host.
+  not enabled”. In `77bcb1f` that gate is evaluated late, after loading the index and potentially
+  POSTing a checkpoint request, so use the `--features zkvm` binary for any proof run and verify
+  its hash and `GLIBC_*` symbol ceiling against the production host.
 - **Local RPC mode:** `[adapters.bitcoin-light] mode = "rpc"`, `rpc_url =
   "http://127.0.0.1:8332"` with credentials from the host-only `config.toml`; Bitcoin Core needs
   `prune=0` and `getblock(..., 3)` prevout readback. Never point production at public Esplora.
 - **SQLite concurrency/performance:** current code uses WAL, `synchronous=NORMAL`,
-  `temp_store=MEMORY`, a 120 s busy timeout, and a 512 MiB default page cache. On the HDD Dedi
-  host the follow-ingest service overrides `CHRONONODE_SQLITE_CACHE_KIB=2097152` (2 GiB); size
-  per production host RAM while leaving room for the node and monitor. Keep ingest and the
+  `temp_store=MEMORY`, a 120 s busy timeout, and a 512 MiB default page cache *per connection*
+  (pool max 4 connections, so worst-case aggregate is ~4×). On the HDD Dedi host the follow-ingest
+  service overrides `CHRONONODE_SQLITE_CACHE_KIB=2097152` (2 GiB per connection); size for the
+  production host RAM while leaving room for the node and monitor. Keep ingest and the
   independent 5-minute checkpoint publisher running as separate services; avoid long ad-hoc
   dormancy scans overlapping backfill/checkpoint work on slow disks.
 - **Canary benchmark/caveat:** at 1.3M leaves, `checkpoint-publish` root recomputation cost ~2 min
@@ -144,6 +157,8 @@ ATTESTATION_SIGNOFF=/secure/attestation-signoff.txt \
 SUBMITTER_ADDRESS=<distinct BaaLS submitter> \
 TOKEN_ADDRESS=<mainnet token> \
 VESTING_ADDRESS=<mainnet vesting> \
+REGISTRY_ADDRESS=<mainnet LegacyClaimRegistry> \
+DISTRIBUTOR_ADDRESS=<mainnet RewardDistributor> \
 NATIVE_POOL_ADDRESS=<mainnet native pool> \
 DORMANCY_CONTROLLER_ADDRESS=<mainnet dormancy controller> \
 TIMELOCK_ADDRESS=<mainnet timelock> \
@@ -152,11 +167,14 @@ node scripts/checkMainnetReadiness.js
 ```
 
 It must report `mainnet-readiness: ALL GATES EVIDENCED` (exit 0) before setting production
-thresholds. It re-verifies every indexer checkpoint signature under the live verifier domain and
-checks backfill/ELF hash, native boost/rate, dormancy caps, timelock delay, vesting delegate,
-submitter separation, Safe threshold/owners, freshness, and SP1 verifier code/program ID. Also
-record fresh `auditLiveAuthority.js`, `verifyDeployedBytecode.js`, `checkUpgrades.js`,
-`checkAuditRefs.js`, and `cargo audit` outputs.
+thresholds. It re-verifies every indexer checkpoint signature under the live verifier domain,
+requires at least one signer to match the live `checkpointSigner()`, and checks backfill evidence
+structure/manifest fields, native boost/rate, dormancy caps, timelock delay, vesting delegate,
+submitter separation, Safe threshold/owners, freshness, and SP1 verifier code/program ID. It does
+not hash the ELF file, verify the signoff tx on chain, enumerate all role holders, or run the
+audit/bytecode/upgrade/cargo/monitoring tools. Also record fresh `auditLiveAuthority.js`,
+`verifyDeployedBytecode.js`, `checkUpgrades.js`, `checkAuditRefs.js`, `sha256sum` of the guest ELF
+matching `VKEY-v2`, and `cargo audit` outputs.
 
 ## 6. Enable production thresholds and monitor
 

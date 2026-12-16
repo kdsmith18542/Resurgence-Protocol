@@ -367,9 +367,10 @@ so it does not change net issuance. A disclosure calling it deflationary is wron
 
 A `ProtocolFeeNotice` component rendering this wording now exists
 (`frontend/src/components/ProtocolFeeNotice.tsx`, constants in `frontend/src/lib/fees.ts`) and is mounted
-in the claim modal (`ClaimModal.tsx:68`), the docs page and the treasury page. Keep it beside the
-computed split for each claim (`earned`, `fee`, `you receive`) and link `protocolFeeBps` and `treasury`
-on the explorer. Avoid "performance fee on your stake", "cut of your principal", "10% APY reduction"
+in the claim modal (`ClaimModal.tsx:68`), the docs page and the treasury page. The claim modal shows
+pending rewards plus this notice; showing the computed split (`earned`, `fee`, `you receive`) directly
+is not implemented yet — treat that as a follow-up recommendation, and link `protocolFeeBps`/`treasury`
+on the explorer when added. Avoid "performance fee on your stake", "cut of your principal", "10% APY reduction"
 and any USD net figure: there is no USD price feed in the claim path.
 
 ---
@@ -379,10 +380,10 @@ and any USD net figure: there is no USD price feed in the claim path.
 - **[OPEN] Buyback and securities risk.** `ExitDesk` sends half of its fees to `BuybackBurner`, which
   buys RESURGE and burns it (`BuybackBurner.sol:171-182`). `docs/exit-desk-launch-values.md` requires a
   lawyer's answer before any deploy; nothing here assumes one.
-- **[OPEN] No USD-denominated yields.** The frontend computes APR as an integer-math, token-denominated
-  ratio in `formatAPR` (`frontend/src/lib/utils.ts:53`), labeled `Token APR` (`:24`) with the note `Paid
-  in RESURGE — not a USD yield` (`:25-33`). Keep it that way: "40% APR" in a worthless token is not a
-  40% return, and Phase C forbids USD APR.
+- **[OPEN] No USD-denominated yields.** The current pool cards show rewards directly as RESURGE per day
+  shared by all stakers (`frontend/src/components/PoolCard.tsx`), with no USD-denominated yield; the older
+  `formatAPR`/`Token APR` helpers remain in `frontend/src/lib/utils.ts` but are unused. Keep dead-coin TVL
+  unpriced and avoid presenting a token-denominated percentage as a return. Phase C forbids USD APR.
 - **[OPEN] Free staking and sybil farming.** A dead coin costs almost nothing, there is no minimum
   stake, and `_rewardPerToken` divides by `totalStakedSupply` (`DeadCoinStakingPool.sol:158`), so
   the first staker of an empty pool receives the whole per-second stream. Emission is not tied to

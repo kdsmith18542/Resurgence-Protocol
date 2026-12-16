@@ -5,14 +5,14 @@
 > [`scripts/minting/params.mainnet.js`](../scripts/minting/params.mainnet.js) are the pre-agreed
 > launch/whenEnabled plan, not a live read. The live Arbitrum Sepolia hub currently runs a smaller
 > attested-claim canary with different epoch caps and staged zk values; the table below is the live
-> read on 2026-12-14. `[CODE]` = a value in the contracts; `[PROPOSED]` = a choice made here.
+> read on 2026-12-15. `[CODE]` = a value in the contracts; `[PROPOSED]` = a choice made here.
 > See [`economics.md`](economics.md) §0 and [`tokenomics-review.md`](tokenomics-review.md).
 
 This covers the open Phase A item: choose the per-chain reward and dormancy limits, the epoch caps, the
 relayer limits, leave the non-staking claim types off on testnets, and write down what the external zk
 program must send. It does not touch contracts, the zk program, or the frontend.
 
-### Live testnet values (2026-12-14)
+### Live testnet values (updated 2026-12-15)
 
 | Setting | Live Arbitrum Sepolia |
 |---|---|
@@ -20,12 +20,12 @@ program must send. It does not touch contracts, the zk program, or the frontend.
 | `maxRewardPerWalletPerEpoch` | 10,000 RESURGE |
 | `maxRewardPerChainPerEpoch` | 20,000 RESURGE |
 | `maxRewardGlobalPerEpoch` | 50,000 RESURGE |
-| Relay limits | 0 / 0 / 0 (off) |
+| Relay limits | 1,000 / 10,000 per 86,400 s (testnet rehearsal; authorized sender/receiver wired 2026-12-15) |
 | `sp1RewardAmount` | 0 (direct path off) |
 | Native pool | 0.25 RESURGE/s, `maxBoostBps=10000` (1x launch cap) |
 | `zkRewardPerClaim(bitcoin)` / `(dogecoin)` | 500 / 0 |
 | `minThresholdBlocks(bitcoin)` / `(dogecoin)` | 10 / 0 |
-| Claim paths | attested **on**, zk v2 **testnet canary on** (BTC 10 blocks, 500 bounty), relay/bridge/direct SP1 **off** |
+| Claim paths | attested **on**, zk v2 **testnet canary on** (BTC 10 blocks, 500 bounty), relay and CCIP bridge **on for the bounded Base Sepolia testnet rehearsal** (2026-12-15), direct SP1 **off**; mainnet plan keeps non-staking paths off |
 | Verifier program ID | `SP1DormancyVerifierV2` `0x22C9…FD6E`, SP1 verifier `0xE780…3Ced1`, program `0x003a5fbe…f986d6`, BTC threshold 10, freshness 600s (tightened 2026-12-14), nonceLag 3; real canary `ClaimMinted` 500 verified 2026-12-14; v1 verifier retired from the path |
 
 The live caps are tighter than the contract defaults (100k/1M/1M per 7 days) and are testnet

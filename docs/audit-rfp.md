@@ -59,14 +59,16 @@ Available evidence for the engagement:
   kickoff.
 - Local verification already run: Hardhat suite (679 passing, 2 pending), Foundry suite (69
   passing), `checkUpgrades`, `checkAuditRefs`, `verifyDeployedBytecode`, `auditLiveAuthority`,
-  and the fail-closed `checkMainnetReadiness.js` (6 gates open without evidence; 5 with the final canary evidence). Evidence is in
+  and `checkMainnetReadiness.js` (5 open failure lines with the final canary evidence; 7 without the evidence files; the script checks the automated subset — gate 9 tool outputs and raw ELF/cycle evidence are recorded separately). Evidence is in
   [`audit-scope.md`](audit-scope.md) §9 and [`testnet.md`](testnet.md).
-- Off-chain/runtime verification (2026-12-16): ChronoNode `77bcb1f` (through cutover fixes
-  `221bd85`/`2b27f39`/`c34d9ba`/`db708fb`) workspace tests pass with both default features (290
-  tests) and `--features zkvm` (299 tests, including the SP1 integration suite), with fmt, clippy
-  `-D warnings`, `cargo audit`, and the release `--features zkvm` build green; the audit cleanup
-  cleared 12 of 14 ignored advisories (the last two are confined to the optional pinned SP1 3.4
-  proving stack and are absent from the production binary). Deployed ChronoNode/BaaLS release
+- Off-chain/runtime verification (2026-12-16): ChronoNode `e5023ca` (docs/config follow-up to
+  `77bcb1f`, through cutover fixes `221bd85`/`2b27f39`/`c34d9ba`/`db708fb`) workspace tests pass
+  with both default features (290 tests) and `--features zkvm` (299 tests, including the SP1
+  integration suite), with fmt, clippy `-D warnings`, and the release `--features zkvm` build
+  green; `cargo audit` exits 0 under 2 configured ignores with 20 warnings. The audit cleanup
+  cleared 12 of 14 ignored advisories; the last two are confined to the optional pinned SP1 3.4
+  proving stack, excluded from the default build but included in the production `--features zkvm`
+  proving binary. Deployed ChronoNode/BaaLS release
   binaries require at most `GLIBC_2.39` and run on the Ubuntu 26.04 / glibc 2.43 Dedi and prlt
   hosts. The local-Bitcoin-Core RPC cutover passed an isolated dry run (`index-activity` block
   500000 = 7,879 leaves), a mock v2 proof smoke test (tip 980310/root `0x3ce7aaee…16c10c`), and a

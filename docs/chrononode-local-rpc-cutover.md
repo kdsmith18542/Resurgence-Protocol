@@ -23,7 +23,7 @@
 > 120 s; `2b27f39` replaced the 256n node-cache proof builder with O(n)-memory
 > `proof_from_leaves` (the old path reached 32 GiB RSS and was OOM-killed on 1.15M leaves);
 > `c34d9ba` enabled WAL, synchronous=NORMAL, temp_store=MEMORY and a 512 MiB default page cache
-> (Dedi ingest overrides `CHRONONODE_SQLITE_CACHE_KIB=2097152`); `db708fb` made `register_chain`
+> per connection (pool max 4; Dedi ingest overrides `CHRONONODE_SQLITE_CACHE_KIB=2097152`); `db708fb` made `register_chain`
 > read-before-write so the periodic publisher no longer takes the writer lock at startup.
 > The dormancy-scan timer ran successfully at 17:59–18:01 UTC (3 watched addresses: 1 dormant,
 > 2 active), was paused during the 6 h cycle to avoid SQLite read contention on the HDD host, and
@@ -44,8 +44,8 @@ ssh hashhard-dedi 'bash /tmp/checkDediCutover.sh'
 It verifies `initialblockdownload=false`, `blocks == headers`, `pruned=false`, historical
 `getblock(..., 3)` prevout readback, pending config permissions/contents (never prints
 credentials), disk headroom, and that the publisher/monitor/dogecoin/BaaLS services remain active.
-As of 2026-12-15 the only failing check is Bitcoin Core IBD; all config, prevout, disk, and
-service checks pass.
+After Bitcoin Core IBD completed on 2026-12-15 the preflight returned `CUTOVER PREFLIGHT: READY`
+(all config, prevout, disk, IBD and service checks passed).
 
 Manual equivalent:
 
@@ -68,7 +68,9 @@ superseded by cutover binaries `db708fb` / `bbb40c08…8a1e` and `77bcb1f` / `67
 isolated data dir: 24 local-RPC blocks ingested in 35 s and block 500000 indexed to the same
 7,879 leaves (`root 0x4f4430a1…8337`), after which the temp dir was removed.
 
-Pending local-RPC configs already exist (mode 0600, contain RPC credentials):
+Pre-cutover local-RPC configs were prepared (mode 0600, contain RPC credentials; the pre-cutover
+configs were backed up as `config.toml.pre-rpc-cutover-*` when the `.rpc` files were installed on
+2026-12-15):
 - `/var/lib/chrononode-resurge/config.toml.rpc`
 - `/var/lib/chrononode-zk/config.toml.rpc`
 

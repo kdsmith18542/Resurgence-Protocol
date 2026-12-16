@@ -38,8 +38,10 @@ verified from the host and the browser on 2026-12-13.
 
 The original deployer EOA `0x42060A5Fc138ee019BC3F777B51c6490A1b881f0` is **retired**. It holds
 no privileged role, **0 RESURGE**, **0 votes**, and only `0.00000042` ETH dust. Its bootstrap
-premint was moved to a fresh signer, `0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911`, which holds
-**990,000 RESURGE** and delegates to itself. The test wallet
+premint was moved to a fresh signer, `0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911`. On
+2026-12-14 that 990,000 RESURGE was moved into the timelock-owned `ResurgeVesting` contract
+`0xC72576ba6f4B3032B9D5ed613026dDBd4781f291`, which holds the tokens and votes today (the
+bootstrap signer retains the vesting delegation on the testnet rehearsal; see `docs/role-check.md`). The test wallet
 `0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E` holds 12,500 RESURGE (10,000 premint + 2,500 claim
 rewards) and 10,000 DEADTEST. The test wallet must delegate to itself before it has voting power.
 
@@ -142,9 +144,9 @@ The watch list is bound to the test wallet:
 | bitcoin | `1FeexV6bAHb8ybZjqQMjJrcCrHGW9sb6uF` | 975,397 | active |
 | dogecoin | `DDogepartyxxxxxxxxxxxxxxxxxxw1dfzr` | 6,497,087 | active |
 
-A tip-started archive cannot see old activity, so `scripts/seed_watch_activity.py` backfilled each
-address's newest provider transaction into the local `address_activity` index (idempotent; it
-never moves an address backwards). The live Bitcoin scan at height 980,054 reported **1 dormant,
+A tip-started archive cannot see old activity, so a one-off watcher backfill (helper script is not
+checked into this repo) inserted each address's newest provider transaction into the local
+`address_activity` index (idempotent; it never moves an address backwards). The live Bitcoin scan at height 980,054 reported **1 dormant,
 2 active**, and submitted the dormant proof to BaaLS:
 
 - Proof: claim type 5 (`PublicRpcEvidenceProof`), confidence 2, dormant since 507,152, threshold 262,800
@@ -623,15 +625,15 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   `0x003a5fbe…f986d6`.
 - The v2 activity index is a derived store rebuilt from archived/provider blocks. Public
   Esplora endpoints are rate-limited (Blockstream ~700 requests/hour per IP), which blocked a
-  full historical archive on Dedi. **Mitigation in progress (2026-12-14):** Dedi now runs an
-  unpruned Bitcoin Core 32.1 full node (`bitcoind.service`, `prune=0`, `blocksonly=1`, RPC on
-  `127.0.0.1:8332`, database cache 24 GB) syncing mainnet; ChronoNode `1edbdbf` uses
-  `getblock(..., 3)` in JSON-RPC mode and preserves `vin[].prevout.scriptPubKey` for the
-  activity index. Once IBD completes, switch the ChronoNode `bitcoin-light` adapter from public
-  Esplora to the local RPC and rerun the archive/backfill plus the 6h ingest monitor. A full
-  self-hosted Esplora stack is intentionally not planned on Dedi's HDD RAID1 (~2.5–3 TB+ index,
-  SSD recommended). The canary proof index itself covers the recent 13-block archive
-  (980044–980056), not genesis history.
+  full historical archive on Dedi. **Resolved 2026-12-15/16:** Dedi runs an unpruned Bitcoin Core
+  32.1 full node (`bitcoind.service`, `prune=0`, `blocksonly=1`, RPC on `127.0.0.1:8332`,
+  database cache 24 GB); IBD completed at `980295/980295` (`initialblockdownload=false`),
+  ChronoNode `1edbdbf`+ uses `getblock(..., 3)` in JSON-RPC mode and preserves
+  `vin[].prevout.scriptPubKey` for the activity index, the local-RPC cutover completed, and the
+  clean 6 h cycle passed `2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`. Final canary evidence
+  above covers blocks 980044–980350 (1,324,195 leaves); it still does not cover genesis history.
+  A full self-hosted Esplora stack is intentionally not planned on Dedi's HDD RAID1 (~2.5–3 TB+
+  index, SSD recommended).
 - **Mainnet-readiness tooling hardened (2026-12-14):** `scripts/collectIndexerEvidence.js` reads
   two independent BaaLS checkpoint responses, verifies EOA EIP-712 signatures offline and
   EIP-1271 contract signatures through RPC, requires distinct operator/signer pairs with matching
@@ -654,8 +656,8 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   Foundry `69 passed`, `checkUpgrades` OK (12 implementations, 3 manifests),
   `verifyDeployedBytecode` 10/10 active contracts, `auditLiveAuthority` 0 failures/3 warnings,
   `checkAuditRefs` 19/19. Re-run 2026-12-15 after the exit-desk TWAP price-source tests:
-  Hardhat `679 passing, 2 pending`, Foundry `69 passed`, `checkAuditRefs` 20/20,
-  `guardMainnetDeploys` 15 manifests, live bytecode/authority unchanged (10/10, 0 failures/3
+  Hardhat `679 passing, 2 pending`, Foundry `69 passed`, `checkAuditRefs` 21/21,
+  `guardMainnetDeploys` 16 manifests, live bytecode/authority unchanged (10/10, 0 failures/3
   warnings).
 - **Periodic checkpoint publisher + operations monitor (2026-12-14):** ChronoNode now has a
   `checkpoint-publish` command (commits `f116cbb`, `c5f4742`, `898abce`, `f64f3a4`, `2992194`,
@@ -687,10 +689,13 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   [`attestation-signoff-resolution.md`](attestation-signoff-resolution.md) for gate 8 (draft, not
   adopted).
 - **Backfill evidence tooling (2026-12-14):** `scripts/createBackfillEvidence.js` builds
-  `BACKFILL_EVIDENCE` from a signed BaaLS checkpoint and the verifier manifest, requiring
+  `BACKFILL_EVIDENCE` from a BaaLS checkpoint JSON and the verifier manifest, requiring
   `--confirm-complete` and matching `--expected-from` so a partial canary index cannot be
   mislabeled as full-history production coverage; covered by `test/CreateBackfillEvidence.test.js`.
-  Dedi Bitcoin Core IBD is still running; the local-RPC cutover, activity index advance, and 6h
-  ingest cycle remain pending `initialblockdownload=false` and `blocks==headers`.
+  It copies checkpoint fields/digest and does **not** cryptographically verify the checkpoint
+  signature; retain the raw signed checkpoint and ingest logs separately. Dedi Bitcoin Core IBD
+  completed on 2026-12-15, the local-RPC cutover completed, and the clean 6 h cycle and final
+  canary evidence (`980044..980350`) completed on 2026-12-16; production genesis-0 backfill
+  remains a mainnet gate.
 - The `ResurgenceGovernance` windows are in **L1** blocks on Arbitrum (`block.number` is the L1
   number, ~12 s), not L2 blocks. The testnet uses explicit 2/50.
