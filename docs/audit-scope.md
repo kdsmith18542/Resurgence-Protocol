@@ -28,11 +28,12 @@ Every mint and burn path is listed in §4.
 ## 2. In-Scope Contracts
 
 Every contract that can cause RESURGE to be minted or burned, or that holds user funds, is in
-scope. Line counts are exact (`wc -l`) and were re-checked on 2026-12-14 against the freeze
-candidate: the last change under `contracts/` is the exit-desk TWAP price source (commit `2d88d19`,
-merged to `main`), contracts tree `8b29a0a0…e269` (`git rev-parse <commit>:contracts`; the tree
-hash survives a rebase or squash merge). The previous freeze candidate was `239290a`
-(tree `abfb0a64…994c`). Any later contract change invalidates this package.
+scope. Line counts are exact (`wc -l`) and were re-checked on 2026-12-16 against the freeze
+candidate: the last change under `contracts/` is claim hardening (commit `f302d7b`, merged to
+`main`), contracts tree `7568548ff2464731563dfe5642a9964da9498afa`
+(`git rev-parse <commit>:contracts`; the tree hash survives a rebase or squash merge). The previous
+freeze candidates were the exit-desk TWAP price source `2d88d19` (tree `8b29a0a0…e269`) and
+`239290a` (tree `abfb0a64…994c`). Any later contract change invalidates this package.
 
 | Contract | File | Lines | Area | Proxy? | Priority |
 |---|---|---|---|---|---|
@@ -41,8 +42,8 @@ hash survives a rebase or squash merge). The previous freeze candidate was `2392
 | `RewardDistributor` | `contracts/RewardDistributor.sol` | 599 | Minting | UUPS | **Critical** |
 | `DeadCoinStakingPool` | `contracts/DeadCoinStakingPool.sol` | 485 | Pool | UUPS (one `ERC1967Proxy` per coin, deployed by the manager) | **Critical** |
 | `ResurgeStakingPool` | `contracts/ResurgeStakingPool.sol` | 515 | Pool | UUPS | **Critical** |
-| `DormancyRewardController` | `contracts/DormancyRewardController.sol` | 437 | Claims / minting | UUPS | **Critical** |
-| `LegacyClaimRegistry` | `contracts/LegacyClaimRegistry.sol` | 787 | Claims / minting | UUPS | **Critical** |
+| `DormancyRewardController` | `contracts/DormancyRewardController.sol` | 447 | Claims / minting | UUPS | **Critical** |
+| `LegacyClaimRegistry` | `contracts/LegacyClaimRegistry.sol` | 804 | Claims / minting | UUPS | **Critical** |
 | `SP1DormancyVerifier` | `contracts/SP1Verifier.sol` | 261 | Claims / proof verification (v1) | None (`Ownable2Step`, constructor) | **Critical** |
 | `SP1DormancyVerifierV2` | `contracts/SP1DormancyVerifierV2.sol` | 407 | Claims / checkpoint proof verification (v2) | None (`Ownable2Step`, `EIP712`) | **Critical** |
 | `ExitDesk` | `contracts/exitdesk/ExitDesk.sol` | 446 | Exit desk | UUPS | **Critical** |
@@ -158,8 +159,8 @@ Everything that creates or destroys RESURGE, with the guard and the rate limit o
 | `mintForRelay(user, amount, chainId, sender, nonce)` | `RewardDistributor.sol:265` | `RELAY_MINTER_ROLE`, approved `(sourceChainId, crossChainSender)`, replay key | `maxRelayMintPerTx` + `maxRelayMintPerPeriod` per period ≤ 30 days, **fails closed at 0** (`:293-301`) | Off: limits unset, no role holder |
 | `verifyAndMint(...)` | `RewardDistributor.sol:514` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:502-503`); one claim per source wallet (`RewardDistributor.sol:531`, `DormancyRewardController.sol:264`) | Off: role unheld and amount 0; the live verifier is set for the zk path |
 | `submitDormancyProof(...)` | `RewardDistributor.sol:489` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:498`) |
-| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:361` | `onlyRegistry` + `whenNotPaused` | Contract defaults are 100k/1M/1M per 7-day epoch (`:165-167`, `:368-378`); the live testnet is **10k/20k/50k per 1-day epoch**; epochs advance lazily (`:174-181`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:730`) |
-| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `submitZkDormancyClaimV2` / `releaseClaim` | `LegacyClaimRegistry.sol:291`, `:301`, `:412`, `:441`, `:540` | Oracle role or EIP-712 attestation; zk v1 needs an SP1 proof and a governance-set fixed reward; zk v2 adds a BaaLS checkpoint (EIP-712/1271) and `zkProofVersion==2` | Policy caps (`maxRewardPerClaim` on the legacy/quarantine path — **not** enforced by `_prepareZkClaim` — plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget, then the controller's epoch caps and one-claim-per-wallet | On only if policies, controller and zk rewards are configured; v2 also requires `minDormancySeconds==0` |
+| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:361` | `onlyRegistry` + `whenNotPaused` | Contract defaults are 100k/1M/1M per 7-day epoch (`:165-167`, `:368-378`); the live testnet is **10k/20k/50k per 1-day epoch**; epochs advance lazily (`:174-181`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:717`) |
+| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `submitZkDormancyClaimV2` / `releaseClaim` | `LegacyClaimRegistry.sol:291`, `:301`, `:412`, `:441`, `:547` | Oracle role or EIP-712 attestation; zk v1 needs an SP1 proof and a governance-set fixed reward; zk v2 adds a BaaLS checkpoint (EIP-712/1271) and `zkProofVersion==2` | Policy caps (`maxRewardPerClaim` enforced on legacy/quarantine and zk paths, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget, then the controller's epoch caps and one-claim-per-wallet | On only if policies, controller and zk rewards are configured; v2 also requires `minDormancySeconds==0` |
 
 ### 4.2 Burn paths
 
@@ -276,10 +277,10 @@ addresses rather than trusting this table.
 | 13 | `CrossChainSender` enables both bridge paths at construction | Low | Acknowledged | `ccipEnabled` and `relayEnabled` default to true (`:80-81`); the effective gate is hub-side authorization plus configured relay limits. |
 | 14 | `BuybackBurner.buyAndBurn` is permissionless | Low | By design | The caller cannot choose amount, route or price; every buy is capped and interval-limited, and the minimum out comes from the approved price source (`:146-165`). |
 | 15 | `UniswapV3SwapAdapter` has no deadline parameter | Low | By design | Targets SwapRouter02, whose `ExactInputParams` has no deadline (`UniswapV3SwapAdapter.sol:8-19`). Buys are capped and permissionless, so a stale transaction can only fill at a price the burner already refuses. |
-| 18 | `LegacyClaimRegistry` and `DormancyRewardController` pause guards are inert | Medium | Open (audit) | Both inherit `PausableUpgradeable` and gate entry points with `whenNotPaused`, but expose no `pause()`/`unpause()` function, so there is no emergency stop on the claim path. Found in the 2026-12-16 deep verification; not changed after the contract freeze. |
-| 19 | `maxRewardPerClaim` not enforced on zk claim paths | Medium | Acknowledged (audit) | `_prepareZkClaim` calls `_validatePolicy` and enforces `maxRewardPerEpoch`/fixed reward, but does not apply `maxRewardPerClaim` (which only diverts the legacy path to quarantine). The v2 path relies on the fixed `zkRewardPerClaim` plus epoch/global caps. |
+| 18 | `LegacyClaimRegistry` and `DormancyRewardController` pause guards are inert | Medium | Resolved pre-audit | Both inherit `PausableUpgradeable` and gate entry points with `whenNotPaused` but originally exposed no `pause()`/`unpause()`. Fixed in commit `f302d7b` with timelock-only pause/unpause entrypoints, regression tests, and testnet upgrade `181759…25089` / `0xf57d7438…83f4` on 2026-12-16. |
+| 19 | `maxRewardPerClaim` not enforced on zk claim paths | Medium | Resolved pre-audit | `_prepareZkClaim` now fails closed when the fixed zk reward exceeds `policy.maxRewardPerClaim` (commit `f302d7b`, testnet upgrade 2026-12-16); legacy claims remain quarantined above the cap and zk claims revert. |
 | 20 | Retired-pool outstanding check can saturate | Low | Acknowledged (audit) | Pre-upgrade claims can make `totalClaimed > totalAccrued`; `outstandingRewards()` saturates to 0, so post-upgrade accrued rewards could coexist with a zero reading. See finding 12 in `docs/contract-reviews.md`. |
-| 21 | BaaLS `POST /api/v1/oracle/attest` does not pin the operator key | Medium (testnet attested path) | Mitigated by Option A / loopback | BaaLS verifies the ed25519 signature against the `signer_pubkey` embedded in the proof JSON, not an allowlisted operator key. The endpoint is loopback-only and mainnet keeps the attested path closed (Option A), but the testnet canary relies on host isolation. |
+| 21 | BaaLS `POST /api/v1/oracle/attest` does not pin the operator key | Medium (testnet attested path) | Mitigated in code (`a121246`) | BaaLS accepts `oracle.oracle_signer_pubkeys` / `BAALS_ORACLE_SIGNER_PUBKEYS` and rejects proofs whose `signer_pubkey` is not in the allowlist; Dedi (`6a7b53e2…40d6`) and prlt (`9d976963…65bca`) are configured, and a live non-allowlisted synthetic proof returned HTTP 400. Empty allowlists log a warning; mainnet keeps the attested path closed (Option A). |
 | 22 | Readiness checker is an automated subset, not full gate proof | Informational | Documented 2026-12-16 | `checkMainnetReadiness.js` binds indexer signers to the live checkpoint signer, checks the configured submitter's roles, and validates evidence structure/syntax; it does not verify adoption tx hashes on chain, enumerate other role holders/policies, hash the guest ELF, prove the 6 h cycle, or run gate 9's audit/bytecode/cargo/monitoring commands. Gate 9 outputs and raw evidence must be retained separately; `ATTESTATION_SIGNOFF` and Option A role revocation are operational checks. |
 
 ## 7. Test Coverage
@@ -385,13 +386,14 @@ forge test                                          # Foundry suites under test/
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 
-Last run locally on the freeze candidate and re-run on merged `main`, 2026-12-15: `hardhat test` **679 passing, 2 pending** (the pending cases are the two Arbitrum fork
-tests, gated behind `FORK_ARBITRUM=true` so CI stays offline), `forge test` **69 passing** (9 test
-contracts in 8 files), `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs`
-21/21. Re-run after the 2026-12-16 verification corrections: same Hardhat/Foundry counts,
-`checkUpgrades` 12/3, `checkAuditRefs` 21/21, `guardMainnetDeploys` 16 manifests, frontend
-typecheck/static build green, subgraph codegen/build green. Before the price source: 656 passing,
-1 pending on `main`.
+Last run locally on the freeze candidate and re-run on merged `main`, 2026-12-16: `hardhat test`
+**682 passing, 2 pending** (the pending cases are the two Arbitrum fork tests, gated behind
+`FORK_ARBITRUM=true` so CI stays offline), `forge test` **69 passing** (9 test contracts in 8
+files), `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 21/21.
+After the 2026-12-16 verification corrections and claim hardening: `checkUpgrades` 12/3,
+`checkAuditRefs` 21/21, `guardMainnetDeploys` 16 manifests, frontend typecheck/static build green,
+subgraph codegen/build green, live `verifyDeployedBytecode` 10/10 and `auditLiveAuthority` 0
+failures/3 expected warnings. Before the price source: 656 passing, 1 pending on `main`.
 Live checks (re-run 2026-12-15): `verifyDeployedBytecode` 10/10 active in-scope deployments,
 `auditLiveAuthority` 0 failures (3 expected testnet warnings: missing RATE_SETTER_ROLE getter,
 legacy timelock CANCELLER_ROLE held by test wallet, and premint-vs-mint gap reconciling to the
@@ -423,8 +425,8 @@ verifier.
 | ResurgenceTimelockController | `0xe404D4A4…792B` | exact |
 | ResurgeStakingPool | impl `0xe09Ef7eF…3085` | same code; `__self` = impl |
 | NonEvmStakingPool | impl `0x2A6368Df…3c9c` | same code, metadata trailer differs; `__self` = impl |
-| LegacyClaimRegistry | impl `0xd7cfc026…203B` | same code; `__self` = impl |
-| DormancyRewardController | impl `0xEAb2eFEd…9439` | same code; `__self` = impl |
+| LegacyClaimRegistry | impl `0xe0d89334…25c3` | same code; `__self` = impl |
+| DormancyRewardController | impl `0x3776D804…a2ac` | same code; `__self` = impl |
 | SP1DormancyVerifierV2 | `0x22C9ba52…FD6E` | same code + immutables |
 
 The retired v1 `SP1DormancyVerifier` (`0x481c3b5b…C6F`, non-upgradeable) is intentionally
@@ -453,10 +455,11 @@ contracts tree.
 
 | Artifact | Frozen ref / hash |
 |---|---|
-| Protocol contracts tree | `2d88d196bb7d6217dffc5f4ae9cd42cca1c72e9e` (last commit changing `contracts/`; `git rev-parse 2d88d19:contracts` = `8b29a0a02a7390744b9c5c1881d6db14f5f8e269`) |
-| Protocol evidence/docs snapshot | `4fefcdb9efb0752c8226bdd6dee3ce9276da1433` (evidence/docs snapshot; §10 added in `d4da023`; later docs/script verification corrections do not move the contracts tree) |
-| ChronoNode | `e5023cae8f7ce49a21f8d2d2a73f7cc3111edac6` (docs/config follow-up to `77bcb1f83532b0afc1932f8529e8ceff3ee390b8`; no runtime code change); release (`--features zkvm`) binary sha256 `673e51d1c361a75cf310061483c7447881f11922bf98f90a8873af56182bf361` |
-| BaaLS | `015084c0b61dcdc02fd6cdf1cb22ba0e36d85583` (test/docs follow-up to `d431f514bec936702e4afc81faf8717cf3d5cdd4`; deployed binary unchanged); Dedi binary sha256 `25521a4c36b27bbbf344b9342367532cd12b5769a9379f35636bb998cc894e76` (prlt `f0e3df6d…77f5`) |
+| Protocol contracts tree | `f302d7bc98901cb89eb4c670df7360738b9e1f83` (last commit changing `contracts/`; `git rev-parse f302d7b:contracts` = `7568548ff2464731563dfe5642a9964da9498afa`) |
+| Protocol evidence/docs snapshot | `4fefcdb9efb0752c8226bdd6dee3ce9276da1433` evidence snapshot, plus 2026-12-16 verification/claim-hardening commits on `main` (§10 added in `d4da023`); freeze again at kickoff |
+| Claim-hardening upgrade manifest | `deployments/upgrade-claim-hardening-20261216.json` sha256 `096c98d56003b61395f673f2bfa882179e1199ab0a40d5fc6d994032e973ce92` (implementations `0xe0d89334…25c3` / `0x3776D804…a2ac`, proposal `181759…25089`) |
+| ChronoNode | `af3c704c46bd0b5aadc54d923313c263e4a924d2`; release (`--features zkvm`) binary sha256 `914972fbde18279811d3c300e5d345d57414b22aca65642c454918e790a2d535` (deployed to Dedi and prlt 2026-12-16) |
+| BaaLS | `33e29f4a5dfd3e26debd55e32f7c33324e97c3f0`; Dedi and prlt binary sha256 `bcb3d09a2ebfe925f61b2110dc6839a4f4807ec3fa9bc6fda073186ebe2cb920` (operator allowlist configured on both hosts) |
 | Guest v2 ELF / program ID | ELF sha256 `88255a49154808b8e1e9aaf4272277eec5fe0ab0983cb675292fa507dc3bfb7e`; program ID `0x003a5fbe608a3e35ca84ac4fe9a96043e3bc7e85e98d172ac9e86bc237f986d6` (`deployments/zk-verifier-v2-1797267213989.json`) |
 | Deployed hub manifest | `deployments/resurgence-deployment-manifest-20261213T190000Z.json` sha256 `6a2bfd4df10e4e43ca3200f8488e3dbce3492f012fac0967aad18a57a2fe2dc8` |
 | Checkpoint Safe manifest | `deployments/checkpoint-safe-421614.json` sha256 `5d11a5dcf6e7fc9879e5239c89d5db08d5c88cbd7a4b3771eecc9c4bb6d776eb` |
@@ -464,17 +467,17 @@ contracts tree.
 | Canary indexer evidence | `deployments/indexer-evidence-421614.json` sha256 `ec83d02f0549dbb5e852e8c6c1213e960ee3c144bb6fe9fb2c776e34ff091844` (tip `980350`, root `0x77e4039c…7b875`, 1,324,195 leaves) |
 | Canary backfill/ELF evidence | `deployments/backfill-evidence-421614.json` sha256 `02a9cd4349c102749b3714d95d690670485f46bfd148c486a9da66c3190a564a` (coverage `980044..980350`, cycle `2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`) |
 
-Reproduction checks on this freeze: Hardhat `679 passing, 2 pending`; Foundry `69 passed`;
+Reproduction checks on this freeze: Hardhat `682 passing, 2 pending`; Foundry `69 passed`;
 `checkUpgrades` OK (12 implementations, 3 manifests); `checkAuditRefs` 21/21;
 `guardMainnetDeploys` 16 manifests; `verifyDeployedBytecode` 10/10 active in-scope deployments;
 `auditLiveAuthority` 0 failures/3 expected testnet warnings; `checkMainnetReadiness` with canary
 evidence and submitter reports `NOT READY (5 gate(s) open)`; ChronoNode default tests `290`,
 `--features zkvm` tests `299`, fmt/clippy/release green and `cargo audit` exits 0 under 2
-configured ignores with 20 warnings; BaaLS tests `175`, fmt/clippy green, `cargo audit` 0
+configured ignores with 20 warnings; BaaLS tests `176`, fmt/clippy green, `cargo audit` 0
 vulnerabilities (5 allowed warnings); deployed release binaries max `GLIBC_2.39` on glibc `2.43`.
-Post-freeze verification corrections (2026-12-16) updated docs, readiness/guard scripts, subgraph
-mapping, frontend states and sibling-repo docs/tests; the `contracts/` tree is unchanged.
-The production thresholds remain off (`btcMin=10`, `dogeMin=0`) and no mainnet deployment exists.
+Claim hardening and verification corrections (2026-12-16) updated contracts, tests, scripts,
+subgraph mapping, frontend states, sibling-repo code/docs and the testnet upgrade; the production
+thresholds remain off (`btcMin=10`, `dogeMin=0`) and no mainnet deployment exists.
 
 ## 11. Contact
 

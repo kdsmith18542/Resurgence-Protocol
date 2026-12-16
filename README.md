@@ -8,7 +8,7 @@
 
 Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol also pays a fixed RESURGE **bounty** for proving that a non-EVM wallet has been dormant; the bounty is first-valid-claim-wins and does **not** transfer the dormant assets. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed through a time-locked DAO.
 
-> **Status:** Pre-audit. 679 Hardhat tests (2 pending) and 69 Foundry tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, launch tokenomics at 1x boost / 0.25 RESURGE/s bootstrap, and a bounded v2 zk testnet canary (BTC 10 blocks, 500 RESURGE, checkpoint/SMT-anchored). DOGE and production thresholds (`262,800` BTC / `2,628,000` DOGE) remain off pending the external audit and challenge/two-independent-indexer gates in [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md).
+> **Status:** Pre-audit. 682 Hardhat tests (2 pending) and 69 Foundry tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, launch tokenomics at 1x boost / 0.25 RESURGE/s bootstrap, and a bounded v2 zk testnet canary (BTC 10 blocks, 500 RESURGE, checkpoint/SMT-anchored). DOGE and production thresholds (`262,800` BTC / `2,628,000` DOGE) remain off pending the external audit and challenge/two-independent-indexer gates in [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md).
 
 ---
 
@@ -107,7 +107,7 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 ## Testing
 
 ```bash
-# Run full suite (679 passing, 2 pending — fork tests gated; ~2min)
+# Run full suite (682 passing, 2 pending — fork tests gated; ~2min)
 npx hardhat test
 
 # Run with gas report

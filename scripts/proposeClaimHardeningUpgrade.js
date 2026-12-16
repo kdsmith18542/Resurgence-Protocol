@@ -24,7 +24,7 @@ const STATE = ["Pending", "Active", "Canceled", "Defeated", "Succeeded", "Queued
 
 const GOVERNANCE = process.env.GOVERNANCE_ADDRESS || "0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3";
 const PROXIES = {
-  LegacyClaimRegistry: "0x6fa40E3C126cF2D4d10a4ce46c9093378539303E",
+  LegacyClaimRegistry: "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E",
   DormancyRewardController: "0x381866a63B43918B968ddF2F659abbe9c72919aB",
 };
 const MANIFEST = process.env.UPGRADE_MANIFEST || "deployments/upgrade-claim-hardening-20261216.json";

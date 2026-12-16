@@ -18,11 +18,12 @@ Per the historical `docs/formaltech.md` Section VII and `rpbp.txt` Security Stra
 - [x] No single EOA holds admin/upgrade/pause roles post-deployment; the approved BaaLS oracle and submitter service keys are EOAs and are documented in `docs/role-check.md`
 - [x] UUPS upgrade authorization restricted to Timelock
 
-> **Known gaps found by deep verification (2026-12-16):** `LegacyClaimRegistry` and
-> `DormancyRewardController` inherit `PausableUpgradeable` and use `whenNotPaused`, but expose no
-> `pause()`/`unpause()` entrypoint, so those guards are inert. Neither contract was changed after
-> the contracts freeze; track for audit/remediation. `maxRewardPerClaim` is also not enforced on
-> the zk claim paths (`_prepareZkClaim`).
+> **Claim hardening (2026-12-16):** `LegacyClaimRegistry` and `DormancyRewardController` now expose
+> timelock-only `pause()`/`unpause()` entrypoints, and `_prepareZkClaim` enforces
+> `policy.maxRewardPerClaim` (fail closed) — fixed in commit `f302d7b` and upgraded on the testnet
+> canary via governance proposal `181759…25089` / execute `0xf57d7438…83f4`. Deep verification also
+> confirmed the remaining audit notes in `docs/audit-scope.md` §6 (retired-pool saturation nuance,
+> readiness script subset limits).
 
 ### Token (ResurgeToken)
 - [x] Capped supply enforced (`ERC20Capped`)

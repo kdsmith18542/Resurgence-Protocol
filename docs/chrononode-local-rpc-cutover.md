@@ -16,7 +16,9 @@
 > Dedi ingest resumed following the live tip at 02:07:46 UTC. The 6 h cycle ran on ChronoNode
 > `db708fb` binary `bbb40c08…8a1e`; immediately after the cycle, optimized `77bcb1f` (release
 > `--features zkvm`, binary `673e51d1…f361`) was deployed to both hosts and used for the final
-> checkpoints/evidence (adds in-memory watched-address matching). `blocksonly=1`, `prune=0`, RPC
+> checkpoints/evidence (adds in-memory watched-address matching). On 2026-12-16 `af3c704`
+> (`914972fb…d535`) replaced it on both hosts with the early `--features zkvm` CLI gate; the
+> zkvm proving path is unchanged. `blocksonly=1`, `prune=0`, RPC
 > loopback `127.0.0.1:8332`. Never print RPC credentials.
 >
 > Cutover fixes landed while exercising the real index: `221bd85` raised SQLite busy_timeout to
@@ -102,7 +104,7 @@ is independent of ingest.
    archive tip than the activity index.
 3. Advance the activity index through the archive tip (this uses archived blocks; new local-RPC
    blocks include prevout addresses). The existing 980044–980056 leaves were built from the
-   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `77bcb1f` (including `db708fb`/`6167193`/`2992194`; binary sha256 `673e51d1…f361`), which includes SQLite WAL/busy-timeout/cache, proof-memory, startup read-only registration, and in-memory watched-matching fixes and skips
+   provider refresh with prevout data, so keep them. Dedi runs ChronoNode `af3c704` (including `77bcb1f`/`db708fb`/`6167193`/`2992194`; binary sha256 `914972fb…d535`), which includes SQLite WAL/busy-timeout/cache, proof-memory, startup read-only registration, in-memory watched-matching fixes, and the early zkvm gate, and skips
    UTXO fallback lookups when prevout addresses are present, parses transaction `extra_data` once
    and canonicalizes each wallet once, batches full-file saves, and refreshes local checkpoint
    evidence on skipped publisher runs; for a long backlog `--flush-every 10000` is recommended

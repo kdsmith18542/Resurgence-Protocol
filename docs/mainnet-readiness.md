@@ -113,7 +113,9 @@
    `DORMANCY_ORACLE_ROLE` on the registry/distributor or `RELAY_MINTER_ROLE` on the distributor.
    It does not verify the adoption tx on chain, enumerate other role holders/policies, or prove
    relay limits are closed; those remain explicit operational checks, and Option A tooling is a
-   record-only proposal (it does not revoke roles).
+   record-only proposal (it does not revoke roles). BaaLS `/api/v1/oracle/attest` now supports an
+   operator-pubkey allowlist (`BAALS_ORACLE_SIGNER_PUBKEYS` / `[oracle].oracle_signer_pubkeys`);
+   configure it (the testnet hosts are pinned) so only the expected ChronoNode key can submit.
 9. **Operational checks.** Run and retain outputs of `auditLiveAuthority.js` (zero failures),
    `verifyDeployedBytecode.js` (matches the audited commit), `checkUpgrades.js` green, `cargo
    audit` (0 unignored vulnerabilities under the configured ignores), monitoring/alerts on

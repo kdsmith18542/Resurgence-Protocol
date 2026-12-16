@@ -12,9 +12,12 @@
 - ChronoNode creates a `DormancyProof` for a watched address, optionally auto-submits it to BaaLS
   `POST /api/v1/oracle/attest`.
 - BaaLS verifies the ed25519 signature over the canonical proof fields against the
-  `signer_pubkey` embedded in the untrusted proof JSON (it does **not** pin an allowlisted operator
-  public key), counter-signs an `OracleAttestation` with its ed25519 node key, and stores it in
-  oracle storage. Keep the loopback endpoint private; do not carry the attested path to mainnet.
+  `signer_pubkey` embedded in the proof JSON, and when `oracle.oracle_signer_pubkeys` /
+  `BAALS_ORACLE_SIGNER_PUBKEYS` is configured it rejects any signer not in that allowlist (an empty
+  allowlist logs a warning and accepts any valid proof-internal signer). It then counter-signs an
+  `OracleAttestation` with its ed25519 node key and stores it in oracle storage. The testnet
+  Dedi/prlt instances pin the ChronoNode operator pubkey; keep the loopback endpoint private and do
+  not carry the attested path to mainnet.
 - BaaLS's EVMSubmitter loop (separate secp256k1 key) reads pending attestations and calls
   `LegacyClaimRegistry.submitLegacyClaim` (type 5, `PublicRpcEvidenceProof`) or the zk v1/v2 zk
   entrypoints. The registry applies policy/epoch caps and mints via the controller. The attested

@@ -1,0 +1,26 @@
+{
+  "schema": "resurgence:upgrade-claim-hardening:v1",
+  "generated_at_utc": "2026-12-16T03:54:27.590Z",
+  "git_commit": "f302d7bc98901cb89eb4c670df7360738b9e1f83",
+  "description": "Upgrade LegacyClaimRegistry and DormancyRewardController: timelock pause/unpause and enforce maxRewardPerClaim on zk claims",
+  "deployments": {
+    "LegacyClaimRegistry": {
+      "proxy": "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E",
+      "implementation": "0xe0d89334068d037E79AAcA5c53fdf49E40F625c3",
+      "tx": "0x099cbd64801b4bd87faa8b663b5adf02363228adec80ea5e4a87228207ccdf8f"
+    },
+    "DormancyRewardController": {
+      "proxy": "0x381866a63B43918B968ddF2F659abbe9c72919aB",
+      "implementation": "0x3776D804a8103A43A47CEe3c524863c9C693a2ac",
+      "tx": "0x1ec8246441e26a33c4df8b1ea1f689a0402c28a0153377065b8a15931d36e338"
+    }
+  },
+  "governance": {
+    "proposal_id": "18175956862872883647098514119257298543682847054935721672052851977421031125089",
+    "propose_tx": "0xb461a020f4f2a91527a1df65011494578d183f491a5d65dfa35ba708aa51a105",
+    "vote_tx": "0x76c3d1d2186bbe948c2c88a4038f250b62c5e327fe5430502be1d80034c0e992",
+    "queue_tx": "0xae00659472131447145484ccd1f2174cb4bd6c006a0f96f1c9555e176e2910cd",
+    "execute_tx": "0xf57d74383c3b7a4ebb84ba62043a8e38fd61a6818d698eec18c7a49e54dd83f4",
+    "executed_at_utc": "2026-12-16T04:07:30Z"
+  }
+}

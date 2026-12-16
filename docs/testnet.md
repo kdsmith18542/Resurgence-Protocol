@@ -514,12 +514,13 @@ rose from 12,000 to 12,500 RESURGE.
 workstation (Ubuntu 24.04, glibc 2.39) and ran on Dedi (Ubuntu 26.04, glibc 2.43) after deploy:
 `baalsd` healthy on `127.0.0.1:18080` and `chrononode-cli index-activity`/`prove` executed there.
 Re-verified 2026-12-15 on the upgraded binaries: Dedi and prlt run Ubuntu 26.04 / glibc 2.43;
-ChronoNode `db708fb` / `77bcb1f` (`bbb40c08…8a1e` / `673e51d1…f361`) requires at most `GLIBC_2.39` and BaaLS `d431f51`
-(`25521a4c…4e76` on Dedi, `f0e3df6d…77f5` on prlt) requires at most `GLIBC_2.39`; both run live
-and prlt's Pearlite/nginx services remain active. ChronoNode `db708fb` / `77bcb1f` tests pass
+ChronoNode `af3c704` (`914972fb…d535`, superseding `77bcb1f` `673e51d1…f361`) and BaaLS `33e29f4`
+(`bcb3d09a…b920`, superseding `d431f51` `25521a4c…4e76`) require at most `GLIBC_2.39` and are deployed on
+Dedi and prlt; both run live and prlt's Pearlite/nginx services remain active. ChronoNode tests pass
 with both the default feature set (290 tests) and `--features zkvm` (299 tests, including the SP1
-integration suite); fmt, clippy `-D warnings`, `cargo audit`, and the release `--features zkvm`
-build are green.
+integration suite); fmt, clippy `-D warnings`, `cargo audit` (0 unignored vulnerabilities under 2
+configured ignores, 20 warnings), and the release `--features zkvm` build are green. BaaLS tests pass
+(176 tests, fmt/clippy green, `cargo audit` 0 vulnerabilities/5 warnings).
 The refreshed v2 Bitcoin activity index covers blocks 980044–980056 (47,090 leaves, root
 `0x00231e32ffca5bc3ded978c1490a8c8864642de5fab3a27ffbd10355df344d91`) with the Esplora
 pagination/prevout fix; the 32-bit v2 ELF on Dedi matches `sha256=88255a49…3bfb7e`. The index
@@ -551,6 +552,19 @@ was built with bounded page concurrency and synced to Dedi before proving.
   registration, and in-memory watch-list matching. Mock v2 proof smoke test passed; Dedi ingest
   resumed live follow at 02:07:46 UTC, and the dormancy-scan timer was re-enabled after the cycle.
   Full recovery/evidence record: `docs/chrononode-local-rpc-cutover.md`.
+- **Claim hardening + operator allowlist (2026-12-16):** governance proposal
+  `18175956862872883647098514119257298543682847054935721672052851977421031125089` upgraded
+  `LegacyClaimRegistry` to impl `0xe0d89334…25c3` and `DormancyRewardController` to impl
+  `0x3776D804…a2ac` (txs propose `0xb461a020…a105`, vote `0x76c3d1d2…e992`, queue `0xae006594…10cd`,
+  execute `0xf57d7438…83f4`, 2026-12-16T04:07:30Z; manifest
+  `deployments/upgrade-claim-hardening-20261216.json`). Adds timelock-only pause/unpause and
+  enforces `maxRewardPerClaim` on zk claims. After upgrade: `verifyDeployedBytecode` 10/10,
+  `auditLiveAuthority` 0 failures/3 warnings, Hardhat 682 passing/2 pending. BaaLS `33e29f4`
+  (`bcb3d09a…b920`) deployed to both hosts with `BAALS_ORACLE_SIGNER_PUBKEYS` pinned to Dedi
+  `6a7b53e2…40d6` and prlt `9d976963…65bca`; a live non-allowlisted synthetic proof was rejected
+  with HTTP 400. ChronoNode `af3c704` (`914972fb…d535`) deployed to Dedi/prlt with the early
+  zkvm CLI gate; subgraph redeployed as `QmfJbWYXvAvUc5QeytQfS1XrDeAkFdTGjZSLRtgVWf54fj` on the
+  manager pool-lookup fix and synced to tip with no indexing errors.
 
 ### Fresh-hub Base Sepolia spoke + relay/CCIP rehearsal (testnet, 2026-12-15)
 

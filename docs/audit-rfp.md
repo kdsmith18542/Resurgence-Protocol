@@ -57,22 +57,27 @@ Available evidence for the engagement:
 - Repository: <https://github.com/kdsmith18542/Resurgence-Protocol> (plus sibling ChronoNode and
   BaaLS repositories for the v2 path). Exact audited commit(s) will be frozen and recorded before
   kickoff.
-- Local verification already run: Hardhat suite (679 passing, 2 pending), Foundry suite (69
+- Local verification already run: Hardhat suite (682 passing, 2 pending), Foundry suite (69
   passing), `checkUpgrades`, `checkAuditRefs`, `verifyDeployedBytecode`, `auditLiveAuthority`,
   and `checkMainnetReadiness.js` (5 open failure lines with the final canary evidence; 7 without the evidence files; the script checks the automated subset — gate 9 tool outputs and raw ELF/cycle evidence are recorded separately). Evidence is in
   [`audit-scope.md`](audit-scope.md) §9 and [`testnet.md`](testnet.md).
-- Off-chain/runtime verification (2026-12-16): ChronoNode `e5023ca` (docs/config follow-up to
-  `77bcb1f`, through cutover fixes `221bd85`/`2b27f39`/`c34d9ba`/`db708fb`) workspace tests pass
-  with both default features (290 tests) and `--features zkvm` (299 tests, including the SP1
-  integration suite), with fmt, clippy `-D warnings`, and the release `--features zkvm` build
-  green; `cargo audit` exits 0 under 2 configured ignores with 20 warnings. The audit cleanup
-  cleared 12 of 14 ignored advisories; the last two are confined to the optional pinned SP1 3.4
-  proving stack, excluded from the default build but included in the production `--features zkvm`
-  proving binary. Deployed ChronoNode/BaaLS release
+- Off-chain/runtime verification (2026-12-16): ChronoNode `af3c704` (building on `77bcb1f`,
+  through cutover fixes `221bd85`/`2b27f39`/`c34d9ba`/`db708fb`) workspace tests pass with both
+  default features (290 tests) and `--features zkvm` (299 tests, including the SP1 integration
+  suite), with fmt, clippy `-D warnings`, and the release `--features zkvm` build green; `cargo
+  audit` exits 0 under 2 configured ignores with 20 warnings. The audit cleanup cleared 12 of 14
+  ignored advisories; the last two are confined to the optional pinned SP1 3.4 proving stack,
+  excluded from the default build but included in the production `--features zkvm` proving binary.
+  BaaLS `33e29f4` (tests 176, fmt/clippy green, `cargo audit` 0 vulnerabilities/5 warnings) adds
+  the `BAALS_ORACLE_SIGNER_PUBKEYS`/`oracle.oracle_signer_pubkeys` operator allowlist, configured
+  on Dedi and prlt. Claim hardening (`f302d7b`) added timelock pause entrypoints and enforced
+  `maxRewardPerClaim` on zk claims; the testnet upgrade executed `0xf57d7438…83f4` on 2026-12-16
+  with `verifyDeployedBytecode` 10/10 and `auditLiveAuthority` 0 failures/3 warnings. Deployed ChronoNode/BaaLS release
   binaries require at most `GLIBC_2.39` and run on the Ubuntu 26.04 / glibc 2.43 Dedi and prlt
-  hosts. The local-Bitcoin-Core RPC cutover passed an isolated dry run (`index-activity` block
-  500000 = 7,879 leaves), a mock v2 proof smoke test (tip 980310/root `0x3ce7aaee…16c10c`), and a
-  clean 6-hour follow cycle (`2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`), closing the canary
+  hosts (ChronoNode `914972fb…d535`, BaaLS `bcb3d09a…b920` after the 2026-12-16 deploys). The
+  local-Bitcoin-Core RPC cutover passed an isolated dry run (`index-activity` block 500000 =
+  7,879 leaves), a mock v2 proof smoke test (tip 980310/root `0x3ce7aaee…16c10c`), and a clean
+  6-hour follow cycle (`2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`), closing the canary
   `980044..980350` two-indexer and backfill/ELF evidence (1,324,195 leaves, root
   `0x77e4039c…7b875`).
 - Live testnet canary evidence: real non-mock Groth16 v2 claim, Safe-signed checkpoints

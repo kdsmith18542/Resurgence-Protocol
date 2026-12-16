@@ -49,10 +49,11 @@
    - `BAALS_CHECKPOINT_CHAIN_ID=42161`
    - Remove `BAALS_CHECKPOINT_PRIVATE_KEY` from the service environment.
 3. Keep the claim submitter (`BAALS_EVM_PRIVATE_KEY`) a distinct key/role. Supply its address as
-   `SUBMITTER_ADDRESS` to the readiness check. Note: BaaLS `POST /api/v1/oracle/attest` verifies the
-   ed25519 signature against the pubkey embedded in the untrusted proof JSON and does not pin an
-   operator pubkey allowlist; keep the endpoint loopback-only, and on mainnet do not grant the
-   attested submitter `DORMANCY_ORACLE_ROLE` (Option A above).
+   `SUBMITTER_ADDRESS` to the readiness check. Configure the ChronoNode operator pubkey allowlist
+   (`BAALS_ORACLE_SIGNER_PUBKEYS` or `[oracle].oracle_signer_pubkeys`; comma-separated 32-byte hex
+   keys) so `POST /api/v1/oracle/attest` rejects proofs with any other embedded `signer_pubkey`;
+   keep the endpoint loopback-only, and on mainnet do not grant the attested submitter
+   `DORMANCY_ORACLE_ROLE` (Option A above).
 4. Deploy `SP1DormancyVerifierV2` with the audited 32-bit v2 guest program ID, transfer ownership
    to the timelock and have the timelock accept, set `checkpointSigner=Safe`,
    `maxCheckpointAge<=900`, `nonceLag>=3`, and `sp1Verifier` code checked before use. Record the
@@ -119,10 +120,9 @@ it does not verify the adoption tx on chain or enumerate every role holder. Do n
 ### 4.1 Production ChronoNode runtime notes (from the 2026-12-15/16 canary cutover)
 
 - **Build with the prover feature:** `cargo build --release --locked --features zkvm`. A default
-  release binary still builds, but `chrononode-cli prove --zkvm sp1v2` fails with “zkVM feature is
-  not enabled”. In `77bcb1f` that gate is evaluated late, after loading the index and potentially
-  POSTing a checkpoint request, so use the `--features zkvm` binary for any proof run and verify
-  its hash and `GLIBC_*` symbol ceiling against the production host.
+  release binary still builds, but since ChronoNode `af3c704` `prove --zkvm sp1v2` fails immediately
+  with “zkVM feature is not enabled” before loading config/index or POSTing a checkpoint request.
+  Still verify the binary hash and `GLIBC_*` symbol ceiling against the production host.
 - **Local RPC mode:** `[adapters.bitcoin-light] mode = "rpc"`, `rpc_url =
   "http://127.0.0.1:8332"` with credentials from the host-only `config.toml`; Bitcoin Core needs
   `prune=0` and `getblock(..., 3)` prevout readback. Never point production at public Esplora.
