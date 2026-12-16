@@ -391,7 +391,7 @@ Last run locally on the freeze candidate and re-run on merged `main`, 2026-12-16
 `FORK_ARBITRUM=true` so CI stays offline), `forge test` **69 passing** (9 test contracts in 8
 files), `checkUpgrades` OK (12 implementations, 3 manifests), `checkAuditRefs` 21/21.
 After the 2026-12-16 verification corrections and claim hardening: `checkUpgrades` 12/3,
-`checkAuditRefs` 21/21, `guardMainnetDeploys` 16 manifests, frontend typecheck/static build green,
+`checkAuditRefs` 21/21, `guardMainnetDeploys` 17 manifests, frontend typecheck/static build green,
 subgraph codegen/build green, live `verifyDeployedBytecode` 10/10 and `auditLiveAuthority` 0
 failures/3 expected warnings. Before the price source: 656 passing, 1 pending on `main`.
 Live checks (re-run 2026-12-15): `verifyDeployedBytecode` 10/10 active in-scope deployments,
@@ -469,7 +469,7 @@ contracts tree.
 
 Reproduction checks on this freeze: Hardhat `682 passing, 2 pending`; Foundry `69 passed`;
 `checkUpgrades` OK (12 implementations, 3 manifests); `checkAuditRefs` 21/21;
-`guardMainnetDeploys` 16 manifests; `verifyDeployedBytecode` 10/10 active in-scope deployments;
+`guardMainnetDeploys` 17 manifests; `verifyDeployedBytecode` 10/10 active in-scope deployments;
 `auditLiveAuthority` 0 failures/3 expected testnet warnings; `checkMainnetReadiness` with canary
 evidence and submitter reports `NOT READY (5 gate(s) open)`; ChronoNode default tests `290`,
 `--features zkvm` tests `299`, fmt/clippy/release green and `cargo audit` exits 0 under 2
