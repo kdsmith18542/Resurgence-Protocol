@@ -516,7 +516,13 @@ workstation (Ubuntu 24.04, glibc 2.39) and ran on Dedi (Ubuntu 26.04, glibc 2.43
 Re-verified 2026-12-15 on the upgraded binaries: Dedi and prlt run Ubuntu 26.04 / glibc 2.43;
 ChronoNode `af3c704` (`914972fb…d535`, superseding `77bcb1f` `673e51d1…f361`) and BaaLS `33e29f4`
 (`bcb3d09a…b920`, superseding `d431f51` `25521a4c…4e76`) require at most `GLIBC_2.39` and are deployed on
-Dedi and prlt; both run live and prlt's Pearlite/nginx services remain active. ChronoNode tests pass
+Dedi and prlt; both run live and prlt's Pearlite/nginx services remain active. On 2026-12-17 both
+hosts moved to BaaLS `e01c900` (`628436e0…37e0`, same `GLIBC_2.39` ceiling; prlt kept
+`bin/baalsd.bak-20261217` and `baals/data.bak-20261217`); prlt's ChronoNode was already `af3c704`
+(`914972fb…d535`). prlt's `resurgence-chrononode-bitcoin.service` stays stopped/disabled on purpose:
+its archive and index end at the final canary tip 980350 (2026-12-16 01:49 UTC cycle), which is
+what `deployments/indexer-evidence-421614.json` signs. Refreshing that evidence means extending
+prlt to the current Dedi tip first. ChronoNode tests pass
 with both the default feature set (290 tests) and `--features zkvm` (299 tests, including the SP1
 integration suite); fmt, clippy `-D warnings`, `cargo audit` (0 unignored vulnerabilities under 2
 configured ignores, 20 warnings), and the release `--features zkvm` build are green. BaaLS tests pass

@@ -44,8 +44,23 @@
       "cycle_started_at": "2026-12-15T19:47:51Z",
       "cycle_completed_at": "2026-12-16T01:49:53Z",
       "note": "Final testnet canary two-indexer evidence after clean 6 h local-RPC cycle; matches Dedi Safe checkpoint nonce 314 (1 s skew). Production still requires an independent unpruned full-history indexer or audited challenge window."
-    }
+    },
+    "binarySha256Note": "binary that produced the 980350 evidence (kept on the host as bin/chrononode-cli.bak-20261216-zkvm-gate)"
   },
   "evidence": "deployments/indexer-evidence-421614.json",
-  "notes": "Final testnet canary rehearsal (980044..980350, 6 h clean local-RPC cycle) only. Public Esplora endpoints are unauthenticated and rate-limited; the 75 GB host cannot hold an unpruned Bitcoin Core node or self-hosted Esplora. Production second indexer requires an independent unpruned node/larger volume or equivalent provider, plus full-history genesis-0 backfill."
+  "notes": "Final testnet canary rehearsal (980044..980350, 6 h clean local-RPC cycle) only. Public Esplora endpoints are unauthenticated and rate-limited; the 75 GB host cannot hold an unpruned Bitcoin Core node or self-hosted Esplora. Production second indexer requires an independent unpruned node/larger volume or equivalent provider, plus full-history genesis-0 backfill.",
+  "deployedBinaries20261217": {
+    "chrononode-cli": {
+      "commit": "af3c704",
+      "sha256": "914972fbde18279811d3c300e5d345d57414b22aca65642c454918e790a2d535",
+      "installed": "2026-12-16T04:00:14Z"
+    },
+    "baalsd": {
+      "commit": "e01c900",
+      "sha256": "628436e09c1dae4842356027879aeaaf834fd25cbb984077aa71276a539737e0",
+      "installed": "2026-12-17T16:44:10Z",
+      "previous": "bcb3d09a2ebfe925f61b2110dc6839a4f4807ec3fa9bc6fda073186ebe2cb920 (33e29f4), kept as bin/baalsd.bak-20261217"
+    },
+    "chrononodeIngestService": "stopped and disabled since the canary cycle; archive/index end at 980350"
+  }
 }

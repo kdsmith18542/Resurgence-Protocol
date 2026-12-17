@@ -1,7 +1,8 @@
 # Mainnet readiness gates
 
-> **Status: NOT READY for mainnet (5 failure lines open with the current canary evidence files;
-> 7 without them, 2026-12-16).** The Arbitrum Sepolia hub is a testnet canary. This
+> **Status: NOT READY for mainnet (7 failure lines open with the current canary evidence files,
+> 2026-12-17: audit, submitter, timelock delay, vesting delegate, the two attested/relay role
+> holders, and `ATTESTATION_SIGNOFF`).** The Arbitrum Sepolia hub is a testnet canary. This
 > checklist is enforced in two layers: `node scripts/checkMainnetReadiness.js` fails closed on the
 > on-chain/evidence subset it can check automatically, and the separate operational checks listed
 > in gate 9 (audit-authority/bytecode/upgrades/audit tools, monitoring, ELF hash) must be run and
@@ -65,9 +66,13 @@
    blob; `docs/ZK_CHECKPOINT_FEED.md` in the BaaLS repo). The testnet canary now rehearses this
    with a real 2-of-3 Safe (`0x8F62d657bcE256aC5d383e226118F77cA9E4192F`) wired through
    governance on 2026-12-14, so the mechanical check passes; production still requires
-   independently held owners, governance configuration, and the remaining gates. The readiness
-   script only calls `getThreshold()`/`getOwners()` — it does not verify the canonical Safe code
-   hash, owner independence, or governance control of the Safe; those are operational checks.
+   independently held owners, governance configuration, and the remaining gates. Besides
+   `getThreshold()`/`getOwners()`, the readiness script requires canonical Safe code (added
+   2026-12-17): the proxy runtime must be the canonical Safe 1.4.1 `SafeProxy`, storage slot 0
+   must name the canonical Safe or SafeL2 1.4.1 singleton, the singleton's code hash must match,
+   and `VERSION()` must report `1.4.1` (pins in `scripts/lib/readinessChecks.js`; another Safe
+   version is a deliberate change there). Owner independence and governance control of the Safe
+   remain operational checks.
 4. **Freshness tightened.** Production `maxCheckpointAge <= 900` seconds and `nonceLag >= 3`;
    checkpoint publisher runs at least every 5–10 minutes. **Testnet canary rehearsal closed
    2026-12-14:** ChronoNode `checkpoint-publish` timer publishes Safe-signed checkpoints every
@@ -86,11 +91,12 @@
    backfill evidence to start at genesis height `0` and include a valid
    `six_hour_cycle_completed_at` timestamp after a clean 6 h ingest cycle; canary-level
    `indexed_from_height` evidence or evidence without the cycle timestamp is rejected in that
-   state. **Limitation:** the checker validates the JSON structure and manifest fields only. It
-   does not hash the ELF file (compare `sha256sum` and `VKEY-v2` separately), verify a checkpoint
-   signature inside the backfill file (the builder copies fields/digest, not a signature), or
-   independently prove the 6 h cycle timestamp/leaf count — the operator must retain the raw
-   checkpoint, ingest logs and ELF evidence.
+   state. The script also hashes the guest ELF (`GUEST_ELF`, default the sibling ChronoNode
+   checkout's `sp1-elf/chrononode-dormancy-v2`) against the manifest's `guestElfSha256` and checks
+   the `VKEY-v2` next to it names the same hash and program id (added 2026-12-17).
+   **Limitation:** it does not verify a checkpoint signature inside the backfill file (the builder
+   copies fields/digest, not a signature) or independently prove the 6 h cycle timestamp/leaf
+   count — the operator must retain the raw checkpoint and ingest logs.
 6. **Tokenomics governance.** `maxBoostBps=10000`, native rate `0.25/s` bootstrap (or an explicit
    published budget vote), claim caps set explicitly, and a stop-rate/rate-review proposal
    scheduled. `checkMainnetReadiness.js` reads the native pool's `maxBoostBps` and
@@ -111,8 +117,13 @@
    adoption record (no template placeholders, at least one non-zero 32-byte tx/proposal hash,
    valid ISO adoption date) and also verifies the configured BaaLS submitter does not hold
    `DORMANCY_ORACLE_ROLE` on the registry/distributor or `RELAY_MINTER_ROLE` on the distributor.
-   It does not verify the adoption tx on chain, enumerate other role holders/policies, or prove
-   relay limits are closed; those remain explicit operational checks, and Option A tooling is a
+   Since 2026-12-17 it also rebuilds **every** current holder of those three roles from
+   `RoleGranted`/`RoleRevoked` logs since the contract's deployment block (`ROLE_SCAN_FROM_BLOCK`
+   overrides) and fails on any holder but the timelock, and it requires at least one signoff hash
+   to be a successful transaction sent to governance or the timelock on the hub chain. On the
+   testnet canary this fails as intended: the BaaLS submitter `0x01DDa203…B6Bc` holds both roles
+   because the attested path is on there. It does not inspect claim policies or prove relay
+   limits are closed; those remain explicit operational checks, and Option A tooling is a
    record-only proposal (it does not revoke roles). BaaLS `/api/v1/oracle/attest` now supports an
    operator-pubkey allowlist (`BAALS_ORACLE_SIGNER_PUBKEYS` / `[oracle].oracle_signer_pubkeys`);
    configure it (the testnet hosts are pinned) so only the expected ChronoNode key can submit.
@@ -124,7 +135,8 @@
    `monitoring/operations-monitor.md`), Dedi binary/glibc compatibility, timelock
    `getMinDelay() >= 2 days`, and the configured `sp1Verifier` address has deployed code with the
    on-chain v2 program ID matching the audited manifest. `checkMainnetReadiness.js` checks only a
-   subset of gate 9: timelock delay, SP1 verifier code, program-ID match and verifier ownership.
+   subset of gate 9: timelock delay, SP1 verifier code, program-ID match, verifier ownership and
+   (under gate 5) the guest ELF hash.
    It does not run the other tools or check monitoring/glibc; those outputs are required evidence.
    (The script fails closed on a no-code SP1 verifier, a short timelock delay, or a
    shared/exposed/zero submitter key.)

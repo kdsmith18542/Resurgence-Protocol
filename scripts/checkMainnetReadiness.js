@@ -13,10 +13,14 @@
  *   BACKFILL_EVIDENCE=/path/to/backfill.json    complete ChronoNode archive/index coverage + guest hash
  *   ATTESTATION_SIGNOFF=/path/to/signoff.txt    on-chain attestation/submitter decision or signoff
  *   SUBMITTER_ADDRESS=0x...                     BaaLS claim submitter (must differ from checkpoint signer)
+ *   GUEST_ELF=/path/to/chrononode-dormancy-v2   guest ELF to hash (default: the sibling ChronoNode
+ *                                               checkout's sp1-elf/; its VKEY-v2 is checked too)
+ *   ROLE_SCAN_FROM_BLOCK=<n>                    first block for the role-holder log scan (default:
+ *                                               the contract's deployment block from deployments/)
  *
  * Address overrides (defaults are the current Arbitrum Sepolia testnet hub):
  *   TOKEN_ADDRESS, VESTING_ADDRESS, REGISTRY_ADDRESS, DISTRIBUTOR_ADDRESS, NATIVE_POOL_ADDRESS,
- *   DORMANCY_CONTROLLER_ADDRESS, TIMELOCK_ADDRESS, GOVERNANCE_DELEGATE,
+ *   DORMANCY_CONTROLLER_ADDRESS, TIMELOCK_ADDRESS, GOVERNANCE_ADDRESS, GOVERNANCE_DELEGATE,
  *   EXPECTED_MAX_BOOST_BPS, EXPECTED_NATIVE_RATE_WEI
  *
  * The script reads the live hub and the newest zk-verifier-v2 manifest. It never sends transactions.
@@ -32,6 +36,13 @@ const {
 } = require("./lib/mainnetEvidence");
 const { validateAttestationSignoff } = require("./lib/attestationResolution");
 const { validateLiveVestingDelegate } = require("./lib/vestingDelegate");
+const {
+  classifySafe,
+  unexpectedRoleHolders,
+  adoptionExecuted,
+  checkGuestElf,
+} = require("./lib/readinessChecks");
+const { currentRoleHolders } = require("./lib/roleEvents");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -43,6 +54,7 @@ const DEFAULTS = {
   nativePool: "0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018",
   dormancyController: "0x381866a63B43918B968ddF2F659abbe9c72919aB",
   timelock: "0xe404D4A415b956804383b0252C56C4aC8Fd7792B",
+  governance: "0x3BA4330730b49d4ceD2FEc76eEdD755cA180c3f3",
 };
 const ADDRESSES = {
   token: process.env.TOKEN_ADDRESS || DEFAULTS.token,
@@ -52,7 +64,17 @@ const ADDRESSES = {
   nativePool: process.env.NATIVE_POOL_ADDRESS || DEFAULTS.nativePool,
   dormancyController: process.env.DORMANCY_CONTROLLER_ADDRESS || DEFAULTS.dormancyController,
   timelock: process.env.TIMELOCK_ADDRESS || DEFAULTS.timelock,
+  governance: process.env.GOVERNANCE_ADDRESS || DEFAULTS.governance,
 };
+const DEFAULT_GUEST_ELF = path.resolve(
+  __dirname,
+  "..",
+  "..",
+  "chrononode",
+  "chrononode",
+  "sp1-elf",
+  "chrononode-dormancy-v2"
+);
 const BOOTSTRAP_SIGNER = "0x37eA10EE5fAd3b0C5862faDEb3Db888df015b911";
 const EXPOSED_RETIRED_SUBMITTER = "0x201624cBa366250D08bCdA95e6eF64151687A447";
 const BITCOIN = ethers.encodeBytes32String("bitcoin");
@@ -64,6 +86,23 @@ function latestVerifierManifest() {
   const files = fs.readdirSync(dir).filter((f) => /^zk-verifier-v2-.*\.json$/.test(f)).sort();
   if (!files.length) return null;
   return JSON.parse(fs.readFileSync(path.join(dir, files[files.length - 1]), "utf8"));
+}
+
+/** Deployment block of `address` from the deployment anchor manifests, or null. */
+function deploymentBlockFor(address) {
+  const dir = path.join(ROOT, "deployments");
+  let best = null;
+  for (const file of fs.readdirSync(dir).filter((f) => /^resurgence-deployment-manifest-.*\.json$/.test(f))) {
+    const data = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+    for (const chain of data.chains || []) {
+      for (const c of chain.contracts || []) {
+        if (String(c.address).toLowerCase() === address.toLowerCase() && Number.isInteger(c.deployment_block)) {
+          best = best === null ? c.deployment_block : Math.min(best, c.deployment_block);
+        }
+      }
+    }
+  }
+  return best;
 }
 
 function nonEmptyFileEnv(name) {
@@ -291,6 +330,25 @@ async function main() {
       checkpointSafeOwners = Array.isArray(owners) ? owners.map((o) => String(o).toLowerCase()) : [];
       if (threshold >= 2 && owners.length >= 3) pass(`checkpoint signer ${signer} is EIP-1271 Safe ${threshold}-of-${owners.length}`);
       else fail(`checkpoint signer contract ${signer} is not a >=2-of-3 Safe (threshold=${threshold}, owners=${owners.length})`);
+      // getThreshold()/getOwners() alone can be faked; require canonical Safe code.
+      try {
+        const slot0 = await provider.getStorage(signer, 0);
+        const singleton = ethers.getAddress(ethers.dataSlice(slot0, 12));
+        const singletonCode = await provider.getCode(singleton);
+        const version = await new ethers.Contract(signer, ["function VERSION() view returns (string)"], provider)
+          .VERSION()
+          .catch(() => "");
+        const safeCode = classifySafe({
+          proxyCodeHash: ethers.keccak256(code),
+          slot0,
+          singletonCodeHash: singletonCode && singletonCode !== "0x" ? ethers.keccak256(singletonCode) : "0x",
+          version,
+        });
+        if (safeCode.ok) pass(`checkpoint signer ${signer} runs canonical Safe code (${safeCode.summary})`);
+        else fail(`checkpoint signer ${signer} is not canonical Safe code: ${safeCode.reason}`);
+      } catch (e) {
+        fail(`checkpoint signer ${signer} Safe code check failed: ${e.message}`);
+      }
     } else {
       fail(`checkpoint signer ${signer} is an EOA (production requires an EIP-1271 2-of-3 Safe)`);
     }
@@ -340,6 +398,21 @@ async function main() {
   });
   if (backfill.ok) pass(`backfill/index coverage: ${backfill.summary}`);
   else fail(`backfill/index coverage + guest hash: ${backfill.reason}`);
+  const elfPath = process.env.GUEST_ELF || DEFAULT_GUEST_ELF;
+  if (!manifest) {
+    fail("guest ELF hash: no verifier manifest to compare against");
+  } else if (!fs.existsSync(elfPath)) {
+    fail(`guest ELF hash: ${elfPath} not found (set GUEST_ELF to the deployed guest ELF)`);
+  } else {
+    const vkeyPath = path.join(path.dirname(elfPath), "VKEY-v2");
+    const elf = checkGuestElf({
+      elfBytes: fs.readFileSync(elfPath),
+      manifest,
+      vkeyText: fs.existsSync(vkeyPath) ? fs.readFileSync(vkeyPath, "utf8") : undefined,
+    });
+    if (elf.ok) pass(`guest ELF ${elfPath} sha256 ${elf.sha256} matches the verifier manifest${fs.existsSync(vkeyPath) ? " and VKEY-v2" : ""}`);
+    else fail(`guest ELF hash: ${elf.reason}`);
+  }
   if (idx.ok && backfill.ok) {
     try {
       const consistent = validateEvidenceConsistency({
@@ -475,6 +548,37 @@ async function main() {
       fail(`attested-path role check failed: ${e.message}`);
     }
   }
+  // Option A: nobody but the timelock may hold the attested/relay mint roles.
+  // Rebuild every holder from the role logs instead of probing one address.
+  {
+    const oracleRole = ethers.keccak256(ethers.toUtf8Bytes("DORMANCY_ORACLE_ROLE"));
+    const relayRole = ethers.keccak256(ethers.toUtf8Bytes("RELAY_MINTER_ROLE"));
+    const targets = [
+      ["LegacyClaimRegistry", ADDRESSES.registry, "DORMANCY_ORACLE_ROLE", oracleRole],
+      ["RewardDistributor", ADDRESSES.distributor, "DORMANCY_ORACLE_ROLE", oracleRole],
+      ["RewardDistributor", ADDRESSES.distributor, "RELAY_MINTER_ROLE", relayRole],
+    ];
+    for (const [label, address, roleName, roleHash] of targets) {
+      const fromBlock = process.env.ROLE_SCAN_FROM_BLOCK
+        ? Number(process.env.ROLE_SCAN_FROM_BLOCK)
+        : deploymentBlockFor(address);
+      if (fromBlock === null || !Number.isInteger(fromBlock)) {
+        fail(`${label}.${roleName}: deployment block of ${address} unknown; set ROLE_SCAN_FROM_BLOCK to enumerate holders`);
+        continue;
+      }
+      try {
+        const holders = await currentRoleHolders(provider, address, roleHash, fromBlock);
+        const extra = unexpectedRoleHolders(holders, [ADDRESSES.timelock]);
+        if (extra.length === 0) {
+          pass(`${label}.${roleName}: no holder besides the timelock (${holders.length} holder(s), logs from block ${fromBlock})`);
+        } else {
+          fail(`${label}.${roleName} is held by ${extra.join(", ")}; Option A keeps attested/relay minting closed`);
+        }
+      } catch (e) {
+        fail(`${label}.${roleName}: role-holder scan failed: ${e.message}`);
+      }
+    }
+  }
   const signoff = nonEmptyFileEnv("ATTESTATION_SIGNOFF");
   if (!signoff.ok) {
     fail(`on-chain attestation/submitter decision: ${signoff.reason}`);
@@ -485,6 +589,13 @@ async function main() {
         `attested path decision supplied (${signoff.path}; ${validated.resolutionId}, ` +
           `${validated.txHashes.length} tx/proposal hash(es), adopted ${validated.date})`
       );
+      const receipts = {};
+      for (const hash of validated.txHashes) {
+        receipts[hash] = await provider.getTransactionReceipt(hash).catch(() => null);
+      }
+      const adopted = adoptionExecuted(receipts, [ADDRESSES.governance, ADDRESSES.timelock]);
+      if (adopted.ok) pass(`attestation resolution adoption executed on chain (${adopted.executed.join(", ")})`);
+      else fail(`attestation resolution adoption: ${adopted.reason}`);
     } catch (e) {
       fail(`on-chain attestation/submitter decision: ATTESTATION_SIGNOFF invalid: ${e.message}`);
     }
