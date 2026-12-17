@@ -234,7 +234,7 @@ export default function AnalyticsPage() {
         <h2 className="text-xl font-semibold mb-4">RESURGE Token Supply</h2>
         <div className="bg-gray-800 rounded-xl border border-gray-700 p-5 space-y-4">
           <div className="flex justify-between items-baseline">
-            <span className="text-gray-400 text-sm">Circulating Supply</span>
+            <span className="text-gray-400 text-sm">Total supply minted (includes locked vesting)</span>
             <span className="text-ink font-medium">{formatTokenAmount(totalSupply)} RESURGE</span>
           </div>
           <div>
@@ -245,11 +245,11 @@ export default function AnalyticsPage() {
             <div className="w-full bg-gray-700 rounded-full h-3">
               <div
                 className="bg-gradient-to-r from-blue-600 to-purple-600 h-3 rounded-full transition-all duration-700"
-                style={{ width: `${cap > 0n ? Math.min(Number(totalSupply * 10000n / cap) / 100, 100) : 0}%` }}
+                style={{ width: `${cap > 0n ? Math.min(Number(totalSupply * 1_000_000n / cap) / 10_000, 100) : 0}%` }}
               />
             </div>
             <p className="text-xs text-gray-500 mt-1">
-              {cap > 0n ? (Number(totalSupply * 10000n / cap) / 100).toFixed(4) : '0.0000'}% of max supply minted
+              {cap > 0n ? (Number(totalSupply * 1_000_000n / cap) / 10_000).toFixed(4) : '0.0000'}% of max supply minted
             </p>
           </div>
           <div className="grid grid-cols-2 gap-4 pt-2 border-t border-gray-700">

@@ -34,17 +34,25 @@ const connectors = [
   ...(wcProjectId ? [walletConnect({ projectId: wcProjectId })] : []),
 ];
 
+const allChains = [
+  arbitrum, arbitrumSepolia,
+  polygon, polygonAmoy,
+  bsc, bscTestnet,
+  base, baseSepolia,
+  mainnet, sepolia,
+  optimism, optimismSepolia,
+  avalanche, avalancheFuji,
+  hardhatLocal,
+] as const;
+
+// wagmi reads and reports the first chain until a wallet connects. Default to the testnet
+// hub, which has contracts; a mainnet build sets NEXT_PUBLIC_DEFAULT_CHAIN_ID=42161.
+const requestedDefault = Number(process.env.NEXT_PUBLIC_DEFAULT_CHAIN_ID?.trim() || arbitrumSepolia.id);
+const defaultChain = allChains.find((c) => c.id === requestedDefault) ?? arbitrumSepolia;
+const orderedChains = [defaultChain, ...allChains.filter((c) => c.id !== defaultChain.id)] as unknown as typeof allChains;
+
 export const config = createConfig({
-  chains: [
-    arbitrum, arbitrumSepolia,
-    polygon, polygonAmoy,
-    bsc, bscTestnet,
-    base, baseSepolia,
-    mainnet, sepolia,
-    optimism, optimismSepolia,
-    avalanche, avalancheFuji,
-    hardhatLocal,
-  ],
+  chains: orderedChains,
   connectors,
   ssr: true,
   transports: {

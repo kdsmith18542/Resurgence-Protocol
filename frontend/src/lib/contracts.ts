@@ -14,27 +14,30 @@ export const CONTRACTS: Record<number, {
   ResurgeVesting?: string;
   ResurgeStakingPool?: string;
 }> = {
+  // The unprefixed NEXT_PUBLIC_*_ADDRESS keys are fallbacks for the testnet hub (421614)
+  // and Hardhat (31337) only. Every other chain reads its own prefixed keys, so a build
+  // configured for the testnet never hands Sepolia addresses to a wallet on another chain.
   137: {
-    ResurgeToken: process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '',
-    RewardDistributor: process.env.NEXT_PUBLIC_REWARD_DISTRIBUTOR_ADDRESS || '',
-    StakingPoolManager: process.env.NEXT_PUBLIC_STAKING_POOL_MANAGER_ADDRESS || '',
-    ResurgenceGovernance: process.env.NEXT_PUBLIC_GOVERNANCE_ADDRESS || '',
-    ResurgenceTimelockController: process.env.NEXT_PUBLIC_TIMELOCK_ADDRESS || '',
+    ResurgeToken: '',
+    RewardDistributor: '',
+    StakingPoolManager: '',
+    ResurgenceGovernance: '',
+    ResurgenceTimelockController: '',
     CrossChainSender: process.env.NEXT_PUBLIC_POLYGON_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
-    LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
+    NonEvmStakingPool: '',
+    LegacyClaimRegistry: '',
   },
   80002: {
-    ResurgeToken: process.env.NEXT_PUBLIC_AMOY_RESURGE_TOKEN_ADDRESS || process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '',
-    RewardDistributor: process.env.NEXT_PUBLIC_AMOY_REWARD_DISTRIBUTOR_ADDRESS || process.env.NEXT_PUBLIC_REWARD_DISTRIBUTOR_ADDRESS || '',
-    StakingPoolManager: process.env.NEXT_PUBLIC_AMOY_STAKING_POOL_MANAGER_ADDRESS || process.env.NEXT_PUBLIC_STAKING_POOL_MANAGER_ADDRESS || '',
-    ResurgenceGovernance: process.env.NEXT_PUBLIC_AMOY_GOVERNANCE_ADDRESS || process.env.NEXT_PUBLIC_GOVERNANCE_ADDRESS || '',
-    ResurgenceTimelockController: process.env.NEXT_PUBLIC_AMOY_TIMELOCK_ADDRESS || process.env.NEXT_PUBLIC_TIMELOCK_ADDRESS || '',
+    ResurgeToken: process.env.NEXT_PUBLIC_AMOY_RESURGE_TOKEN_ADDRESS || '',
+    RewardDistributor: process.env.NEXT_PUBLIC_AMOY_REWARD_DISTRIBUTOR_ADDRESS || '',
+    StakingPoolManager: process.env.NEXT_PUBLIC_AMOY_STAKING_POOL_MANAGER_ADDRESS || '',
+    ResurgenceGovernance: process.env.NEXT_PUBLIC_AMOY_GOVERNANCE_ADDRESS || '',
+    ResurgenceTimelockController: process.env.NEXT_PUBLIC_AMOY_TIMELOCK_ADDRESS || '',
     CrossChainSender: process.env.NEXT_PUBLIC_AMOY_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
-    LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
+    NonEvmStakingPool: '',
+    LegacyClaimRegistry: '',
   },
   31337: {
     ResurgeToken: process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512',
@@ -48,15 +51,15 @@ export const CONTRACTS: Record<number, {
     LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
   },
   42161: {
-    ResurgeToken: process.env.NEXT_PUBLIC_ARBITRUM_RESURGE_TOKEN_ADDRESS || process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '',
-    RewardDistributor: process.env.NEXT_PUBLIC_ARBITRUM_REWARD_DISTRIBUTOR_ADDRESS || process.env.NEXT_PUBLIC_REWARD_DISTRIBUTOR_ADDRESS || '',
-    StakingPoolManager: process.env.NEXT_PUBLIC_ARBITRUM_STAKING_POOL_MANAGER_ADDRESS || process.env.NEXT_PUBLIC_STAKING_POOL_MANAGER_ADDRESS || '',
-    ResurgenceGovernance: process.env.NEXT_PUBLIC_ARBITRUM_GOVERNANCE_ADDRESS || process.env.NEXT_PUBLIC_GOVERNANCE_ADDRESS || '',
-    ResurgenceTimelockController: process.env.NEXT_PUBLIC_ARBITRUM_TIMELOCK_ADDRESS || process.env.NEXT_PUBLIC_TIMELOCK_ADDRESS || '',
+    ResurgeToken: process.env.NEXT_PUBLIC_ARBITRUM_RESURGE_TOKEN_ADDRESS || '',
+    RewardDistributor: process.env.NEXT_PUBLIC_ARBITRUM_REWARD_DISTRIBUTOR_ADDRESS || '',
+    StakingPoolManager: process.env.NEXT_PUBLIC_ARBITRUM_STAKING_POOL_MANAGER_ADDRESS || '',
+    ResurgenceGovernance: process.env.NEXT_PUBLIC_ARBITRUM_GOVERNANCE_ADDRESS || '',
+    ResurgenceTimelockController: process.env.NEXT_PUBLIC_ARBITRUM_TIMELOCK_ADDRESS || '',
     CrossChainSender: '',
     CrossChainReceiver: process.env.NEXT_PUBLIC_ARBITRUM_CROSS_CHAIN_RECEIVER_ADDRESS || '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
-    LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
+    NonEvmStakingPool: process.env.NEXT_PUBLIC_ARBITRUM_NON_EVM_POOL_ADDRESS || '',
+    LegacyClaimRegistry: process.env.NEXT_PUBLIC_ARBITRUM_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
   },
   421614: {
     // Fresh hub (2026-12-13). These are testnet rehearsals; mainnet 42161 stays env-only.
@@ -76,15 +79,15 @@ export const CONTRACTS: Record<number, {
     ResurgeStakingPool: process.env.NEXT_PUBLIC_RESURGE_STAKING_POOL_ADDRESS || '0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018',
   },
   10: {
-    ResurgeToken: process.env.NEXT_PUBLIC_OPTIMISM_RESURGE_TOKEN_ADDRESS || process.env.NEXT_PUBLIC_RESURGE_TOKEN_ADDRESS || '',
-    RewardDistributor: process.env.NEXT_PUBLIC_OPTIMISM_REWARD_DISTRIBUTOR_ADDRESS || process.env.NEXT_PUBLIC_REWARD_DISTRIBUTOR_ADDRESS || '',
-    StakingPoolManager: process.env.NEXT_PUBLIC_OPTIMISM_STAKING_POOL_MANAGER_ADDRESS || process.env.NEXT_PUBLIC_STAKING_POOL_MANAGER_ADDRESS || '',
-    ResurgenceGovernance: process.env.NEXT_PUBLIC_OPTIMISM_GOVERNANCE_ADDRESS || process.env.NEXT_PUBLIC_GOVERNANCE_ADDRESS || '',
-    ResurgenceTimelockController: process.env.NEXT_PUBLIC_OPTIMISM_TIMELOCK_ADDRESS || process.env.NEXT_PUBLIC_TIMELOCK_ADDRESS || '',
+    ResurgeToken: process.env.NEXT_PUBLIC_OPTIMISM_RESURGE_TOKEN_ADDRESS || '',
+    RewardDistributor: process.env.NEXT_PUBLIC_OPTIMISM_REWARD_DISTRIBUTOR_ADDRESS || '',
+    StakingPoolManager: process.env.NEXT_PUBLIC_OPTIMISM_STAKING_POOL_MANAGER_ADDRESS || '',
+    ResurgenceGovernance: process.env.NEXT_PUBLIC_OPTIMISM_GOVERNANCE_ADDRESS || '',
+    ResurgenceTimelockController: process.env.NEXT_PUBLIC_OPTIMISM_TIMELOCK_ADDRESS || '',
     CrossChainSender: process.env.NEXT_PUBLIC_OPTIMISM_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
-    LegacyClaimRegistry: process.env.NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
+    NonEvmStakingPool: '',
+    LegacyClaimRegistry: '',
   },
   // Tier 1 spoke chains (StakingPoolManager + CrossChainSender; hub contracts empty)
   56: {
@@ -95,7 +98,7 @@ export const CONTRACTS: Record<number, {
     ResurgenceTimelockController: '',
     CrossChainSender: process.env.NEXT_PUBLIC_BSC_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
+    NonEvmStakingPool: '',
     LegacyClaimRegistry: '',
   },
   97: {
@@ -106,7 +109,7 @@ export const CONTRACTS: Record<number, {
     ResurgenceTimelockController: '',
     CrossChainSender: process.env.NEXT_PUBLIC_BSC_TESTNET_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
+    NonEvmStakingPool: '',
     LegacyClaimRegistry: '',
   },
   8453: {
@@ -117,7 +120,7 @@ export const CONTRACTS: Record<number, {
     ResurgenceTimelockController: '',
     CrossChainSender: process.env.NEXT_PUBLIC_BASE_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
+    NonEvmStakingPool: '',
     LegacyClaimRegistry: '',
   },
   84532: {
@@ -128,7 +131,7 @@ export const CONTRACTS: Record<number, {
     ResurgenceTimelockController: '',
     CrossChainSender: process.env.NEXT_PUBLIC_BASE_SEPOLIA_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
+    NonEvmStakingPool: '',
   },
   // Tier 2 spoke chains
   1: {
@@ -139,7 +142,7 @@ export const CONTRACTS: Record<number, {
     ResurgenceTimelockController: '',
     CrossChainSender: process.env.NEXT_PUBLIC_ETHEREUM_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
+    NonEvmStakingPool: '',
     LegacyClaimRegistry: '',
   },
   11155111: {
@@ -150,7 +153,7 @@ export const CONTRACTS: Record<number, {
     ResurgenceTimelockController: '',
     CrossChainSender: process.env.NEXT_PUBLIC_SEPOLIA_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
+    NonEvmStakingPool: '',
     LegacyClaimRegistry: '',
   },
   43114: {
@@ -161,7 +164,7 @@ export const CONTRACTS: Record<number, {
     ResurgenceTimelockController: '',
     CrossChainSender: process.env.NEXT_PUBLIC_AVALANCHE_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
+    NonEvmStakingPool: '',
     LegacyClaimRegistry: '',
   },
   43113: {
@@ -172,7 +175,7 @@ export const CONTRACTS: Record<number, {
     ResurgenceTimelockController: '',
     CrossChainSender: process.env.NEXT_PUBLIC_AVALANCHE_FUJI_CROSS_CHAIN_SENDER_ADDRESS || '',
     CrossChainReceiver: '',
-    NonEvmStakingPool: process.env.NEXT_PUBLIC_NON_EVM_POOL_ADDRESS || '',
+    NonEvmStakingPool: '',
     LegacyClaimRegistry: '',
   },
 };
