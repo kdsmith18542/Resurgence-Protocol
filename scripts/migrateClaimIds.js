@@ -1,4 +1,7 @@
-const { ethers } = require("hardhat");
+const { ethers, artifacts } = require("hardhat");
+
+const LEGACY_SP1_EVENT =
+  "event SP1DormancyProofProcessed(bytes32 indexed proofHash, bytes32 indexed chainId, string indexed walletAddress, uint64 dormantSinceBlock, uint64 currentBlock, uint64 thresholdBlocks, uint256 amount)";
 
 /**
  * Migration script to grandfather existing claim IDs into LegacyClaimRegistry.
@@ -27,7 +30,9 @@ async function main() {
   console.log(`Connecting to RewardDistributor at: ${DISTRIBUTOR_ADDRESS}`);
   console.log(`Connecting to LegacyClaimRegistry at: ${REGISTRY_ADDRESS}`);
 
-  const RewardDistributor = await ethers.getContractAt("RewardDistributor", DISTRIBUTOR_ADDRESS);
+  // The retired SP1 bounty event is no longer in the current ABI; add it back to read history.
+  const distributorAbi = [...(await artifacts.readArtifact("RewardDistributor")).abi, LEGACY_SP1_EVENT];
+  const RewardDistributor = await ethers.getContractAt(distributorAbi, DISTRIBUTOR_ADDRESS);
   const LegacyClaimRegistry = await ethers.getContractAt("LegacyClaimRegistry", REGISTRY_ADDRESS);
 
   const currentBlock = await ethers.provider.getBlockNumber();

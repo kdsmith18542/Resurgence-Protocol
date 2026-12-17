@@ -31,7 +31,7 @@ async function main() {
     signatureProofEnabled: true,
     rpcEvidenceEnabled: true,
     explorerEvidenceEnabled: true,
-    zkProofEnabled: true,
+    zkProofEnabled: false, // claim type 8 (zk dormancy bounty) is retired
     minDormancySeconds: 0n,
     minHistoricalBalance: 0n,
     maxRewardPerClaim: hre.ethers.parseEther("1000000"), // 1M RESURGE

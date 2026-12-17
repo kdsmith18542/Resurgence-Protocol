@@ -1,10 +1,10 @@
-// Guard: mocks (MockSP1DormancyVerifier, MockCCIPRouter, MockCrossChainBridge,
+// Guard: mocks (MockCCIPRouter, MockCrossChainBridge,
 // ERC20Mock, ...) must NEVER be deployed to or referenced by mainnet manifests.
 //
-// Usage in a deploy script that deploys a mock (e.g. scripts/deployLace.js):
+// Usage in a deploy script that deploys a mock (e.g. scripts/deployLocalDev.js):
 //   const { assertMockSafeForNetwork } = require("./guardMainnetDeploys");
 //   const network = await ethers.provider.getNetwork();
-//   assertMockSafeForNetwork(network, "MockSP1DormancyVerifier"); // throws on mainnet
+//   assertMockSafeForNetwork(network, "MockCCIPRouter"); // throws on mainnet
 //
 // Standalone CI gate (plain node, no RPC needed):
 //   node scripts/guardMainnetDeploys.js

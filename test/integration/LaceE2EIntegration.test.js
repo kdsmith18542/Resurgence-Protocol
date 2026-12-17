@@ -4,7 +4,6 @@ const { time } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("LACE End-to-End Integration", function () {
   let resurgeToken, rewardDistributor, legacyClaimRegistry, dormancyRewardController;
-  let mockSP1DormancyVerifier;
   let owner, timelock, oracle, riskManager, user, user2, attacker;
 
   const INITIAL_MAX_MINT = ethers.parseEther("500000000");
@@ -66,11 +65,7 @@ describe("LACE End-to-End Integration", function () {
       timelock.address,
     ], { kind: "uups" });
 
-    const MockSP1 = await ethers.getContractFactory("MockSP1DormancyVerifier");
-    mockSP1DormancyVerifier = await MockSP1.deploy();
-
     // Wire everything
-    await rewardDistributor.connect(timelock).setSP1DormancyVerifier(await mockSP1DormancyVerifier.getAddress());
     await legacyClaimRegistry.connect(timelock).setRewardController(await dormancyRewardController.getAddress());
     await rewardDistributor.connect(timelock).authorizeStakingPool(await dormancyRewardController.getAddress());
 

@@ -1,5 +1,9 @@
 # ZK dormancy claims v2 — buildable plan (checkpoint-anchored sparse proofs)
 
+> **RETIRED 2026-12-17.** The zk dormancy bounty this plan built is removed from the Resurgence
+> code and from the launch plan; see [`testnet.md`](testnet.md) for the testnet upgrade that stops the
+> live canary. This file is kept as history and is not a plan of record.
+
 > **Status (2026-12-14): testnet v2 canary live and exercised end-to-end.** The Solidity v2
 > contracts, v2 guest/SMT, ChronoNode `index-activity`/`prove --zkvm sp1v2`, and BaaLS checkpoint
 > feed/submitter are deployed on Arbitrum Sepolia. The live testnet canary is BTC 10 blocks /

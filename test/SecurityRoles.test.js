@@ -52,10 +52,6 @@ describe("Security: Role-Based Access Control (All Contracts)", function () {
     await registry.connect(timelock).setRewardController(await controller.getAddress());
     await distributor.connect(timelock).grantRole(await distributor.RELAY_MINTER_ROLE(), relayer.address);
 
-    const MockSP1 = await ethers.getContractFactory("MockSP1DormancyVerifier");
-    const sp1 = await MockSP1.deploy();
-    await distributor.connect(timelock).setSP1DormancyVerifier(await sp1.getAddress());
-
     const policy = {
       enabled: true,
       transferToVaultEnabled: true,
@@ -138,8 +134,9 @@ describe("Security: Role-Based Access Control (All Contracts)", function () {
       await expect(distributor.connect(attacker).authorizeStakingPool(fakePool)).to.be.reverted;
     });
 
-    it("Attacker cannot set SP1 verifier address", async function () {
-      await expect(distributor.connect(attacker).setSP1DormancyVerifier(attacker.address)).to.be.reverted;
+    it("No one can grant themselves SP1_VERIFIER_ROLE", async function () {
+      const role = await distributor.SP1_VERIFIER_ROLE();
+      await expect(distributor.connect(attacker).grantRole(role, attacker.address)).to.be.reverted;
     });
   });
 

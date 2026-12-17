@@ -3,6 +3,9 @@
 > **Scope:** live Arbitrum Sepolia hub reads on 2026-12-15, the contract constants, and the
 > economics/proposal docs. This is a review, not a governance proposal. The live testnet is a
 > rehearsal; mainnet values still need a vote and the audit.
+>
+> **Update 2026-12-17:** the zk dormancy bounty is removed from the code and the plan. Rows below
+> about the zk canary describe the live testnet before its upgrade.
 
 ## 1. Live supply and custody
 
@@ -34,8 +37,8 @@ multisig or timelock.
 | `ResurgeStakingPool` native | rate 0.25 RESURGE/s, `maxBoostBps=10000` (1x), 0 staked | no epoch cap; 7.884M/yr at 1× if fully staked; launch policy executed 2026-12-14 |
 | `DeadCoinStakingPool` (DEADTEST) | rate 0.001 RESURGE/s, 100 staked | no epoch cap; 10% fee to timelock treasury |
 | `DormancyRewardController` (attested) | policy enabled | **10,000/wallet, 20,000/chain, 50,000 global per 1-day epoch** |
-| `DormancyRewardController` (zk v2 canary) | `zkProofEnabled=true` (BTC only) | reward 500, max claim 2,000, max epoch 10,000, min threshold 10 |
-| `RewardDistributor.verifyAndMint` | role unheld, reward 0 | no epoch cap; keep unheld |
+| `DormancyRewardController` (zk v2 canary; removed in code, live until the testnet upgrade) | `zkProofEnabled=true` (BTC only) | reward 500, max claim 2,000, max epoch 10,000, min threshold 10 |
+| `RewardDistributor.verifyAndMint` | role unheld, reward 0 | removed in code 2026-12-17 |
 | Relay / bridge | off | limits 0 / no receiver |
 
 The contract defaults are 100,000 / 1,000,000 / 1,000,000 per 7-day epoch; the live testnet was
@@ -94,12 +97,10 @@ multisig, not the bootstrap signer.
 10k/20k/50k per 1-day. The mainnet proposal is 1k/10k/25k per 7 days. These are now separated into
 live, default and proposed values.
 
-### 4.5 Dormancy bounty budget (bounded)
+### 4.5 Dormancy bounty budget — removed 2026-12-17
 
-At the live 50k/day global cap and 500/claim, the bounty can mint at most **18.25M/yr** if fully
-exploited. The mainnet proposal (25k/week, 250/150 per claim) is **1.3M/yr (0.26% of maxMint)**.
-The bounty is bounded; the real risk is checkpoint signer trust, addressed in
-[`zk-plan-v2.md`](zk-plan-v2.md) (separate EIP-1271 signer, challenge window/independent indexers).
+The zk dormancy bounty is removed, so it no longer needs a budget. Legacy-coin claims that remain
+(owner-signed, transfer and burn) are still bounded by the controller's epoch caps.
 
 ### 4.6 The live attested oracle is a privileged mint (high on testnet)
 
@@ -136,8 +137,7 @@ because `rewardRatePerSecond` has no on-chain expiry. The **premint is disclosed
 testnet governance is centralized by design and mainnet must move the vesting delegation to a
 multisig.
 
-Before mainnet: resolve 4.1 and 4.2 by governance, disclose the premint in the README, keep the
-zk bounty behind the v2 checkpoint/challenge gates, land the on-chain attestation/submitter work
+Before mainnet: resolve 4.1 and 4.2 by governance, disclose the premint in the README, land the on-chain attestation/submitter work
 before opening the attested path on mainnet, and do not advertise a USD yield or a market that
 does not exist.
 
@@ -148,7 +148,7 @@ does not exist.
 2. ~~Set the testnet native rate to 0.25/s for the bootstrap~~ — executed in the same batch;
    carry 0.25/s to mainnet bootstrap and update the Year-1 table for the rate path.
 3. Mainnet vesting delegate: governance multisig/timelock, not the bootstrap signer.
-4. Keep the v2 zk canary bounded at BTC 10 blocks / 500 RESURGE / live caps (50k/day global); keep 262,800 and 2,628,000 DOGE off until the audit + challenge/independent-indexer gates in `docs/mainnet-readiness.md` pass.
+4. ~~Keep the v2 zk canary bounded~~ — the zk dormancy bounty was removed 2026-12-17; stop the testnet canary with the timelock upgrade in `docs/testnet.md`.
 5. Publish the live-vs-proposed tables in `docs/economics.md` and `docs/minting-parameters.md`.
 6. Keep the exposed key out of every script/doc; use only `0x01DD…B6Bc` or env.
 7. Before mainnet, replace the single attested-oracle EOA with the on-chain attestation/submitter

@@ -12,7 +12,6 @@
  *   MINTING_REWARD_DISTRIBUTOR     RewardDistributor proxy address
  *   MINTING_DORMANCY_CONTROLLER    DormancyRewardController proxy address
  *   MINTING_CLAIM_REGISTRY         LegacyClaimRegistry proxy address
- *   MINTING_SP1_VERIFIER           SP1DormancyVerifier address
  *   MINTING_PROPOSAL_DESCRIPTION   Overrides the default proposal description
  *
  * The script never sends a transaction. It takes no signer, makes no state-changing call, and
@@ -29,7 +28,6 @@ const hre = require("hardhat");
 
 const PARAM_SETS = [require("./params.testnet.js"), require("./params.mainnet.js")];
 const BY_CHAIN_ID = new Map(PARAM_SETS.map((p) => [Number(p.chainId), p]));
-const CHAINS = ["bitcoin", "dogecoin"];
 const ZERO = "0";
 
 function log(msg) {
@@ -82,13 +80,12 @@ function resolveAddresses(params) {
 }
 
 async function loadContracts(addresses) {
-  const [rewardDistributor, controller, registry, verifier] = await Promise.all([
+  const [rewardDistributor, controller, registry] = await Promise.all([
     hre.ethers.getContractAt("RewardDistributor", addresses.rewardDistributor),
     hre.ethers.getContractAt("DormancyRewardController", addresses.dormancyController),
     hre.ethers.getContractAt("LegacyClaimRegistry", addresses.claimRegistry),
-    hre.ethers.getContractAt("SP1DormancyVerifier", addresses.sp1DormancyVerifier),
   ]);
-  return { rewardDistributor, controller, registry, verifier };
+  return { rewardDistributor, controller, registry };
 }
 
 /**
@@ -149,49 +146,6 @@ function buildCalls({ contracts, addresses, values, label }) {
     note: "Any zero disables mintForRelay; per-tx <= per-period and period <= 30 days (:290-292, :318-319).",
   });
 
-  add({
-    key: "sp1RewardAmount",
-    unit: "wei",
-    value: BigInt(values.sp1RewardAmount),
-    setter: "RewardDistributor.setSP1RewardAmount(uint256)",
-    target: addresses.rewardDistributor,
-    calldata: contracts.rewardDistributor.interface.encodeFunctionData("setSP1RewardAmount", [values.sp1RewardAmount]),
-    description: `${label} sp1RewardAmount = ${values.sp1RewardAmount} wei`,
-    note: "verifyAndMint has no epoch cap (:491-493); keep this and the role at 0/unheld.",
-  });
-
-  for (const chain of CHAINS) {
-    add({
-      key: `zkRewardPerClaim.${chain}`,
-      unit: "wei",
-      value: BigInt(values.zkRewardPerClaim[chain]),
-      setter: "LegacyClaimRegistry.setZkRewardPerClaim(bytes32,uint256)",
-      target: addresses.claimRegistry,
-      calldata: contracts.registry.interface.encodeFunctionData("setZkRewardPerClaim", [
-        hre.ethers.encodeBytes32String(chain),
-        values.zkRewardPerClaim[chain],
-      ]),
-      description: `${label} zkRewardPerClaim(${chain}) = ${values.zkRewardPerClaim[chain]} wei`,
-      note: "0 makes submitZkDormancyClaim revert ZkRewardNotSet (LegacyClaimRegistry.sol:404-406).",
-    });
-  }
-
-  for (const chain of CHAINS) {
-    add({
-      key: `minThresholdBlocks.${chain}`,
-      unit: "blocks",
-      value: BigInt(values.minThresholdBlocks[chain]),
-      setter: "SP1DormancyVerifier.setMinThresholdBlocks(bytes32,uint64)",
-      target: addresses.sp1DormancyVerifier,
-      calldata: contracts.verifier.interface.encodeFunctionData("setMinThresholdBlocks", [
-        hre.ethers.encodeBytes32String(chain),
-        values.minThresholdBlocks[chain],
-      ]),
-      description: `${label} minThresholdBlocks(${chain}) = ${values.minThresholdBlocks[chain]} blocks`,
-      note: "OnlyOwner: the SP1DormancyVerifier owner must already be the timelock (SP1Verifier.sol:20-26, :260-265).",
-    });
-  }
-
   return calls;
 }
 
@@ -220,7 +174,7 @@ async function main() {
   const contracts = await loadContracts(addresses);
   const description =
     process.env.MINTING_PROPOSAL_DESCRIPTION ||
-    `Set minting limits and keep zk/relay/bridge/SP1 claim paths off on ${params.network} (chain ${chainId})`;
+    `Set minting limits and keep relay/bridge claim paths off on ${params.network} (chain ${chainId})`;
 
   const launchCalls = buildCalls({ contracts, addresses, values: params, label: "launch" });
   const enableCalls = buildCalls({ contracts, addresses, values: params.whenEnabled, label: "enable" });
@@ -235,7 +189,7 @@ async function main() {
     launchCalls.map((c, i) => [c.key, c.display || render(c.unit, c.value), c.setter, i + 1])
   );
 
-  console.log("\nProposed values once the zk program ships and the relay is audited (NOT scheduled now)\n");
+  console.log("\nProposed values once the relay is audited (NOT scheduled now)\n");
   printTable(
     ["Setting", "Value", "Contract setter"],
     enableCalls.map((c) => [c.key, c.display || render(c.unit, c.value), c.setter])

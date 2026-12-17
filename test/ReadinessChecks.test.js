@@ -1,13 +1,12 @@
 const { expect } = require("chai");
-const crypto = require("crypto");
 const {
   CANONICAL_SAFE_SINGLETONS,
   CANONICAL_SAFE_PROXY_CODE_HASHES,
   classifySafe,
   unexpectedRoleHolders,
   adoptionExecuted,
-  parseVkeyFile,
-  checkGuestElf,
+  RETIRED_BOUNTY_SELECTORS,
+  exposedSelectors,
 } = require("../scripts/lib/readinessChecks");
 
 const SAFE_141 = "0x41675c099f32341bf84bfc5382af534df5c7461a";
@@ -79,27 +78,25 @@ describe("mainnet readiness checks", function () {
     });
   });
 
-  describe("checkGuestElf", function () {
-    const elf = Buffer.from("not really an elf");
-    const sha = crypto.createHash("sha256").update(elf).digest("hex");
-    const manifest = { guestElfSha256: sha, programIdV2: `0x${"ab".repeat(32)}` };
-    const vkey = `program_id=${manifest.programIdV2}\nelf_sha256=${sha}\ntarget=riscv32im\n`;
+  describe("exposedSelectors", function () {
+    const selectors = Object.values(RETIRED_BOUNTY_SELECTORS);
 
-    it("passes when the ELF and VKEY match the manifest", function () {
-      expect(parseVkeyFile(vkey).elf_sha256).to.equal(sha);
-      expect(checkGuestElf({ elfBytes: elf, manifest, vkeyText: vkey })).to.deep.equal({ ok: true, sha256: sha });
-      expect(checkGuestElf({ elfBytes: elf, manifest }).ok).to.equal(true);
+    it("finds a retired entry point in dispatcher code", function () {
+      const code = `0x6080604052${"63"}${selectors[1].slice(2)}8114610040575b`;
+      expect(exposedSelectors(code, selectors)).to.deep.equal([selectors[1]]);
     });
 
-    it("fails on a different ELF, VKEY hash or program id", function () {
-      expect(checkGuestElf({ elfBytes: Buffer.from("other"), manifest }).reason).to.match(/!= manifest guestElfSha256/);
-      expect(
-        checkGuestElf({ elfBytes: elf, manifest, vkeyText: vkey.replace(sha, "0".repeat(64)) }).reason
-      ).to.match(/VKEY elf_sha256/);
-      expect(
-        checkGuestElf({ elfBytes: elf, manifest, vkeyText: vkey.replace("ab", "cd") }).reason
-      ).to.match(/VKEY program_id/);
-      expect(checkGuestElf({ elfBytes: elf, manifest: {} }).reason).to.match(/no guestElfSha256/);
+    it("ignores selectors that are absent or not on a byte boundary", function () {
+      expect(exposedSelectors("0x6080604052", selectors)).to.deep.equal([]);
+      const shifted = `0x0${"63"}${selectors[0].slice(2)}0`;
+      expect(exposedSelectors(shifted, selectors)).to.deep.equal([]);
+    });
+
+    it("pins the selectors to the removed function signatures", function () {
+      const { ethers } = require("ethers");
+      for (const [signature, selector] of Object.entries(RETIRED_BOUNTY_SELECTORS)) {
+        expect(ethers.id(signature).slice(0, 10)).to.equal(selector);
+      }
     });
   });
 });

@@ -167,20 +167,10 @@ describe("RewardDistributor (Upgradeable)", function () {
       )).to.be.revertedWithCustomError(rewardDistributor, "RewardDistributor_LegacyPathDeactivated");
     });
 
-    it("Should revert when calling verifyAndMint without verifier set", async function () {
-      const SP1_VERIFIER_ROLE = await rewardDistributor.SP1_VERIFIER_ROLE();
-      await rewardDistributor.connect(timelock).grantRole(SP1_VERIFIER_ROLE, addr1.address);
-
-      await expect(rewardDistributor.connect(addr1).verifyAndMint(
-        "0x",
-        "0x",
-        ethers.ZeroHash,
-        "",
-        0,
-        0,
-        0,
-        ethers.ZeroAddress
-      )).to.be.revertedWithCustomError(rewardDistributor, "RewardDistributor_SP1VerifierNotSet");
+    it("Should no longer expose the retired SP1 bounty mint path", async function () {
+      expect(rewardDistributor.interface.getFunction("verifyAndMint")).to.equal(null);
+      expect(rewardDistributor.interface.getFunction("setSP1DormancyVerifier")).to.equal(null);
+      expect(rewardDistributor.interface.getFunction("setSP1RewardAmount")).to.equal(null);
     });
   });
 });

@@ -114,7 +114,7 @@ function validateAttestationSignoff(text) {
   }
   const requiredClauses = [
     "Adopt Option A",
-    "zk v2 is the only public dormancy-bounty claim path",
+    "no dormancy bounty is part of the protocol",
     "Keep the attested oracle/relay paths disabled on mainnet",
     "DORMANCY_ORACLE_ROLE",
     "RELAY_MINTER_ROLE",
@@ -172,7 +172,7 @@ function buildAttestationResolutionProposal({ tokenInterface, tokenAddress, reso
   }
   const calldata = tokenInterface.encodeFunctionData("totalSupply");
   const description =
-    `${RESOLUTION_ID} — Mainnet claim-path resolution: zk v2 only; attested path disabled (Option A)\n\n` +
+    `${RESOLUTION_ID} — Mainnet claim-path resolution: no dormancy bounty; attested path disabled (Option A)\n\n` +
     resolutionText.trim();
   return {
     targets: [token],

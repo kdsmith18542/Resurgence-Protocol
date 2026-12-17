@@ -35,17 +35,21 @@ candidate: the last change under `contracts/` is claim hardening (commit `f302d7
 freeze candidates were the exit-desk TWAP price source `2d88d19` (tree `8b29a0a0…e269`) and
 `239290a` (tree `abfb0a64…994c`). Any later contract change invalidates this package.
 
+**2026-12-17: the zk dormancy bounty was removed** (claim type 8, the SP1 v1/v2 verifiers and the
+checkpoint/SMT path). That changes the contracts tree, so the freeze record in §10 is historical
+and the package must be frozen again before kickoff. Line counts and references below are for the
+post-removal tree. The live Arbitrum Sepolia proxies still run the pre-removal implementations
+until a timelock upgrade (see `docs/testnet.md`).
+
 | Contract | File | Lines | Area | Proxy? | Priority |
 |---|---|---|---|---|---|
 | `ResurgeToken` | `contracts/ResurgeToken.sol` | 123 | Token | UUPS | **Critical** |
 | `ResurgeVesting` | `contracts/ResurgeVesting.sol` | 43 | Premint custody | None (Ownable, OZ `VestingWalletCliff`) | High |
-| `RewardDistributor` | `contracts/RewardDistributor.sol` | 599 | Minting | UUPS | **Critical** |
+| `RewardDistributor` | `contracts/RewardDistributor.sol` | 503 | Minting | UUPS | **Critical** |
 | `DeadCoinStakingPool` | `contracts/DeadCoinStakingPool.sol` | 485 | Pool | UUPS (one `ERC1967Proxy` per coin, deployed by the manager) | **Critical** |
 | `ResurgeStakingPool` | `contracts/ResurgeStakingPool.sol` | 515 | Pool | UUPS | **Critical** |
-| `DormancyRewardController` | `contracts/DormancyRewardController.sol` | 447 | Claims / minting | UUPS | **Critical** |
-| `LegacyClaimRegistry` | `contracts/LegacyClaimRegistry.sol` | 804 | Claims / minting | UUPS | **Critical** |
-| `SP1DormancyVerifier` | `contracts/SP1Verifier.sol` | 261 | Claims / proof verification (v1) | None (`Ownable2Step`, constructor) | **Critical** |
-| `SP1DormancyVerifierV2` | `contracts/SP1DormancyVerifierV2.sol` | 407 | Claims / checkpoint proof verification (v2) | None (`Ownable2Step`, `EIP712`) | **Critical** |
+| `DormancyRewardController` | `contracts/DormancyRewardController.sol` | 311 | Claims / minting | UUPS | **Critical** |
+| `LegacyClaimRegistry` | `contracts/LegacyClaimRegistry.sol` | 620 | Claims / minting | UUPS | **Critical** |
 | `ExitDesk` | `contracts/exitdesk/ExitDesk.sol` | 446 | Exit desk | UUPS | **Critical** |
 | `BuybackBurner` | `contracts/exitdesk/BuybackBurner.sol` | 284 | Exit desk / burn | UUPS | **Critical** |
 | `DeskVault` | `contracts/exitdesk/DeskVault.sol` | 70 | Exit desk / custody | UUPS | **Critical** |
@@ -61,9 +65,7 @@ freeze candidates were the exit-desk TWAP price source `2d88d19` (tree `8b29a0a0
 | `CrossChainSender` | `contracts/CrossChainSender.sol` | 184 | Bridge (Phase E) | None (immutable router, LINK) | High |
 | `ReentrancyGuardUpgradeable` (local shim) | `contracts/utils/ReentrancyGuardUpgradeable.sol` | 50 | Library | — | High |
 | `NonEvmStakingPool` | `contracts/NonEvmStakingPool.sol` | 170 | Registration only | UUPS | Medium |
-| `ISP1DormancyVerifier` | `contracts/interfaces/ISP1DormancyVerifier.sol` | 20 | Interface | — | Low |
-| `ISP1DormancyVerifierV2` | `contracts/interfaces/ISP1DormancyVerifierV2.sol` | 41 | Interface / v2 structs | — | Low |
-| `IRewardDistributor` | `contracts/interfaces/IRewardDistributor.sol` | 17 | Interface | — | Low |
+| `IRewardDistributor` | `contracts/interfaces/IRewardDistributor.sol` | 16 | Interface | — | Low |
 | `IExitDeskTypes` (`IDeadTokenRegistry`, `ISanctionsList`) | `contracts/exitdesk/IExitDeskTypes.sol` | 13 | Interface | — | Low |
 | `IBuyback` (`IBuybackSwapAdapter`, `IBuybackPriceSource`) | `contracts/exitdesk/IBuyback.sol` | 23 | Interface | — | Low |
 | `MockOracle` | `contracts/MockOracle.sol` | 39 | Test-only | None | Low (testnet only) |
@@ -71,32 +73,28 @@ freeze candidates were the exit-desk TWAP price source `2d88d19` (tree `8b29a0a0
 | `MockBuybackParts` | `contracts/mocks/MockBuybackParts.sol` | 97 | Test-only | None | Low |
 | `MockCCIPRouter` | `contracts/mocks/MockCCIPRouter.sol` | 88 | Test-only | None | Low |
 | `MockExitDeskTokens` | `contracts/mocks/MockExitDeskTokens.sol` | 61 | Test-only | None | Low |
-| `MockSP1DormancyVerifier` | `contracts/mocks/MockSP1DormancyVerifier.sol` | 27 | Test-only | None | Low |
-| `MockSP1Groth16Verifier` | `contracts/mocks/MockSP1Groth16Verifier.sol` | 29 | Test-only | None | Low |
 | `MockUniswapV3Pool`, `MockUniswapV3Factory` | `contracts/mocks/MockUniswapV3.sol` | 56 | Test-only (TWAP source) | None | Low |
 | `MockTwapMath` | `contracts/mocks/MockTwapMath.sol` | 18 | Test-only (maths harness) | None | Low |
-| `MockERC1271Wallet` | `contracts/mocks/MockERC1271Wallet.sol` | 27 | Test-only (EIP-1271 signer) | None | Low |
 | `ResurgeTokenPreBurnCapV1` | `contracts/mocks/ResurgeTokenPreBurnCapV1.sol` | 103 | Test-only (upgrade fixture) | UUPS (fixture) | Low |
 
 The Mocks are listed so the auditor can confirm no mock reaches a production path.
-`MockSP1DormancyVerifier` accepts every proof and must never be set as `sp1DormancyVerifier` on a
-live chain; `MockSP1Groth16Verifier` accepts only registered triples.
 
-The v2 checkpoint/SMT **Solidity** path is in scope: `SP1DormancyVerifierV2`,
-`LegacyClaimRegistry.submitZkDormancyClaimV2`, `DormancyRewardController.verifyZkProofV2`, and the
-`zkProofVersion` gate. The ChronoNode guest/SMT/indexer and the BaaLS checkpoint endpoint/submitter
-are implemented and tested in their repositories (`chrononode-core` SMT/dormancy_v2 + CLI activity
-index, BaaLS `src/checkpoint.rs` + EVMSubmitter v2 path) and should be included in the external
-review packet even though they are not Solidity. The testnet canary now signs checkpoints with a
-canonical Safe v1.4.1 2-of-3 via EIP-1271 (`CompatibilityFallbackHandler`); BaaLS's SafeMessage
-hash/signature assembly and the verifier's EIP-1271 branch are part of that review, while the Safe
-contracts themselves are the standard third-party deployment. The live Arbitrum Sepolia hub is on testnet with a
-bounded 10-block BTC canary only (`zkProofVersion(bitcoin)=2`, `zkProofEnabled=true`,
-`maxCheckpointAge=600`); the attested type-5 path is a testnet rehearsal only and is disabled on
-mainnet by project decision (Option A); no mainnet deployment or external audit has occurred. The zk claim model is
-a **dormancy bounty**, not an owner distribution (same file §1.1); see
-[`zk-plan-v2.md`](zk-plan-v2.md), [`mainnet-readiness.md`](mainnet-readiness.md), and
-`test/SP1DormancyVerifierV2.test.js`, `test/ZkV2Claim.test.js`, `test/vectors/zk-v2-vectors.json`.
+**Removed: zk dormancy bounty.** Claim type 8 (`ZkDormancyProof`) paid a fixed reward to the first
+valid claimant of a dormant wallet, without proof that the claimant controls it. It was removed on
+2026-12-17: the SP1 v1/v2 verifier contracts, `submitZkDormancyClaim(V2)`, `verifyZkProof(V2)` and
+`RewardDistributor.verifyAndMint` are gone, and `LegacyClaimRegistry` refuses type 8 with
+`LegacyClaimRegistry_ClaimTypeRetired` whatever the policy says. Storage that served it
+(`zkRewardPerClaim`, `zkProofVersion`, `ClaimPolicy.zkProofEnabled`, the controller's and the
+distributor's `claimedWallets`, `sp1DormancyVerifier`, `sp1RewardAmount`, `processedSP1Proofs`) is
+kept and marked deprecated so the proxy layouts stay compatible; `SP1_VERIFIER_ROLE` is kept as a
+constant so existing holders can be revoked, and nothing checks it any more. Auditors should confirm
+that no remaining entry point reads the deprecated fields to authorize a mint. The live Arbitrum
+Sepolia testnet still runs the pre-removal implementations (with a bounded BTC canary on the old
+path) until the timelock upgrade described in [`testnet.md`](testnet.md); the ChronoNode SP1 program
+and the BaaLS checkpoint feed are no longer used by Resurgence. LACE claim types 0–7 and 9
+(attested, owner-signed and oracle-evidence claims, quarantine/release, grandfathering) are
+unchanged and in scope. The attested type-5 path is a testnet rehearsal only and is disabled on
+mainnet by project decision (Option A); no mainnet deployment or external audit has occurred.
 
 ### Out of Scope
 
@@ -112,8 +110,7 @@ a **dormancy bounty**, not an owner distribution (same file §1.1); see
 User Wallet
   ├─ stake / unstake / claim → DeadCoinStakingPool (one per dead coin)
   ├─ stake / unstake / claim → ResurgeStakingPool (RESURGE)
-  ├─ dormancy bounty claim   → LegacyClaimRegistry → DormancyRewardController
-  │                                                  └→ SP1DormancyVerifier
+  ├─ attested legacy claim  → LegacyClaimRegistry → DormancyRewardController
   ├─ sell dead tokens        → ExitDesk → DeskVault (storage only; burn via timelock)
   │                              └─ fee split → treasury / BuybackBurner
   └─ propose / vote          → ResurgenceGovernance → ResurgenceTimelockController
@@ -134,16 +131,16 @@ User Wallet
 - `ResurgeToken.DEFAULT_ADMIN_ROLE`, `PAUSER_ROLE`, `TIMELOCK_ROLE` → TimelockController
 - `RewardDistributor.TIMELOCK_ROLE` → TimelockController **and** `StakingPoolManager` (granted at
   `scripts/deployResurgenceProtocol.js:224` so `addStakingPool` can authorize pools)
-- `SP1_VERIFIER_ROLE`, `RELAY_MINTER_ROLE`, `DORMANCY_ORACLE_ROLE`, `ORACLE_MANAGER_ROLE`,
-  `EMERGENCY_PAUSER` → governance-selected addresses; none should be an EOA at launch
+- `RELAY_MINTER_ROLE`, `DORMANCY_ORACLE_ROLE`, `ORACLE_MANAGER_ROLE`,
+  `EMERGENCY_PAUSER` → governance-selected addresses; none should be an EOA at launch.
+  `SP1_VERIFIER_ROLE` is deprecated (no function checks it); it should be held by no one
 - `DormancyRewardController` must itself be in `RewardDistributor.authorizedStakingPools`, because
-  `mintReward` calls `mintAndDistribute` (`DormancyRewardController.sol:381`)
-- `SP1DormancyVerifier` ownership (Ownable2Step) → TimelockController after setup
+  `mintReward` calls `mintAndDistribute` (`DormancyRewardController.sol:245`)
 - `DeadTokenRegistry.GUARDIAN_ROLE` → a separate fast-stop multisig (pause/delist only)
 - No exit-desk contract holds any role on `ResurgeToken` or `RewardDistributor`
   (`ExitDesk.sol:43-45`, `BuybackBurner.sol:41-43`, `DeskVault.sol:15-21`)
 - No EOA should hold a privileged role post-deployment; verify role tables on every contract,
-  including the non-upgradeable ones (`CrossChainReceiver`, `CrossChainSender`, `SP1DormancyVerifier`)
+  including the non-upgradeable ones (`CrossChainReceiver`, `CrossChainSender`)
 
 ## 4. Minting Paths
 
@@ -154,13 +151,12 @@ Everything that creates or destroys RESURGE, with the guard and the rate limit o
 | Function | Contract | Guard | Rate limit | State at launch |
 |---|---|---|---|---|
 | `mint(to, amount)` | `ResurgeToken.sol:78` | `MINTER_ROLE` | `cap()` = `initialCap() - totalBurned` | Live; only callable by `RewardDistributor` |
-| `mintAndDistribute(to, amount)` | `RewardDistributor.sol:242` | `authorizedStakingPools[msg.sender]`, `whenNotPaused`, `nonReentrant` | `maxMintSupply` only — **no per-tx or per-period cap** | Live for authorized pools |
-| `mintForBridge(user, amount)` | `RewardDistributor.sol:356` | `authorizedBridges[msg.sender]` | `maxMintSupply`; the receiver's `maxBridgeMintPerMessage` (100,000) is a **per-message** cap only (`CrossChainReceiver.sol:56`, `:79`) | Off: no receiver deployed or authorized |
-| `mintForRelay(user, amount, chainId, sender, nonce)` | `RewardDistributor.sol:265` | `RELAY_MINTER_ROLE`, approved `(sourceChainId, crossChainSender)`, replay key | `maxRelayMintPerTx` + `maxRelayMintPerPeriod` per period ≤ 30 days, **fails closed at 0** (`:293-301`) | Off: limits unset, no role holder |
-| `verifyAndMint(...)` | `RewardDistributor.sol:514` | `SP1_VERIFIER_ROLE`, verifier set, unique proof | Fixed `sp1RewardAmount` per proof; **no epoch cap** (`:502-503`); one claim per source wallet (`RewardDistributor.sol:531`, `DormancyRewardController.sol:264`) | Off: role unheld and amount 0; the live verifier is set for the zk path |
-| `submitDormancyProof(...)` | `RewardDistributor.sol:489` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:498`) |
-| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:361` | `onlyRegistry` + `whenNotPaused` | Contract defaults are 100k/1M/1M per 7-day epoch (`:165-167`, `:368-378`); the live testnet is **10k/20k/50k per 1-day epoch**; epochs advance lazily (`:174-181`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:717`) |
-| `submitLegacyClaim` / `submitTransferClaim` / `submitZkDormancyClaim` / `submitZkDormancyClaimV2` / `releaseClaim` | `LegacyClaimRegistry.sol:291`, `:301`, `:412`, `:441`, `:547` | Oracle role or EIP-712 attestation; zk v1 needs an SP1 proof and a governance-set fixed reward; zk v2 adds a BaaLS checkpoint (EIP-712/1271) and `zkProofVersion==2` | Policy caps (`maxRewardPerClaim` enforced on legacy/quarantine and zk paths, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget, then the controller's epoch caps and one-claim-per-wallet | On only if policies, controller and zk rewards are configured; v2 also requires `minDormancySeconds==0` |
+| `mintAndDistribute(to, amount)` | `RewardDistributor.sol:222` | `authorizedStakingPools[msg.sender]`, `whenNotPaused`, `nonReentrant` | `maxMintSupply` only — **no per-tx or per-period cap** | Live for authorized pools |
+| `mintForBridge(user, amount)` | `RewardDistributor.sol:336` | `authorizedBridges[msg.sender]` | `maxMintSupply`; the receiver's `maxBridgeMintPerMessage` (100,000) is a **per-message** cap only (`CrossChainReceiver.sol:56`, `:79`) | Off: no receiver deployed or authorized |
+| `mintForRelay(user, amount, chainId, sender, nonce)` | `RewardDistributor.sol:245` | `RELAY_MINTER_ROLE`, approved `(sourceChainId, crossChainSender)`, replay key | `maxRelayMintPerTx` + `maxRelayMintPerPeriod` per period ≤ 30 days, **fails closed at 0** (`:273-281`) | Off: limits unset, no role holder |
+| `submitDormancyProof(...)` | `RewardDistributor.sol:469` | — | — | **Disabled in code**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:478`) |
+| `mintReward(user, amount, chainId)` | `DormancyRewardController.sol:225` | `onlyRegistry` + `whenNotPaused` | Contract defaults are 100k/1M/1M per 7-day epoch (`:148-150`, `:232-242`); the live testnet is **10k/20k/50k per 1-day epoch**; epochs advance lazily (`:157-164`) | On only if the registry is wired, the controller is an authorized pool, and a claim policy is enabled (`LegacyClaimRegistry.sol:550`) |
+| `submitLegacyClaim` / `submitTransferClaim` / `releaseClaim` | `LegacyClaimRegistry.sol:274`, `:284`, `:395` | Oracle role or EIP-712 attestation; owner-signed and transfer claims need the claimant's own signature or a burn/vault transfer; claim type 8 (the removed zk bounty) always reverts | Policy caps (`maxRewardPerClaim` quarantines legacy claims above the cap, plus `maxRewardPerEpoch` enforced per one-day epoch), source-transaction replay (`consumedSourceTxHashes`, all paths), campaign budget, then the controller's epoch caps | On only if policies and the controller are configured |
 
 ### 4.2 Burn paths
 
@@ -179,16 +175,13 @@ cannot leave the burner except by burning.
 
 ### 4.3 Disabled at launch
 
-`mintForRelay`, `mintForBridge` and the direct `verifyAndMint` path are intended to stay off until
-the relay/bridge are audited and the zk path passes the production gates. On the testnet canary,
-checkpoint-anchored `submitZkDormancyClaimV2` is enabled under `zkProofVersion(bitcoin)=2` with a
-10-block BTC threshold and 500 RESURGE reward; v1 stays unreachable under version 2. On mainnet,
-production thresholds and zk claims remain off until every readiness gate passes
-([`mainnet-readiness.md`](mainnet-readiness.md)), and the attested type-5 path stays disabled
-under Option A. `submitDormancyProof` is disabled in code. At launch, only
-`mintAndDistribute` through governance-authorized pools (plus the separately gated zk v2 bounty
-once its policy is enabled) should be able to mint. Verify each of these on the deployed
-addresses rather than trusting this table.
+`mintForRelay` and `mintForBridge` are intended to stay off until the relay/bridge are audited. The
+zk dormancy bounty has been removed from the code (§2). On mainnet, production thresholds remain
+off until every readiness gate passes ([`mainnet-readiness.md`](mainnet-readiness.md)), and the
+attested type-5 path stays disabled under Option A. `submitDormancyProof` is disabled in code. At
+launch, only `mintAndDistribute` through governance-authorized pools (including the LACE
+controller once a claim policy is enabled) should be able to mint. Verify each of these on the
+deployed addresses rather than trusting this table.
 
 ## 5. Key Invariants (Critical to Verify)
 
@@ -199,12 +192,12 @@ addresses rather than trusting this table.
 5. `earned(user)` always returns ≤ actual accumulated rewards (no over-minting)
 6. UUPS `_authorizeUpgrade()` only callable by `TIMELOCK_ROLE` on every upgradeable contract
 7. `ResurgeStakingPool` early-unstake penalty is burned (to `address(0)`), not sent to treasury; neither pool's `unstake` can be blocked by a pause (`ResurgeStakingPool.sol:272`, `DeadCoinStakingPool.sol:241`)
-8. Oracle price is validated for staleness before the multiplier is used (`RewardDistributor.sol:413-437`)
+8. Oracle price is validated for staleness before the multiplier is used (`RewardDistributor.sol:393-417`)
 9. `userReceived + treasuryReceived == totalRewardsEarned` on every dead-coin claim
 10. `protocolFeeBps <= 3000` and can only change through `TIMELOCK_ROLE` (`DeadCoinStakingPool.sol:459`)
 11. `RewardDistributor.totalResurgeMinted` tracks every mint path: it is written exactly once per
-    successful mint in `mintAndDistribute`, `mintForRelay`, `mintForBridge` and `verifyAndMint`, and
-    there is no other caller of `ResurgeToken.mint`
+    successful mint in `mintAndDistribute`, `mintForRelay` and `mintForBridge`, and there is no
+    other caller of `ResurgeToken.mint`
 12. `ResurgeToken`: `cap() == initialCap() - totalBurned` and `totalSupply() + totalBurned <= initialCap()`
 13. `DeskVault` holds no ETH (no `receive`/`fallback`), has no withdraw, sweep or approve function, and
     its only outflow is `burn` with a non-zero evidence hash (`DeskVault.sol:53-64`)
@@ -221,22 +214,19 @@ addresses rather than trusting this table.
 18. `DeadTokenRegistry.isEligible(token) == listed && !paused`; a forbidden token can never be listed
     (`DeadTokenRegistry.sol:64-67`, `:87`)
 19. `LegacyClaimRegistry`: claim status never leaves a terminal state; `consumedClaims` and
-    `consumedProofs` are never cleared; a zk claim's `rewardAmount` equals `zkRewardPerClaim[chain]`
-    (`:494-496`)
+    `consumedProofs` are never cleared; claim type 8 (the removed zk bounty) is refused on every
+    entry point and no path reads `zkRewardPerClaim` or `zkProofVersion`
 20. `DormancyRewardController`: for each epoch index, `walletEpochMinted <= maxRewardPerWalletPerEpoch`,
     `chainEpochMinted <= maxRewardPerChainPerEpoch` and `globalEpochMinted <= maxRewardGlobalPerEpoch`
-21. `SP1DormancyVerifier`: `publicInputs` bind chain, wallet, block range, threshold **and recipient**
-    (`:162-165`); each `(chainId, walletAddress)` can be rewarded once via the minting contracts'
-    claimed-wallet registries (`DormancyRewardController.sol:264`, `:330-347`;
-    `RewardDistributor.sol:530-543`) — the verifier no longer holds a wallet registry
-22. `RewardDistributor` replay sets are write-once per key: `processedSP1Proofs` (`:541-542`) and
-    `processedRelays` (`:278-280`)
-23. Relay minting fails closed: any of the three relay limits at 0 reverts (`:295-298`)
+21. No remaining function checks `SP1_VERIFIER_ROLE` or reads the deprecated SP1 storage
+    (`sp1DormancyVerifier`, `sp1RewardAmount`, `processedSP1Proofs`, `claimedWallets`) to allow a mint
+22. `RewardDistributor` relay replay set is write-once per key: `processedRelays` (`:258-260`)
+23. Relay minting fails closed: any of the three relay limits at 0 reverts (`:275-278`)
 24. `NonEvmStakingPool`: one staker per `(chainId, walletHash)`; only the registrant can unregister
 25. `ResurgeStakingPool` staked-vote checkpoints stay consistent with `totalStakedSupply` across
     stake, unstake, compounding and delegation changes
 26. `RewardDistributor` proxy storage layout stays at the 53 slots already deployed (the 30-slot
-    `__gap` exists for this, `:591-598`); confirm with the upgrade-safety gate, not by inspection alone
+    `__gap` exists for this, `:495-502`); confirm with the upgrade-safety gate, not by inspection alone
 27. No EOA holds a privileged role post-deployment on any contract in §2, including the
     non-upgradeable ones
 28. `DeadCoinStakingPool._stakeInternal` credits exactly the measured balance delta: it reverts
@@ -246,13 +236,8 @@ addresses rather than trusting this table.
     (`StakingPoolManager.sol:283`) and **keeps** its distributor authorization, and
     `deauthorizeRetiredPool` refuses to revoke authorization while `rewardRatePerSecond != 0`,
     `totalStakedSupply != 0`, or `outstandingRewards() != 0` (`:312-317`)
-30. v2 checkpoint verification binds the configured EIP-712/EIP-1271 signer, chain id, verifier
-    domain, coverage (`indexedFromHeight`/`indexedHeight`), tip height/hash, activity root,
-    checkpoint time, and monotonic nonce; freshness (`maxCheckpointAge`), `nonceLag`,
-    `tipHeight == indexedHeight`, and non-zero tip/root fail closed
-31. v2 `sourceAddressHash`, `proofHashV2`, SMT proof (256 siblings, canonical wallet strings,
-    1–128-byte wallets, empty leaf fails), last-activity/first-seen constraints, and the fixed
-    `zkRewardPerClaim` binding match across Solidity, the SP1 guest, ChronoNode, and BaaLS
+30. (Removed with the zk dormancy bounty: checkpoint verification.)
+31. (Removed with the zk dormancy bounty: SMT and public-values binding.)
 32. The launch policy keeps `DORMANCY_ORACLE_ROLE` and `RELAY_MINTER_ROLE` ungranted on mainnet,
     type-5 attested claims disabled, and the BaaLS submitter non-authoritative (relayer only)
 
@@ -264,9 +249,9 @@ addresses rather than trusting this table.
 | 2 | Dead-coin tokens that charge a transfer fee or rebase | Medium | Mitigated in code, still an admission rule | `_stakeInternal` now measures the balance delta and reverts `FeeOnTransferNotSupported` when it differs from `_amount` (`:212-216`), so such a token cannot be staked and accounting cannot drift. Residual risk: a token that starts charging a fee *after* listing bricks staking for its holders, so admission rules still apply (`docs/economics.md` §3). |
 | 3 | `mintAndDistribute` has no per-epoch or per-period cap | High | Acknowledged (design) | Authority is the only gate. A pool with a high rate and thin stake can mint its whole accrual at once, up to `maxMintSupply`. Rate changes are timelock calls with no expiry. |
 | 4 | `mintForBridge` has no per-period cap | High | Acknowledged | `CrossChainReceiver.maxBridgeMintPerMessage` (100,000) is per message, not per day. Path is off at launch. |
-| 5 | `verifyAndMint` has no epoch cap | Medium | Acknowledged | Fixed `sp1RewardAmount` per proof; total exposure is `eligible wallets × sp1RewardAmount`. Path is off at launch. Batch or multi-proof exposure should be re-reviewed before enabling. |
+| 5 | `verifyAndMint` had no epoch cap | Medium | Resolved (removed) | The direct SP1 mint path was removed with the zk dormancy bounty on 2026-12-17. |
 | 6 | Retired pools and unclaimed rewards | Low | Resolved in code | `removeStakingPool` zeroes the pool's rate (`StakingPoolManager.sol:283`) and keeps it authorized, so rewards already earned stay claimable; authorization is severed only by `deauthorizeRetiredPool`, which requires zero rate, zero staked principal, and zero `outstandingRewards()` (`:312-317`). Residual risk: deauthorization is a manual governance judgement, and pre-upgrade claims can make the saturating `outstandingRewards()` subtraction report 0 while post-upgrade rewards accrued — review at audit. |
-| 7 | Chainlink oracle: single feed, no second source | Medium | Acknowledged | Stale or failed data falls back to `oracleLastPrice` or returns invalid (`RewardDistributor.sol:413-437`); `getEmissionMultiplier` returns 1× when invalid. The multiplier only applies when `dynamicRateEnabled` is true, which is false after init. |
+| 7 | Chainlink oracle: single feed, no second source | Medium | Acknowledged | Stale or failed data falls back to `oracleLastPrice` or returns invalid (`RewardDistributor.sol:393-417`); `getEmissionMultiplier` returns 1× when invalid. The multiplier only applies when `dynamicRateEnabled` is true, which is false after init. |
 | 8 | Governance `proposalThreshold` is a constructor value | Low | Corrected | It is **not** immutable: `GovernorSettings` exposes `updateProposalThreshold` / `updateVotingDelay` / `updateVotingPeriod`, callable only through governance. The deploy script passes `1000e18` (`scripts/deployResurgenceProtocol.js:139`), while `README.md` and this document previously said 100k; treat the script value as authoritative until a vote changes it. |
 | 9 | Timelock delay is a deploy-time input | Low | Mitigated in scripts | `minDelay` comes from `resolveTimelockDelay` (`scripts/deployResurgenceProtocol.js:37-41`), which floors every mainnet chain at 2 days (`scripts/lib/timelockDelay.js:15`) and raises a lower `TIMELOCK_MIN_DELAY` with a warning (`:62-70`); testnets use the rehearsal delay (60 s on the fresh Arbitrum Sepolia hub; the default script value is 3600 s unless overridden). The floor is a script property, not a contract one: verify `getMinDelay()` on the deployed timelock. |
 | 10 | `ResurgeStakingPool` vote weight while staked | Low | By design | Staked RESURGE keeps voting power via checkpoints; boosts never change vote weight (`ResurgenceGovernance.sol:167-181`). |
@@ -278,23 +263,23 @@ addresses rather than trusting this table.
 | 14 | `BuybackBurner.buyAndBurn` is permissionless | Low | By design | The caller cannot choose amount, route or price; every buy is capped and interval-limited, and the minimum out comes from the approved price source (`:146-165`). |
 | 15 | `UniswapV3SwapAdapter` has no deadline parameter | Low | By design | Targets SwapRouter02, whose `ExactInputParams` has no deadline (`UniswapV3SwapAdapter.sol:8-19`). Buys are capped and permissionless, so a stale transaction can only fill at a price the burner already refuses. |
 | 18 | `LegacyClaimRegistry` and `DormancyRewardController` pause guards are inert | Medium | Resolved pre-audit | Both inherit `PausableUpgradeable` and gate entry points with `whenNotPaused` but originally exposed no `pause()`/`unpause()`. Fixed in commit `f302d7b` with timelock-only pause/unpause entrypoints, regression tests, and testnet upgrade `181759…25089` / `0xf57d7438…83f4` on 2026-12-16. |
-| 19 | `maxRewardPerClaim` not enforced on zk claim paths | Medium | Resolved pre-audit | `_prepareZkClaim` now fails closed when the fixed zk reward exceeds `policy.maxRewardPerClaim` (commit `f302d7b`, testnet upgrade 2026-12-16); legacy claims remain quarantined above the cap and zk claims revert. |
+| 19 | `maxRewardPerClaim` not enforced on zk claim paths | Medium | Resolved (removed) | Fixed in `f302d7b`; the zk claim paths were later removed entirely (2026-12-17). Legacy claims above the cap remain quarantined. |
 | 20 | Retired-pool outstanding check can saturate | Low | Acknowledged (audit) | Pre-upgrade claims can make `totalClaimed > totalAccrued`; `outstandingRewards()` saturates to 0, so post-upgrade accrued rewards could coexist with a zero reading. See finding 12 in `docs/contract-reviews.md`. |
 | 21 | BaaLS `POST /api/v1/oracle/attest` does not pin the operator key | Medium (testnet attested path) | Mitigated in code (`a121246`) | BaaLS accepts `oracle.oracle_signer_pubkeys` / `BAALS_ORACLE_SIGNER_PUBKEYS` and rejects proofs whose `signer_pubkey` is not in the allowlist; Dedi (`6a7b53e2…40d6`) and prlt (`9d976963…65bca`) are configured, and a live non-allowlisted synthetic proof returned HTTP 400. Empty allowlists log a warning; mainnet keeps the attested path closed (Option A). |
-| 22 | Readiness checker is an automated subset, not full gate proof | Informational | Documented 2026-12-16 | `checkMainnetReadiness.js` binds indexer signers to the live checkpoint signer, checks the configured submitter's roles, and validates evidence structure/syntax; it does not verify adoption tx hashes on chain, enumerate other role holders/policies, hash the guest ELF, prove the 6 h cycle, or run gate 9's audit/bytecode/cargo/monitoring commands. Gate 9 outputs and raw evidence must be retained separately; `ATTESTATION_SIGNOFF` and Option A role revocation are operational checks. |
+| 22 | Readiness checker is an automated subset, not full gate proof | Informational | Documented 2026-12-16 | `checkMainnetReadiness.js` checks the audit report, that the deployed implementations expose none of the removed bounty functions, the configured submitter's roles, tokenomics, the timelock delay, the vesting delegate and the attested-path roles; it does not verify adoption tx hashes on chain, enumerate other policies, or run gate 9's audit/bytecode/cargo/monitoring commands. Gate 9 outputs and raw evidence must be retained separately; `ATTESTATION_SIGNOFF` and Option A role revocation are operational checks. |
 
 ## 7. Test Coverage
 
 Counts below are derived from the `test/` directory listing; the latest local pass counts and
 live verification outputs are recorded in §9.
 
-- **51** JavaScript files under `test/`, of which **47** match `*.test.js` (Hardhat + Mocha + Chai;
+- **47** JavaScript files under `test/`, of which **43** match `*.test.js` (Hardhat + Mocha + Chai;
   the other four — `RoleTest.js`, `SimpleStakingTest.js`, `SimpleTest.js`, `StakingRewardsTest.js` —
   are legacy helper/entry scripts from the initial commit)
 - **5** Foundry-style helper contracts at `test/` root (`DeadCoinStakingPoolTest.sol`,
   `GovernanceTest.sol`, `ResurgeTokenTest.sol`, `RewardDistributorTest.sol`,
   `StakingPoolManagerTest.sol`)
-- **8** Foundry fuzz suites under `test/fuzz/`, configured by `foundry.toml` (`test = "test/fuzz"`,
+- **7** Foundry fuzz suites under `test/fuzz/`, configured by `foundry.toml` (`test = "test/fuzz"`,
   `fuzz.runs = 256`, solc 0.8.24, `evm_version = "cancun"`):
   - `test/fuzz/DormancyOracle.t.sol`
   - `test/fuzz/DormancyOracleE2E.t.sol`
@@ -302,17 +287,15 @@ live verification outputs are recorded in §9.
   - `test/fuzz/NonEvmStakingPool.t.sol`
   - `test/fuzz/ResurgeStakingFuzz.t.sol`
   - `test/fuzz/RewardDistributorFuzz.t.sol`
-  - `test/fuzz/SP1Integration.t.sol`
   - `test/fuzz/StakingPoolFuzz.t.sol`
 
 Hardhat files, by area:
 
 - Unit: `ResurgeToken`, `DeadCoinStakingPool`, `ResurgeStakingPool`, `RewardDistributor`,
   `StakingPoolManager`, `StakingPoolManagerAdvanced`, `ResurgenceGovernance`
-- Mint authorization: `MintAuthorizationHardening.test.js` (SP1 reward amount, relay limits,
-  role gating), `SecurityRoles.test.js`, `BaaLSRelay.test.js`
-- Claims: `LegacyAssetClaimEngine.test.js`, `ZkV2Claim.test.js`, `SP1DormancyVerifierV2.test.js`,
-  `ZkPublicValuesVector.test.js` (pinned v1 public-values encoding),
+- Mint authorization: `MintAuthorizationHardening.test.js` (relay limits, role gating, and
+  the retired zk bounty entry points), `SecurityRoles.test.js`, `BaaLSRelay.test.js`
+- Claims: `LegacyAssetClaimEngine.test.js` (including the refusal of retired claim type 8),
   `ExitDesk.test.js`, `ExitDeskParams.test.js` (the launch values in
   `scripts/exitDesk/params.arbitrum.js` against the real contracts), `BuybackBurner.test.js`,
   `ExitDeskDeployPlan.test.js`, `ExitDeskLaunchChecks.test.js`, `ExitDeskFork.test.js` (skipped unless
@@ -332,18 +315,13 @@ Hardhat files, by area:
   `GovernanceTiming.test.js`, `GovernanceGuard.test.js` (mainnet address guard),
   `MintingParams.test.js`, `RoleRevocationPlan.test.js`, `TokenAuthorityPlan.test.js`,
   `TrustModel.test.js`, `VestingDelegate.test.js`, `AttestationResolution.test.js` (Option A
-  record-only proposal), `OperationsMonitor.test.js`, `CreateBackfillEvidence.test.js`
+  record-only proposal), `OperationsMonitor.test.js`, `ReadinessChecks.test.js` (retired-selector
+  scan), `StorageBaseline.test.js`
 - Smoke: `basic.test.js`
-- Mainnet evidence tooling: `IndexerEvidence.test.js` (EIP-712 checkpoint digest/signature,
-  EOA + EIP-1271 contract signers, two-indexer evidence), `MainnetEvidence.test.js` (backfill
-  coverage/guest ELF/GID validation)
 - Randomized: `randomized/StakingRandomized.test.js`
 
 Gaps an auditor should treat as real: no mainnet-fork suite, no formal verification, no test that
-runs the exit-desk buyback against a live Uniswap pool (there is no pool yet), and no proof-level
-test of the SP1 guest program in this repository (the verifier contract is tested against mocks;
-the real v2 proof/claim was exercised live on the Arbitrum Sepolia canary and is recorded in
-`docs/testnet.md`).
+runs the exit-desk buyback against a live Uniswap pool (there is no pool yet).
 
 ## 8. Deployment Sequence (for auditor reference)
 
@@ -357,16 +335,15 @@ Hub, single chain v1:
 5. Deploy `ResurgeStakingPool` (UUPS proxy) and authorize it in `RewardDistributor`
 6. Deploy `ResurgenceGovernance`, then make it proposer and executor on the timelock and revoke the
    deployer's roles
-7. Claims (Phase A wiring / Phase E): `SP1DormancyVerifier` → `DormancyRewardController` (UUPS) →
-   `LegacyClaimRegistry` (UUPS) → wire `setRewardController`, `setSP1DormancyVerifier`, authorize
-   the controller as a staking pool, and set policies, zk rewards and epoch caps
+7. Claims (Phase A wiring / Phase E): `DormancyRewardController` (UUPS) → `LegacyClaimRegistry`
+   (UUPS) → wire `setRewardController`, authorize the controller as a staking pool, and set
+   policies and epoch caps
 8. Exit desk (separate deploy, see `docs/exit-desk.md:50-58`): `DeadTokenRegistry`, `DeskVault`,
    `BuybackBurner`, `ExitDesk` (all UUPS) → configure fee assets and buyback limits, fund the float,
    list tokens with evidence. `UniswapV3SwapAdapter` and the price source come later, once a RESURGE
    market exists
 9. Grant `TIMELOCK_ROLE` on `RewardDistributor` to `StakingPoolManager`, then renounce every
-   deployer role on every contract, including `CrossChainReceiver`, `CrossChainSender` and
-   `SP1DormancyVerifier` ownership (transferred with `transferOwnership` / `acceptOwnership`)
+   deployer role on every contract, including `CrossChainReceiver` and `CrossChainSender`
 
 `ResurgeTokenPreBurnCapV1` in `contracts/mocks/` is a test fixture for the burn-lowers-cap upgrade
 test and must never be deployed to a live chain.
@@ -389,6 +366,10 @@ with no recorded layout. `scripts/checkAuditRefs.js` verifies that every `Contra
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 
+After the zk dormancy bounty removal (2026-12-17): `hardhat test` **618 passing, 2 pending**,
+`checkUpgrades` OK (12 implementations, 3 manifests, 2 baselines), `checkAuditRefs` 17/17. Foundry
+results come from CI on the pull request.
+
 Last run locally on the freeze candidate and re-run on merged `main`, 2026-12-16: `hardhat test`
 **682 passing, 2 pending** (the pending cases are the two Arbitrum fork tests, gated behind
 `FORK_ARBITRUM=true` so CI stays offline), `forge test` **69 passing** (9 test contracts in 8
@@ -404,6 +385,11 @@ legacy timelock CANCELLER_ROLE held by test wallet, and premint-vs-mint gap reco
 reports the remaining mainnet gates as open while the canary stays bounded.
 
 ### 9.1 Deployment matches this build (fresh hub, 2026-12-14)
+
+> **Historical.** This run predates the 2026-12-17 removal of the zk dormancy bounty. The live
+> `RewardDistributor`, `LegacyClaimRegistry` and `DormancyRewardController` proxies will no longer
+> match this repository until the timelock upgrade runs, and the SP1 verifier rows below describe
+> contracts that are now retired. Re-run after that upgrade.
 
 `scripts/verifyDeployedBytecode.js` reads each core proxy's EIP-1967 implementation slot from chain
 and compares the deployed code with this repository's artifacts. It masks each immutable's byte
@@ -450,6 +436,11 @@ Re-run after any deploy or upgrade: `RPC_URL=<arbitrum-sepolia-rpc> node scripts
 (exits 1 if any executable code differs).
 
 ## 10. Audit freeze record (candidate, 2026-12-16)
+
+> **Superseded 2026-12-17.** The zk dormancy bounty removal changes `RewardDistributor`,
+> `LegacyClaimRegistry` and `DormancyRewardController` and deletes the SP1 verifiers, so the refs
+> below no longer match the contracts tree. Freeze a new commit after the removal lands; the
+> ChronoNode and BaaLS refs are no longer part of the scope.
 
 This is the evidence-package freeze record for audit invitations. The auditor engagement must tag
 and re-confirm these refs at kickoff; any in-scope code change after kickoff requires written

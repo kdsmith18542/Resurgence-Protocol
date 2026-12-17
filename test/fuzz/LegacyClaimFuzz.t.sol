@@ -41,7 +41,7 @@ contract LegacyClaimFuzzTest is Test {
             signatureProofEnabled: true,
             rpcEvidenceEnabled: true,
             explorerEvidenceEnabled: true,
-            zkProofEnabled: true,
+            zkProofEnabled: false,
             minDormancySeconds: 0,
             minHistoricalBalance: 0,
             maxRewardPerClaim: 1_000_000 ether,

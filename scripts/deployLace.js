@@ -7,13 +7,12 @@ async function main() {
   const [deployer] = await ethers.getSigners();
   console.log(`Deploying LACE contracts with deployer EOA: ${deployer.address}`);
 
-  // MAINNET GUARD: this script deploys MockSP1DormancyVerifier (test-only).
+  // MAINNET GUARD: this is a testnet bootstrap (deployer-held roles, default testnet addresses).
   // Refuses to run against Arbitrum One / any mainnet chain.
-  assertMockSafeForNetwork(await ethers.provider.getNetwork(), "MockSP1DormancyVerifier");
+  assertMockSafeForNetwork(await ethers.provider.getNetwork(), "deployLace testnet bootstrap");
 
   const TIMELOCK_ADDRESS = process.env.TIMELOCK_ADDRESS || "0xf412aD48e83a2537f017b0CbeA5A990CCEA9cE87";
   const DISTRIBUTOR_ADDRESS = process.env.REWARD_DISTRIBUTOR_ADDRESS || process.env.DISTRIBUTOR_ADDRESS || "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed";
-  const REAL_VERIFIER = process.env.SP1_DORMANCY_VERIFIER || "";
 
   // 1. Deploy LegacyClaimRegistry (UUPS Proxy)
   console.log("\nDeploying LegacyClaimRegistry (UUPS Proxy)...");
@@ -41,30 +40,7 @@ async function main() {
   console.log("Waiting 5 seconds for network sync...");
   await sleep(5000);
 
-  // 3. Deploy MockSP1DormancyVerifier
-  let verifierAddress;
-  if (REAL_VERIFIER) {
-    console.log(`\nUsing the supplied SP1DormancyVerifier: ${REAL_VERIFIER}`);
-    verifierAddress = ethers.getAddress(REAL_VERIFIER);
-    if ((await ethers.provider.getCode(verifierAddress)) === "0x") {
-      throw new Error(`No code at SP1_DORMANCY_VERIFIER ${verifierAddress}`);
-    }
-  } else {
-    // Mock only. deployLace.js is a testnet bootstrap; production wiring sets a real verifier
-    // through governance (see scripts/proposeSP1VerifierUpdate.js).
-    console.log("\nDeploying MockSP1DormancyVerifier (no SP1_DORMANCY_VERIFIER supplied)...");
-    const MockSP1DormancyVerifier = await ethers.getContractFactory("MockSP1DormancyVerifier");
-    const verifier = await MockSP1DormancyVerifier.deploy();
-    await verifier.waitForDeployment();
-    verifierAddress = await verifier.getAddress();
-  }
-  console.log(`Verifier: ${verifierAddress}`);
-  console.log(`MockSP1DormancyVerifier deployed to: ${verifierAddress}`);
-
-  console.log("Waiting 5 seconds for network sync...");
-  await sleep(5000);
-
-  // 4. Link Registry to Controller
+  // 3. Link Registry to Controller
   console.log("\nLinking Registry to Controller...");
   const linkTx = await registry.setRewardController(controllerAddress);
   await linkTx.wait();
@@ -73,7 +49,7 @@ async function main() {
   console.log("Waiting 5 seconds for network sync...");
   await sleep(5000);
 
-  // 5. Transfer Admin/Roles to Timelock and renounce deployer permissions
+  // 4. Transfer Admin/Roles to Timelock and renounce deployer permissions
   const DEFAULT_ADMIN_ROLE = await registry.DEFAULT_ADMIN_ROLE();
   const TIMELOCK_ROLE = await registry.TIMELOCK_ROLE();
   const RISK_MANAGER_ROLE = await registry.RISK_MANAGER_ROLE();
@@ -109,7 +85,6 @@ async function main() {
   console.log("LACE Deployment Summary:");
   console.log(`NEXT_PUBLIC_LEGACY_CLAIM_REGISTRY_ADDRESS=${registryAddress}`);
   console.log(`NEXT_PUBLIC_DORMANCY_REWARD_CONTROLLER_ADDRESS=${controllerAddress}`);
-  console.log(`NEXT_PUBLIC_SP1_DORMANCY_VERIFIER_ADDRESS=${verifierAddress}`);
   console.log("==================================================");
 }
 

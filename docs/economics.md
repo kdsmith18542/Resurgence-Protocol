@@ -6,6 +6,10 @@
 > [`tokenomics-review.md`](tokenomics-review.md) for the soundness review.
 >
 > Nothing here has been audited for mainnet. Testnet values are rehearsal values, not an emission plan.
+>
+> **Update 2026-12-17:** the zk dormancy bounty (first valid claim wins, no proof of ownership) and the
+> direct SP1 mint (`verifyAndMint`) are removed from the code and from the plan. The live testnet keeps
+> its old zk canary until the timelock upgrade in [`testnet.md`](testnet.md).
 
 ---
 
@@ -19,7 +23,7 @@
 | Native pool | 0.25 RESURGE/s, 0 staked, `maxBoostBps=10000` (1x cap; launch policy executed 2026-12-14) |
 | Dead-coin pool (DEADTEST) | 0.001 RESURGE/s, 100 staked, 10% fee |
 | Claim controller caps | 10,000/wallet, 20,000/chain, 50,000 global per 1-day epoch |
-| zk canary | v2 checkpoint/SMT verifier; BTC reward 500, max claim 2,000, max epoch 10,000, min threshold 10, `zkProofEnabled=true` (testnet canary); real Groth16 proof/`ClaimMinted` 500 verified 2026-12-14 |
+| zk canary (removed in code 2026-12-17; live until the testnet upgrade) | v2 checkpoint/SMT verifier; BTC reward 500, max claim 2,000, max epoch 10,000, min threshold 10, `zkProofEnabled=true` (testnet canary); real Groth16 proof/`ClaimMinted` 500 verified 2026-12-14 |
 | Cross-chain testnet rehearsal | Base Sepolia relay/CCIP wired 2026-12-15; 416 RESURGE minted to bootstrap signer `0x37eA…b911` (test wallet unchanged at 12,500) |
 | Governance votes | 990,000 delegated to the bootstrap signer (98.7% of 1,002,916) |
 
@@ -43,16 +47,16 @@ mints on 2026-12-15 to the bootstrap signer).
 
 | # | Entry point | Caller gate | Amount | Per-tx cap | Per-period cap |
 |---|---|---|---|---|---|
-| 1 | `mintAndDistribute` (`RewardDistributor.sol:236`) | `authorizedStakingPools[msg.sender]` | caller-supplied | none (only `maxMintSupply`) | **none** |
-| 2 | `mintForBridge` (`:345`) | `authorizedBridges[msg.sender]` (a `CrossChainReceiver`) | caller-supplied | none in the distributor; the receiver caps 100,000 RESURGE per message (`CrossChainReceiver.sol:56`, `:79`) | **none** |
-| 3 | `mintForRelay` (`:259`) | `RELAY_MINTER_ROLE` + approved `(sourceChainId, crossChainSender)` + replay key | caller-supplied | `maxRelayMintPerTx` | `maxRelayMintPerPeriod` per `relayPeriodDuration` (≤ 30 days) |
-| 4 | `verifyAndMint` (`:503`) | `SP1_VERIFIER_ROLE` + a set verifier + a valid proof | fixed `sp1RewardAmount` (`:114`) | `sp1RewardAmount` | **none** |
-| 5 | `submitDormancyProof` (`:478`) | `DORMANCY_ORACLE_ROLE` | — | — | **disabled**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:487`) |
+| 1 | `mintAndDistribute` (`RewardDistributor.sol:222`) | `authorizedStakingPools[msg.sender]` | caller-supplied | none (only `maxMintSupply`) | **none** |
+| 2 | `mintForBridge` (`:336`) | `authorizedBridges[msg.sender]` (a `CrossChainReceiver`) | caller-supplied | none in the distributor; the receiver caps 100,000 RESURGE per message (`CrossChainReceiver.sol:56`, `:79`) | **none** |
+| 3 | `mintForRelay` (`:245`) | `RELAY_MINTER_ROLE` + approved `(sourceChainId, crossChainSender)` + replay key | caller-supplied | `maxRelayMintPerTx` | `maxRelayMintPerPeriod` per `relayPeriodDuration` (≤ 30 days) |
+| 4 | ~~`verifyAndMint`~~ | removed 2026-12-17 with the zk dormancy bounty | — | — | — |
+| 5 | `submitDormancyProof` (`:469`) | `DORMANCY_ORACLE_ROLE` | — | — | **disabled**: always reverts `RewardDistributor_LegacyPathDeactivated` (`:478`) |
 
-`DormancyRewardController.mintReward` (`contracts/DormancyRewardController.sol:284`) is not a sixth
+`DormancyRewardController.mintReward` (`contracts/DormancyRewardController.sol:225`) is not a sixth
 entry point: it is `onlyRegistry`, checks epoch caps, then calls `distributor.mintAndDistribute`. It is
 the rate-limited public claim path for non-EVM claims. The contract initializes **100,000 per wallet,
-1,000,000 per chain and 1,000,000 globally per 7-day epoch** (`:149-152`), but the live testnet is
+1,000,000 per chain and 1,000,000 globally per 7-day epoch** (`:148-150`), but the live testnet is
 **10,000 / 20,000 / 50,000 per 1-day epoch**. The mainnet proposal is in
 [`minting-parameters.md`](minting-parameters.md); do not treat the defaults as live.
 
@@ -94,35 +98,32 @@ rewards are minted in full at claim (`:292`), so the native stream is capped at 
 votes an explicit 3× reserve/budget and raises `maxBoostBps`. See the boost reserve in §2.3 and §2.5.
 
 **2. `mintForBridge` — second.** [CODE] Only `maxMintSupply` is enforced in the distributor
-(`:347-348`). The only rate limit anywhere is `CrossChainReceiver.maxBridgeMintPerMessage`, default
+(`:338-339`). The only rate limit anywhere is `CrossChainReceiver.maxBridgeMintPerMessage`, default
 100,000 RESURGE (`CrossChainReceiver.sol:56`, checked `:79`) — a per-message number, not a per-day
 number. Live only if a receiver is deployed and authorized, which the deploy script does only when
 `CCIP_ROUTER_ADDRESS` is set (`scripts/deployResurgenceProtocol.js:159-181`).
 
-**3. `verifyAndMint` — third.** [CODE] Each call mints exactly `sp1RewardAmount` (0 until set,
-`:553-555`), so per-transaction exposure is fixed. No epoch cap, as the NatSpec states (`:491-493`).
-The bound is eligible wallets: the one-claim-per-wallet marker now lives in
-`DormancyRewardController` and `RewardDistributor` (not the replaceable verifier), so exposure is
-`wallets × sp1RewardAmount`, spendable as fast as proofs arrive.
+**3. `verifyAndMint` — removed.** [CODE] The direct SP1 mint was deleted on 2026-12-17 with the zk
+dormancy bounty. `SP1_VERIFIER_ROLE` stays as a constant only so any holder can be revoked.
 
 **4. `mintForRelay` — capped and fail-closed.** [CODE] `_consumeRelayAllowance` reverts when any of
-the three limits is zero (`:290-292`), checks the per-tx cap (`:293`), rolls the period (`:294-297`)
-and checks the per-period cap (`:298-300`). `setRelayLimits` refuses a period over 30 days or a per-tx
-cap above the per-period cap (`:318-319`). This is the only path whose limits are enforced on chain
+the three limits is zero (`:276-278`), then checks the per-tx cap, rolls the period and checks the
+per-period cap. `setRelayLimits` (`:308`) refuses a period over 30 days or a per-tx cap above the
+per-period cap. This is the only path whose limits are enforced on chain
 and cannot be bypassed by a misconfigured caller.
 
 **5. `submitDormancyProof` — disabled.** [CODE] The body is
-`revert RewardDistributor_LegacyPathDeactivated()` (`:487`), kept so old tooling fails loudly.
+`revert RewardDistributor_LegacyPathDeactivated()` (`:478`), kept so old tooling fails loudly.
 
 **The rate-limited public path.** `DormancyRewardController.mintReward` is the one claim path with
-real epoch caps, but epochs advance lazily inside the call (`:159-165`), so a gap does not accumulate
+real epoch caps, but epochs advance lazily inside the call (`:157-164`), so a gap does not accumulate
 allowances. `maxRewardGlobalPerEpoch` bounds total issuance: per-wallet and per-chain caps can be split
 across wallets and chain IDs (`:51-53`), and 0 blocks minting.
 
 ### 1.4 What actually controls inflation
 
 Three things: `maxMintSupply` (lifetime ceiling), each pool's `rewardRatePerSecond` (the flow), and
-which privileged keys exist (relay, SP1, bridge). Only the second is a per-pool budget, and it has no
+which privileged keys exist (relay, bridge). Only the second is a per-pool budget, and it has no
 expiry: `setRewardRate` (`DeadCoinStakingPool.sol:411`, `ResurgeStakingPool.sol:408`) sets a
 rate with no end time and no accumulated-budget check, so emission continues until the rate changes,
 the pool is paused, or the distributor ceiling is hit. **A published budget is a governance
@@ -250,10 +251,10 @@ adds the field, the proposal description is the only record; adding one is recom
 |---|---|---|
 | External audit complete | `TODO.md` Phase D | Report published; findings fixed or accepted in writing. |
 | Timelock delay ≥ 2 days | `TODO.md` Phase B; `scripts/exitDesk/params.arbitrum.js:67` uses `2 * DAY` | `getMinDelay() >= 172800`. The deploy script floors mainnet at 2 days through `resolveTimelockDelay` (`scripts/deployResurgenceProtocol.js:28`, floor at `scripts/lib/timelockDelay.js:15`) and raises a too-low `TIMELOCK_MIN_DELAY` with a warning (`:62-70`); testnets stay short. |
-| Relay path off | fails closed when limits are unset (`RewardDistributor.sol:290-292`) | No `RELAY_MINTER_ROLE` holder; all three relay limits 0. |
-| SP1 path off | needs verifier + role holder (`:513-514`) | No `SP1_VERIFIER_ROLE` holder and `sp1RewardAmount == 0`; the live verifier is set for the zk path, but the direct path is off. |
+| Relay path off | fails closed when limits are unset (`RewardDistributor.sol:276-278`) | No `RELAY_MINTER_ROLE` holder; all three relay limits 0. |
+| SP1 role unheld | `verifyAndMint` removed 2026-12-17 | No `SP1_VERIFIER_ROLE` holder (the role is deprecated; revoke any holder). |
 | Bridge path off | needs an authorized receiver | `authorizedBridges` empty; no hub `CrossChainReceiver`. |
-| Non-EVM caps decided | controller defaults to 1M/epoch (`DormancyRewardController.sol:152`) | Set `maxRewardGlobalPerEpoch` explicitly; set registry zk reward per chain or zk claims revert (`LegacyClaimRegistry.sol:404-406`). |
+| Non-EVM caps decided | controller defaults to 1M/epoch (`DormancyRewardController.sol:150`) | Set `maxRewardGlobalPerEpoch` explicitly. |
 | Dynamic rate disabled | false after init (`StakingPoolManager.sol:120`) | `dynamicRateEnabled() == false`, or halve published rates. |
 | Monitoring live | `TODO.md` external gates | Tenderly, Defender and Forta imported; a mint above budget pages a human. |
 | Fee and treasury confirmed | `protocolFeeBps` 1000 (`DeadCoinStakingPool.sol:134`) | Treasury is the DAO multisig; fee disclosure shipped (section 5). |
@@ -303,23 +304,13 @@ so the fast-cycle testnet governance keeps working (fund tx
 deployment repeats this with the production treasury as beneficiary and a governance-controlled
 multisig/timelock as delegate.
 
-### 4.5 Dormancy bounty model [DECIDED 2026-12-14]
+### 4.5 Dormancy bounty model [REMOVED 2026-12-17]
 
-ZK dormancy claims are a **bounty**, not an owner distribution. The first valid claim for a source
-wallet receives the fixed RESURGE reward; the claimant does **not** receive the dormant wallet, its
-assets, custody, or ownership. This is intentional: the protocol targets abandoned or lost-key
-wallets, so requiring a source-key signature would exclude the core case. The owner-signed
-`SignatureDormancyProof` (type 4) remains available for owners who can sign.
-
-Product and legal requirements:
-
-- UI label: **“Dormancy bounty — first valid claim wins”**; show the fixed reward, never the
-  dormant wallet's balance, and state that claiming does not transfer the dormant coins.
-- Terms: no assignment of the dormant assets; the reward is protocol tokens; sanctions and legal
-  review apply to the recipient.
-- One claim per source wallet; the fixed reward and epoch caps bound abuse.
-- If an owner-only mode is ever required, add a separate claim type/allowlist; do not change the
-  bounty path.
+The 2026-12-14 decision to pay a fixed RESURGE bounty to the first valid zk claim on a dormant wallet,
+with no proof that the claimant controls it, is reversed. The bounty is removed from the code: claim
+type 8 is retired and refused by every entry point. RESURGE is paid for legacy coins only under LACE,
+to someone who can show they control them (owner-signed type 4, transfer-to-vault or burn claims), and
+those paths stay closed on mainnet until governance decides how they are authorized.
 
 ---
 

@@ -5,6 +5,30 @@ the old Amoy/Base deployments are historical. A testnet-only fresh-hub Base Sepo
 rehearsal was added on 2026-12-15 (see below). Everything in the original handoff below was
 verified from the host and the browser on 2026-12-13.
 
+## zk dormancy bounty removed in code (2026-12-17); testnet upgrade pending
+
+The zk dormancy bounty (claim type 8) was removed from the contracts on 2026-12-17. The testnet
+proxies below still run the pre-removal implementations, so the bounded BTC canary on the old
+path (`zkProofVersion(bitcoin)=2`, `zkProofEnabled=true`, 10-block threshold, 500 RESURGE) stays
+live until governance upgrades them. Nothing in this repository sends those transactions; they
+need an owner's decision and a governance proposal:
+
+1. Optional, before the upgrade: turn the flag off with `scripts/proposeZkDisable.js`, so the
+   canary stops paying while the upgrade waits in the timelock.
+2. Upgrade the `RewardDistributor`, `LegacyClaimRegistry` and `DormancyRewardController` proxies
+   to this repository's implementations through the timelock (storage stays compatible;
+   `scripts/checkUpgrades.js` is green). After that, the registry refuses type 8 whatever the
+   policy says, and `scripts/checkMainnetReadiness.js` gate 2 passes.
+3. Revoke every `SP1_VERIFIER_ROLE` holder on the distributor (the role is deprecated).
+4. Retire the SP1 verifiers (v1 `0x481c…3C6F`, V2 `0x22C9…FD6E`) and the checkpoint Safe
+   `0x8F62…192F` from the runbooks, and stop the ChronoNode checkpoint publisher and any proving
+   jobs that served the bounty.
+5. Re-run `scripts/verifyDeployedBytecode.js` and `scripts/auditLiveAuthority.js` and record the
+   results here.
+
+The sections below about the zk canary, SP1 rebuild, checkpoint Safe and two-indexer evidence
+are a record of the old path.
+
 ## Endpoints
 
 | What | Where |
@@ -30,8 +54,8 @@ verified from the host and the browser on 2026-12-13.
 | NonEvmStakingPool (proxy) | `0x82EC59470C18b2293A6F6Ea4A296626Cd07435EC` |
 | LegacyClaimRegistry | `0x6fa40E3c126cF2D4d10a4ce46c9093378539303E` |
 | DormancyRewardController | `0x381866a63B43918B968ddF2F659abbe9c72919aB` |
-| SP1DormancyVerifier (v1, retired from active path) | `0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F` |
-| SP1DormancyVerifierV2 | `0x22C9ba523096F232ed5bC7130B240f461F90FD6E` |
+| SP1DormancyVerifier (v1, retired; bounty removed 2026-12-17) | `0x481c3b5bAED0706948f0dF3331ac28681Ab93C6F` |
+| SP1DormancyVerifierV2 (retired once the bounty-removal upgrade runs) | `0x22C9ba523096F232ed5bC7130B240f461F90FD6E` |
 | DEADTEST demo token | `0x4567E150eb6dE906Fd3e33850f9f6CcB8e5b0666` |
 | DEADTEST staking pool | `0xc3FD7768A43cE0d28E018534Dc0B705D7F172314` |
 | BaaLS EVM submitter (rotated) | `0x01DDa2030eb2FD5864131aaf9e4e2853fc1eB6Bc` |
@@ -169,6 +193,9 @@ type-0 claim as `Rejected` with `Quarantined` → `Rejected` events; the two ear
 
 ## SP1 rebuild
 
+> History: the SP1 program is no longer used by Resurgence since the bounty was removed on
+> 2026-12-17.
+
 The guest was rebuilt from ChronoNode `fix/sp1-public-values-recipient` (merged PR #4):
 
 ```text
@@ -204,6 +231,9 @@ echo | openssl s_client -connect resurge.cc:443 -servername resurge.cc \
 ```
 
 ## ZK canary status
+
+> History: the zk dormancy bounty was removed from the code on 2026-12-17 (see the top of this
+> file).
 
 > Historical log from v1 / pre-rollout. For the current live v2 testnet canary and its evidence,
 > see **zk v2 rollout + launch tokenomics (2026-12-14)** below.
@@ -631,7 +661,8 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   testnet-only rehearsal (deployer keeps testnet TIMELOCK_ROLE on the spoke sender/pool).
 - The Resurgence ChronoNode archives only recent blocks (BTC from 980,044, DOGE from 6,497,200);
   historical last-activity is provider-backfilled, not a full genesis archive.
-- The attested-claim path is configured (BaaLS oracle role + conservative policy). The zk path is
+- The attested-claim path is configured (BaaLS oracle role + conservative policy). Until the
+  bounty-removal upgrade runs (top of this file), the zk path on chain is still
   a **bounded testnet v2 canary**: BTC min threshold 10 blocks, fixed 500 RESURGE bounty,
   `zkProofEnabled=true`, `zkProofVersion=2`, V2 verifier timelock-owned, 2-of-3 EIP-1271 Safe
   checkpoint signer, 600 s freshness (tightened from 1h on 2026-12-14), `nonceLag=3`; real Groth16 proof verified and `ClaimMinted` 500 to the

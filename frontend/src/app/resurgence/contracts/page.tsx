@@ -15,10 +15,8 @@ const HUB_CONTRACTS: Array<{
   { key: 'ResurgeStakingPool', name: 'ResurgeStakingPool', role: 'Native RESURGE staking pool' },
   { key: 'ResurgenceGovernance', name: 'ResurgenceGovernance', role: 'Token governance (voting and proposals)' },
   { key: 'ResurgenceTimelockController', name: 'ResurgenceTimelockController', role: 'Holds admin, upgrade, and minter roles' },
-  { key: 'LegacyClaimRegistry', name: 'LegacyClaimRegistry', role: 'Attested and zk dormancy claim entrypoint' },
+  { key: 'LegacyClaimRegistry', name: 'LegacyClaimRegistry', role: 'Attested legacy claim entrypoint (LACE)' },
   { key: 'DormancyRewardController', name: 'DormancyRewardController', role: 'Claim caps and wallet registry before minting' },
-  { key: 'SP1DormancyVerifier', name: 'SP1DormancyVerifier', role: 'v1 zk verifier (retired from the active path)' },
-  { key: 'SP1DormancyVerifierV2', name: 'SP1DormancyVerifierV2', role: 'v2 checkpoint/SMT verifier (testnet canary; timelock-owned)' },
   { key: 'NonEvmStakingPool', name: 'NonEvmStakingPool', role: 'Non-EVM wallet registration pool' },
 ];
 

@@ -12,27 +12,24 @@ async function main() {
   const step = parseInt(process.env.STEP || "1");
   const proposalId = process.env.PROPOSAL_ID ? BigInt(process.env.PROPOSAL_ID) : null;
   const CONTROLLER_ADDRESS = process.env.CONTROLLER_ADDRESS;
-  const VERIFIER_ADDRESS = process.env.VERIFIER_ADDRESS;
 
-  if (!CONTROLLER_ADDRESS || !VERIFIER_ADDRESS) {
-    throw new Error("Must set CONTROLLER_ADDRESS and VERIFIER_ADDRESS env vars.");
+  if (!CONTROLLER_ADDRESS) {
+    throw new Error("Must set CONTROLLER_ADDRESS env var.");
   }
 
   log(`Signer: ${signer.address}  Step: ${step}`);
   log(`Controller: ${CONTROLLER_ADDRESS}`);
-  log(`Verifier: ${VERIFIER_ADDRESS}`);
 
   const governance = await hre.ethers.getContractAt("ResurgenceGovernance", GOVERNANCE_ADDRESS, signer);
   const rd = await hre.ethers.getContractAt("RewardDistributor", REWARD_DISTRIBUTOR, signer);
 
-  // Encode both configuration steps
+  // The SP1 verifier step was dropped with the zk dormancy bounty (2026-12-17).
   const calldata1 = rd.interface.encodeFunctionData("authorizeStakingPool", [CONTROLLER_ADDRESS]);
-  const calldata2 = rd.interface.encodeFunctionData("setSP1DormancyVerifier", [VERIFIER_ADDRESS]);
 
-  const targets = [REWARD_DISTRIBUTOR, REWARD_DISTRIBUTOR];
-  const values = [0n, 0n];
-  const calldatas = [calldata1, calldata2];
-  const description = "Authorize DormancyRewardController and set SP1DormancyVerifier (Phase 15 LACE)";
+  const targets = [REWARD_DISTRIBUTOR];
+  const values = [0n];
+  const calldatas = [calldata1];
+  const description = "Authorize DormancyRewardController (LACE)";
   const descHash = hre.ethers.id(description);
 
   if (step === 1) {
@@ -45,13 +42,12 @@ async function main() {
 
     // Pre-checks
     const isPoolAuth = await rd.authorizedStakingPools(CONTROLLER_ADDRESS);
-    const currentVerifier = await rd.sp1DormancyVerifier();
-    if (isPoolAuth && currentVerifier === VERIFIER_ADDRESS) {
-      log("BaaLS LACE Controller already authorized and verifier set — nothing to do");
+    if (isPoolAuth) {
+      log("BaaLS LACE Controller already authorized — nothing to do");
       return;
     }
 
-    log("Proposing authorizeStakingPool() + setSP1DormancyVerifier()...");
+    log("Proposing authorizeStakingPool()...");
     const estimatedGas = await governance.propose.estimateGas(targets, values, calldatas, description).catch(e => {
       log(`Gas estimation failed: ${e.message}`);
       return 1000000n;
@@ -66,7 +62,7 @@ async function main() {
     log(`Proposal ID: ${ev.args[0]}`);
     log(`Tx: ${receipt.hash}`);
     log(`\nWait for Active (~2 blocks), then run:`);
-    log(`  STEP=2 PROPOSAL_ID=${ev.args[0]} CONTROLLER_ADDRESS=${CONTROLLER_ADDRESS} VERIFIER_ADDRESS=${VERIFIER_ADDRESS} npx hardhat run scripts/proposeLaceWiring.js --network arbitrumSepolia`);
+    log(`  STEP=2 PROPOSAL_ID=${ev.args[0]} CONTROLLER_ADDRESS=${CONTROLLER_ADDRESS} npx hardhat run scripts/proposeLaceWiring.js --network arbitrumSepolia`);
 
   } else if (step === 2) {
     if (!proposalId) throw new Error("Set PROPOSAL_ID env var");
@@ -76,11 +72,11 @@ async function main() {
     const hasVoted = await governance.hasVoted(proposalId, signer.address);
     if (hasVoted) { log("Already voted — run STEP=3 after voting period ends (~50 blocks)"); return; }
     log("Casting vote For...");
-    const tx = await governance.castVoteWithReason(proposalId, 1, "Authorize LACE controller and set verifier");
+    const tx = await governance.castVoteWithReason(proposalId, 1, "Authorize LACE controller");
     const receipt = await tx.wait();
     log(`Vote tx: ${receipt.hash}`);
     log(`\nWait for Succeeded (~50 blocks), then run:`);
-    log(`  STEP=3 PROPOSAL_ID=${proposalId} CONTROLLER_ADDRESS=${CONTROLLER_ADDRESS} VERIFIER_ADDRESS=${VERIFIER_ADDRESS} npx hardhat run scripts/proposeLaceWiring.js --network arbitrumSepolia`);
+    log(`  STEP=3 PROPOSAL_ID=${proposalId} CONTROLLER_ADDRESS=${CONTROLLER_ADDRESS} npx hardhat run scripts/proposeLaceWiring.js --network arbitrumSepolia`);
 
   } else if (step === 3) {
     if (!proposalId) throw new Error("Set PROPOSAL_ID env var");
@@ -99,10 +95,8 @@ async function main() {
       const receipt = await tx.wait();
       log(`Executed! tx: ${receipt.hash}`);
       const isPoolAuth = await rd.authorizedStakingPools(CONTROLLER_ADDRESS);
-      const currentVerifier = await rd.sp1DormancyVerifier();
       log(`Staking pool authorized: ${isPoolAuth}`);
-      log(`SP1 Verifier: ${currentVerifier}`);
-      if (isPoolAuth && currentVerifier === VERIFIER_ADDRESS) {
+      if (isPoolAuth) {
         log("✅ LACE contracts successfully wired to RewardDistributor!");
       }
       return;

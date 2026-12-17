@@ -1,9 +1,10 @@
 /**
  * proposeZkDisable.js — switch the zk claim type off for every chain that has it on.
  *
- * Why: the SP1 guest does not yet anchor its blocks to the real chain (an empty block list
- * skips every check) and LegacyClaimRegistry's zk entry point is permissionless, so the zk
- * path must stay off until the oracle-checkpoint design lands (docs/testnet.md §32-bit rebuild).
+ * Why: the zk dormancy bounty (claim type 8) was removed from the contracts on 2026-12-17.
+ * Deployments still running the older code keep it reachable until a governance upgrade lands.
+ * This proposal turns the policy flag off in the meantime; after the upgrade the code refuses
+ * claim type 8 whatever the flag says.
  *
  * Reads each chain's live policy and re-sets it with only `zkProofEnabled` changed, so caps and
  * the other claim types are untouched.
@@ -32,7 +33,7 @@ async function main() {
   assertNotMainnet({
     mainnet: isMainnetChainId(network.chainId),
     script: "proposeZkDisable",
-    reason: "it targets the retired v1 testnet entry point; mainnet zk v2 has its own version gate",
+    reason: "it switches off a testnet-only claim type; mainnet ships without the zk dormancy bounty",
   });
   const [signer] = await hre.ethers.getSigners();
   const gov = await hre.ethers.getContractAt("ResurgenceGovernance", GOVERNANCE, signer);

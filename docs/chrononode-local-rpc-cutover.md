@@ -1,5 +1,9 @@
 # ChronoNode local Bitcoin Core RPC cutover + canary backfill runbook (Dedi)
 
+> **RETIRED 2026-12-17.** This runbook served the zk dormancy bounty's checkpoint feed and
+> backfill evidence. The bounty is removed from Resurgence, so this cutover is no longer a mainnet
+> gate; the file is kept as an operations record.
+
 > **Status (2026-12-16): local-RPC cutover complete; 6 h clean cycle passed; canary evidence closed.**
 > Bitcoin Core finished IBD (`980295/980295`, `initialblockdownload=false`, `prune=false`);
 > preflight returned `CUTOVER PREFLIGHT: READY`. Local-RPC configs were installed at 2026-12-15

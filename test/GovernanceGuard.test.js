@@ -12,14 +12,14 @@ describe("Governance mainnet address guard", function () {
     })).to.deep.equal({});
     expect(assertNotMainnet({
       mainnet: false,
-      script: "proposeZkCanary",
+      script: "proposeZkDisable",
       reason: "testnet only",
     })).to.equal(true);
     expect(() => assertNotMainnet({
       mainnet: true,
-      script: "proposeZkCanary",
+      script: "proposeZkDisable",
       reason: "testnet only",
-    })).to.throw("Refusing mainnet: proposeZkCanary is testnet-only (testnet only)");
+    })).to.throw("Refusing mainnet: proposeZkDisable is testnet-only (testnet only)");
     expect(() => assertNotMainnet({ mainnet: true })).to.throw("script name is required");
   });
 

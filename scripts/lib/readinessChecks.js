@@ -1,11 +1,11 @@
 "use strict";
 
 // Pure checks used by scripts/checkMainnetReadiness.js for evidence it used
-// to leave to the operator: the checkpoint Safe's code, every holder of the
-// attested/relay mint roles, the attestation adoption transactions, and the
-// guest ELF hash. RPC reads stay in the script; these functions only decide.
-
-const crypto = require("crypto");
+// to leave to the operator: whether a multisig is canonical Safe code, every
+// holder of the attested/relay mint roles, the attestation adoption
+// transactions, and whether a deployed implementation still carries an entry
+// point of the retired zk dormancy bounty. RPC reads stay in the script; these
+// functions only decide.
 
 // Canonical Safe v1.4.1 deployment (safe-global/safe-deployments). The
 // singletons are deployed through the deterministic deployment proxy, so the
@@ -100,47 +100,45 @@ function adoptionExecuted(receipts, allowedTargets) {
   return { ok: true, executed };
 }
 
-/** `key=value` lines of an sp1-elf VKEY file. */
-function parseVkeyFile(text) {
-  const out = {};
-  for (const line of String(text).split(/\r?\n/)) {
-    const m = /^\s*([a-z0-9_]+)\s*=\s*(\S+)/i.exec(line);
-    if (m) out[m[1]] = m[2];
-  }
-  return out;
-}
+// Entry points of the zk dormancy bounty, removed from the contracts on
+// 2026-12-17. A live implementation that still has one of these selectors has
+// not been upgraded to the code in this repository.
+const RETIRED_BOUNTY_SELECTORS = {
+  "submitZkDormancyClaim(bytes,bytes,string,uint64,uint64,uint64,(bytes32,bytes32,address,bytes32,bytes32,uint8,uint8,uint256,uint256,uint256,uint256))":
+    "0x1898d91b",
+  "submitZkDormancyClaimV2(bytes,bytes,(bytes32,string,uint64,uint64,uint64,address,uint64,uint64),(bytes32,uint64,bytes32,uint64,uint64,bytes32,uint64,uint64),bytes,(bytes32,bytes32,address,bytes32,bytes32,uint8,uint8,uint256,uint256,uint256,uint256))":
+    "0x22122b81",
+  "verifyAndMint(bytes,bytes,bytes32,string,uint64,uint64,uint64,address)": "0x9700547b",
+};
 
 /**
- * The guest ELF must hash to the verifier manifest's guestElfSha256, and a
- * VKEY file next to it (when given) must name the same hash and program id.
+ * Selectors from `selectors` that the runtime code dispatches on. Solidity's
+ * dispatcher compares the call's selector with a PUSH4 (0x63) of each external
+ * function's selector, so a selector that never follows a PUSH4 is not an
+ * entry point. Returns the matching selectors, lower-case.
  */
-function checkGuestElf({ elfBytes, manifest, vkeyText }) {
-  const expected = lower(manifest && manifest.guestElfSha256).replace(/^0x/, "");
-  if (!/^[0-9a-f]{64}$/.test(expected)) {
-    return { ok: false, reason: "verifier manifest has no guestElfSha256" };
-  }
-  const actual = crypto.createHash("sha256").update(elfBytes).digest("hex");
-  if (actual !== expected) {
-    return { ok: false, reason: `guest ELF sha256 ${actual} != manifest guestElfSha256 ${expected}` };
-  }
-  if (vkeyText !== undefined) {
-    const vkey = parseVkeyFile(vkeyText);
-    if (lower(vkey.elf_sha256).replace(/^0x/, "") !== expected) {
-      return { ok: false, reason: `VKEY elf_sha256 ${vkey.elf_sha256} != ${expected}` };
-    }
-    if (manifest.programIdV2 && lower(vkey.program_id) !== lower(manifest.programIdV2)) {
-      return { ok: false, reason: `VKEY program_id ${vkey.program_id} != manifest programIdV2 ${manifest.programIdV2}` };
+function exposedSelectors(runtimeCode, selectors) {
+  const code = lower(runtimeCode).replace(/^0x/, "");
+  const found = [];
+  for (const sel of selectors) {
+    const needle = `63${lower(sel).replace(/^0x/, "")}`;
+    // Walk the code byte by byte so a match never starts mid-byte.
+    for (let i = code.indexOf(needle); i !== -1; i = code.indexOf(needle, i + 1)) {
+      if (i % 2 === 0) {
+        found.push(lower(sel));
+        break;
+      }
     }
   }
-  return { ok: true, sha256: actual };
+  return found;
 }
 
 module.exports = {
+  RETIRED_BOUNTY_SELECTORS,
+  exposedSelectors,
   CANONICAL_SAFE_SINGLETONS,
   CANONICAL_SAFE_PROXY_CODE_HASHES,
   classifySafe,
   unexpectedRoleHolders,
   adoptionExecuted,
-  parseVkeyFile,
-  checkGuestElf,
 };

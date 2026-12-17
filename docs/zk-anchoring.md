@@ -1,5 +1,8 @@
 # ZK dormancy — background and threat model
 
+> **RETIRED 2026-12-17.** The zk dormancy bounty is removed from the Resurgence code and launch
+> plan. This file is kept as background history only.
+
 > **The buildable spec is [`zk-plan-v2.md`](zk-plan-v2.md).** This file explains why v1 is unsafe
 > and why v2 uses one signed checkpoint plus a sparse address proof. It is not an implementation
 > guide; follow the plan for structs, hashes, and rollout.

@@ -8,7 +8,6 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "./utils/ReentrancyGuardUpgradeable.sol";
 import "./ResurgeToken.sol";
 import "./CrossChainReceiver.sol";
-import "./interfaces/ISP1DormancyVerifier.sol"; // canonical (single declaration; do NOT redeclare locally)
 
 interface IPriceOracle {
     function latestRoundData() external view returns (
@@ -35,7 +34,8 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     bytes32 public constant DORMANCY_ORACLE_ROLE = keccak256("DORMANCY_ORACLE_ROLE");
     /// @notice Role held by the BaaLS RelayWatcher for relay-bridge minting.
     bytes32 public constant RELAY_MINTER_ROLE = keccak256("RELAY_MINTER_ROLE");
-    /// @notice Role required to call verifyAndMint() with SP1 zkVM proofs.
+    /// @notice Deprecated: role of the removed SP1 dormancy bounty path (verifyAndMint).
+    ///         Nothing checks it any more; the constant stays so governance can revoke it.
     bytes32 public constant SP1_VERIFIER_ROLE = keccak256("SP1_VERIFIER_ROLE");
 
     /// @notice Caller is not an authorized staking pool.
@@ -54,24 +54,12 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     error RewardDistributor_OracleStale();
     /// @notice Price oracle is not configured.
     error RewardDistributor_OracleNotSet();
-    /// @notice A dormancy proof with this hash has already been processed.
-    error RewardDistributor_ProofAlreadyProcessed();
     /// @notice A relay claim with this (crossChainSender, sourceChainId, nonce) key was already processed.
     error RewardDistributor_RelayAlreadyProcessed();
-    /// @notice Proof data fields are missing or inconsistent.
-    error RewardDistributor_InvalidProofData();
     /// @notice Source chain selector is not whitelisted.
     error RewardDistributor_InvalidSourceChain();
-    /// @notice sp1DormancyVerifier address has not been set.
-    error RewardDistributor_SP1VerifierNotSet();
-    /// @notice SP1 on-chain proof verification failed.
-    error RewardDistributor_SP1ProofVerificationFailed();
-    /// @notice The legacy ed25519 submitDormancyProof path has been deactivated in favour of SP1.
+    /// @notice The legacy ed25519 submitDormancyProof path has been deactivated.
     error RewardDistributor_LegacyPathDeactivated();
-    /// @notice Caller does not hold SP1_VERIFIER_ROLE.
-    error RewardDistributor_UnauthorizedSP1Caller();
-    /// @notice The source wallet has already been rewarded through this distributor.
-    error RewardDistributor_WalletAlreadyClaimed();
     /// @notice The (sourceChainId, crossChainSender) pair is not an approved relay source.
     error RewardDistributor_UnauthorizedRelaySender();
     /// @notice Relay mint limits have not been configured by governance.
@@ -110,11 +98,12 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     /// @notice Fixed RESURGE reward amount per non-EVM dormancy attestation (wei).
     uint256 public nonEvmRewardAmount;
 
-    /// @notice SP1DormancyVerifier contract for on-chain Groth16 proof verification.
-    ISP1DormancyVerifier public sp1DormancyVerifier;
-    /// @notice Fixed RESURGE reward amount per successfully verified SP1 proof (wei).
+    /// @notice Deprecated: verifier of the removed SP1 dormancy bounty. No longer read or
+    ///         written; kept so the proxy storage layout does not shift.
+    address public sp1DormancyVerifier;
+    /// @notice Deprecated: reward of the removed SP1 dormancy bounty. Kept for storage layout.
     uint256 public sp1RewardAmount;
-    /// @notice Tracks SP1 proof hashes already processed (replay protection).
+    /// @notice Deprecated: replay markers of the removed SP1 dormancy bounty. Kept for storage layout.
     mapping(bytes32 => bool) public processedSP1Proofs;
 
     /// @notice Replay-protection store for relay bridge claims.
@@ -135,8 +124,8 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     /// @notice RESURGE minted through mintForRelay in the current period (wei).
     uint256 public relayMintedInPeriod;
 
-    /// @notice One-time claim marker per source wallet: keccak256(abi.encode(chainId, walletAddress)).
-    /// @dev Kept in the minting contract so replacing the verifier cannot reset paid wallets.
+    /// @notice Deprecated: one-time markers of the removed SP1 dormancy bounty. No longer
+    ///         written; kept so the proxy storage layout does not shift.
     mapping(bytes32 => bool) public claimedWallets;
 
     /// @notice Emitted when a staking pool mints RESURGE via mintAndDistribute().
@@ -167,15 +156,6 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
     event RelaySenderSet(uint256 indexed sourceChainId, address indexed crossChainSender, bool allowed);
     /// @notice Emitted when relay mint limits change.
     event RelayLimitsUpdated(uint256 maxPerTx, uint256 maxPerPeriod, uint256 periodDuration);
-    event SP1DormancyProofProcessed(
-        bytes32 indexed proofHash,
-        bytes32 indexed chainId,
-        string indexed walletAddress,
-        uint64 dormantSinceBlock,
-        uint64 currentBlock,
-        uint64 thresholdBlocks,
-        uint256 amount
-    );
     event DormancyProofProcessed(
         bytes32 indexed proofHash,
         bytes32 indexed chainId,
@@ -496,82 +476,6 @@ contract RewardDistributor is Initializable, AccessControlUpgradeable, PausableU
         bytes calldata signature
     ) public view onlyRole(DORMANCY_ORACLE_ROLE) returns (bytes32) {
         revert RewardDistributor_LegacyPathDeactivated();
-    }
-
-    /// @notice Verifies SP1 Groth16 dormancy proof and mints rewards (Phase 7)
-    /// @dev Restricted to SP1_VERIFIER_ROLE. This path has no epoch caps, so the public
-    ///      zk claim path is LegacyClaimRegistry.submitZkDormancyClaim, which is rate-limited
-    ///      by DormancyRewardController.
-    /// @param zkProof Hex-encoded SP1 Groth16 proof bytes
-    /// @param publicInputs Hex-encoded public inputs/commitments from the proof
-    /// @param chainId The blockchain chain ID (e.g., "bitcoin", "dogecoin")
-    /// @param walletAddress The watched address that is claimed dormant
-    /// @param dormantSinceBlock The block height when dormancy window started
-    /// @param currentBlock The current block height
-    /// @param thresholdBlocks The minimum dormancy window required
-    /// @param evmWallet The EVM wallet address that should receive RESURGE rewards
-    /// @return proofHash The keccak256 hash of the proof for tracking
-    function verifyAndMint(
-        bytes calldata zkProof,
-        bytes calldata publicInputs,
-        bytes32 chainId,
-        string calldata walletAddress,
-        uint64 dormantSinceBlock,
-        uint64 currentBlock,
-        uint64 thresholdBlocks,
-        address evmWallet
-    ) external whenNotPaused nonReentrant returns (bytes32) {
-        if (!hasRole(SP1_VERIFIER_ROLE, msg.sender)) revert RewardDistributor_UnauthorizedSP1Caller();
-        if (address(sp1DormancyVerifier) == address(0)) revert RewardDistributor_SP1VerifierNotSet();
-        if (evmWallet == address(0)) revert RewardDistributor_InvalidAddress();
-        if (zkProof.length == 0 || publicInputs.length == 0) revert RewardDistributor_InvalidProofData();
-        if (chainId == bytes32(0)) revert RewardDistributor_InvalidSourceChain();
-
-        bytes32 walletKey = keccak256(abi.encode(chainId, walletAddress));
-        if (claimedWallets[walletKey]) revert RewardDistributor_WalletAlreadyClaimed();
-
-        // slither-disable-next-line reentrancy-benign
-        bytes32 proofHash = sp1DormancyVerifier.verifyDormancyProof(
-            zkProof, publicInputs, chainId, walletAddress,
-            dormantSinceBlock, currentBlock, thresholdBlocks, evmWallet
-        );
-
-        // CEI: all state writes precede the mint call; nonReentrant prevents re-entry through verifyDormancyProof
-        if (proofHash == bytes32(0)) revert RewardDistributor_SP1ProofVerificationFailed();
-        if (processedSP1Proofs[proofHash]) revert RewardDistributor_ProofAlreadyProcessed();
-        processedSP1Proofs[proofHash] = true;
-        claimedWallets[walletKey] = true;
-
-        uint256 newTotalMinted = totalResurgeMinted + sp1RewardAmount;
-        if (newTotalMinted > maxMintSupply) revert RewardDistributor_ExceedsMaxSupply();
-        totalResurgeMinted = newTotalMinted;
-
-        resurgenceToken.mint(evmWallet, sp1RewardAmount);
-        emit TokensMintedAndDistributed(evmWallet, sp1RewardAmount);
-        emit SP1DormancyProofProcessed(
-            proofHash, chainId, walletAddress,
-            dormantSinceBlock, currentBlock, thresholdBlocks, sp1RewardAmount
-        );
-
-        return proofHash;
-    }
-
-    /// @notice Returns whether a source wallet has already been rewarded by this distributor.
-    function isWalletClaimed(bytes32 chainId, string calldata walletAddress) external view returns (bool) {
-        return claimedWallets[keccak256(abi.encode(chainId, walletAddress))];
-    }
-
-    /// @notice Sets the SP1DormancyVerifier contract address
-    /// @param _sp1Verifier Address of the SP1DormancyVerifier contract
-    function setSP1DormancyVerifier(address _sp1Verifier) public onlyRole(TIMELOCK_ROLE) {
-        if (_sp1Verifier == address(0)) revert RewardDistributor_InvalidAddress();
-        sp1DormancyVerifier = ISP1DormancyVerifier(_sp1Verifier);
-    }
-
-    /// @notice Sets the reward amount for SP1 verified dormancy proofs
-    /// @param _amount The amount of RESURGE to mint per valid SP1 proof
-    function setSP1RewardAmount(uint256 _amount) public onlyRole(TIMELOCK_ROLE) {
-        sp1RewardAmount = _amount;
     }
 
     /// @notice Pauses the distributor in case of emergency

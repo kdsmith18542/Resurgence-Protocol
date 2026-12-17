@@ -6,8 +6,6 @@ const HUB_CHAIN_ID = 421614;
 export default function OracleStatusPage() {
   const registry = CONTRACTS[HUB_CHAIN_ID]?.LegacyClaimRegistry || '';
   const controller = CONTRACTS[HUB_CHAIN_ID]?.DormancyRewardController || '';
-  const verifier = CONTRACTS[HUB_CHAIN_ID]?.SP1DormancyVerifier || '';
-  const verifierV2 = CONTRACTS[HUB_CHAIN_ID]?.SP1DormancyVerifierV2 || '';
 
   return (
     <div className="space-y-8 text-left max-w-4xl mx-auto py-6">
@@ -20,8 +18,8 @@ export default function OracleStatusPage() {
       <div>
         <h1 className="text-3xl font-bold text-ink mb-2">Oracle Registries</h1>
         <p className="text-gray-400 text-sm">
-          Non-EVM dormancy claims on Arbitrum Sepolia. The protocol pays a fixed RESURGE dormancy
-          bounty; first valid claim wins and the claimant never receives the dormant assets.
+          Non-EVM claims on Arbitrum Sepolia. Claims pay only someone who controls the coins: a
+          transfer to the vault, a burn, a lock, or a challenge signed with the wallet&apos;s own key.
         </p>
       </div>
 
@@ -49,17 +47,9 @@ export default function OracleStatusPage() {
               <span>Reward controller</span>
               <span className="text-ink font-mono text-xs">{controller ? `${controller.slice(0, 8)}…${controller.slice(-4)}` : '—'}</span>
             </div>
-            <div className="flex justify-between gap-4 border-b border-gray-700/60 pb-1">
-              <span>zk verifier (v2, active)</span>
-              <span className="text-ink font-mono text-xs">{verifierV2 ? `${verifierV2.slice(0, 8)}…${verifierV2.slice(-4)}` : '—'}</span>
-            </div>
-            <div className="flex justify-between gap-4 border-b border-gray-700/60 pb-1">
-              <span>zk verifier (v1, retired)</span>
-              <span className="text-ink font-mono text-xs">{verifier ? `${verifier.slice(0, 8)}…${verifier.slice(-4)}` : '—'}</span>
-            </div>
             <div className="flex justify-between gap-4">
-              <span>zk claim path</span>
-              <span className="text-ink font-semibold">Testnet canary (BTC 10 blocks, 500 RESURGE)</span>
+              <span>zk dormancy bounty</span>
+              <span className="text-ink font-semibold">Removed</span>
             </div>
           </div>
         </div>
