@@ -1,0 +1,299 @@
+{
+  "schema": "resurgence:storage-layout-baseline:v1",
+  "contract": "contracts/DeadCoinStakingPool.sol:DeadCoinStakingPool",
+  "deployed_commit": "e86fa9dcee75bf3627fee60a8cd9701e216e7928",
+  "recorded_at_commit": "e5e0dda1fa7d26821269b0b0565231a2f75ef747",
+  "upgrades_core": "1.44.1",
+  "deployments": [
+    {
+      "network": "arbitrumSepolia",
+      "chain_id": 421614,
+      "proxy": "0xc3FD7768A43cE0d28E018534Dc0B705D7F172314",
+      "implementation": "0xf7285Bd83Fe06f28F0F1104cE9f62658eb5C1790",
+      "evidence": "deployments/upgrade-batch-20261214.json (DEADTEST pool, upgrade tx 0x93bd2bfa…ff45); EIP-1967 slot read 2026-12-17"
+    }
+  ],
+  "layout": {
+    "solcVersion": "0.8.27",
+    "storage": [
+      {
+        "label": "deadCoin",
+        "offset": 0,
+        "slot": "0",
+        "type": "t_contract(IERC20)10326",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:54"
+      },
+      {
+        "label": "resurgenceToken",
+        "offset": 0,
+        "slot": "1",
+        "type": "t_contract(IERC20)10326",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:56"
+      },
+      {
+        "label": "rewardDistributor",
+        "offset": 0,
+        "slot": "2",
+        "type": "t_address",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:58"
+      },
+      {
+        "label": "stakingPoolManager",
+        "offset": 0,
+        "slot": "3",
+        "type": "t_address",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:60"
+      },
+      {
+        "label": "rewardRatePerSecond",
+        "offset": 0,
+        "slot": "4",
+        "type": "t_uint256",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:63"
+      },
+      {
+        "label": "lastUpdateTime",
+        "offset": 0,
+        "slot": "5",
+        "type": "t_uint256",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:65"
+      },
+      {
+        "label": "rewardPerTokenStored",
+        "offset": 0,
+        "slot": "6",
+        "type": "t_uint256",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:67"
+      },
+      {
+        "label": "userStakedAmount",
+        "offset": 0,
+        "slot": "7",
+        "type": "t_mapping(t_address,t_uint256)",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:70"
+      },
+      {
+        "label": "userRewardPerTokenPaid",
+        "offset": 0,
+        "slot": "8",
+        "type": "t_mapping(t_address,t_uint256)",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:72"
+      },
+      {
+        "label": "userRewards",
+        "offset": 0,
+        "slot": "9",
+        "type": "t_mapping(t_address,t_uint256)",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:74"
+      },
+      {
+        "label": "totalStakedSupply",
+        "offset": 0,
+        "slot": "10",
+        "type": "t_uint256",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:77"
+      },
+      {
+        "label": "protocolFeeBps",
+        "offset": 0,
+        "slot": "11",
+        "type": "t_uint256",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:80"
+      },
+      {
+        "label": "treasury",
+        "offset": 0,
+        "slot": "12",
+        "type": "t_address",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:82"
+      },
+      {
+        "label": "crossChainSender",
+        "offset": 0,
+        "slot": "13",
+        "type": "t_address",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:84"
+      },
+      {
+        "label": "totalAccrued",
+        "offset": 0,
+        "slot": "14",
+        "type": "t_uint256",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:477"
+      },
+      {
+        "label": "totalClaimed",
+        "offset": 0,
+        "slot": "15",
+        "type": "t_uint256",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:479"
+      },
+      {
+        "label": "__gap",
+        "offset": 0,
+        "slot": "16",
+        "type": "t_array(t_uint256)45_storage",
+        "contract": "DeadCoinStakingPool",
+        "src": "contracts/DeadCoinStakingPool.sol:484"
+      }
+    ],
+    "types": {
+      "t_address": {
+        "label": "address",
+        "numberOfBytes": "20"
+      },
+      "t_bool": {
+        "label": "bool",
+        "numberOfBytes": "1"
+      },
+      "t_bytes32": {
+        "label": "bytes32",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_address,t_bool)": {
+        "label": "mapping(address => bool)",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_bytes32,t_struct(RoleData)207_storage)": {
+        "label": "mapping(bytes32 => struct AccessControlUpgradeable.RoleData)",
+        "numberOfBytes": "32"
+      },
+      "t_struct(AccessControlStorage)217_storage": {
+        "label": "struct AccessControlUpgradeable.AccessControlStorage",
+        "members": [
+          {
+            "label": "_roles",
+            "type": "t_mapping(t_bytes32,t_struct(RoleData)207_storage)",
+            "offset": 0,
+            "slot": "0"
+          }
+        ],
+        "numberOfBytes": "32"
+      },
+      "t_struct(InitializableStorage)3750_storage": {
+        "label": "struct Initializable.InitializableStorage",
+        "members": [
+          {
+            "label": "_initialized",
+            "type": "t_uint64",
+            "offset": 0,
+            "slot": "0"
+          },
+          {
+            "label": "_initializing",
+            "type": "t_bool",
+            "offset": 8,
+            "slot": "0"
+          }
+        ],
+        "numberOfBytes": "32"
+      },
+      "t_struct(PausableStorage)1116_storage": {
+        "label": "struct PausableUpgradeable.PausableStorage",
+        "members": [
+          {
+            "label": "_paused",
+            "type": "t_bool",
+            "offset": 0,
+            "slot": "0"
+          }
+        ],
+        "numberOfBytes": "32"
+      },
+      "t_struct(RoleData)207_storage": {
+        "label": "struct AccessControlUpgradeable.RoleData",
+        "members": [
+          {
+            "label": "hasRole",
+            "type": "t_mapping(t_address,t_bool)",
+            "offset": 0,
+            "slot": "0"
+          },
+          {
+            "label": "adminRole",
+            "type": "t_bytes32",
+            "offset": 0,
+            "slot": "1"
+          }
+        ],
+        "numberOfBytes": "64"
+      },
+      "t_uint64": {
+        "label": "uint64",
+        "numberOfBytes": "8"
+      },
+      "t_array(t_uint256)45_storage": {
+        "label": "uint256[45]",
+        "numberOfBytes": "1440"
+      },
+      "t_contract(IERC20)10326": {
+        "label": "contract IERC20",
+        "numberOfBytes": "20"
+      },
+      "t_mapping(t_address,t_uint256)": {
+        "label": "mapping(address => uint256)",
+        "numberOfBytes": "32"
+      },
+      "t_uint256": {
+        "label": "uint256",
+        "numberOfBytes": "32"
+      }
+    },
+    "namespaces": {
+      "erc7201:openzeppelin.storage.Pausable": [
+        {
+          "contract": "PausableUpgradeable",
+          "label": "_paused",
+          "type": "t_bool",
+          "src": "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol:21",
+          "offset": 0,
+          "slot": "0"
+        }
+      ],
+      "erc7201:openzeppelin.storage.AccessControl": [
+        {
+          "contract": "AccessControlUpgradeable",
+          "label": "_roles",
+          "type": "t_mapping(t_bytes32,t_struct(RoleData)207_storage)",
+          "src": "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol:61",
+          "offset": 0,
+          "slot": "0"
+        }
+      ],
+      "erc7201:openzeppelin.storage.Initializable": [
+        {
+          "contract": "Initializable",
+          "label": "_initialized",
+          "type": "t_uint64",
+          "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:69",
+          "offset": 0,
+          "slot": "0"
+        },
+        {
+          "contract": "Initializable",
+          "label": "_initializing",
+          "type": "t_bool",
+          "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:73",
+          "offset": 8,
+          "slot": "0"
+        }
+      ]
+    }
+  }
+}

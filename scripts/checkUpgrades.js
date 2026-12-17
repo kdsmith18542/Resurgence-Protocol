@@ -10,6 +10,11 @@
 //    already deployed behind proxies) must be storage-compatible with the
 //    current source of the same contract, so those proxies can be upgraded
 //    to it without corrupting state.
+// 3. The same for every baseline in storage-layouts/*.json: proxies deployed
+//    outside the OpenZeppelin plugin (raw ERC1967 proxies), recorded with
+//    scripts/recordStorageLayout.js.
+// 4. A UUPS contract with no recorded layout at all is reported as a warning:
+//    if it is deployed, its upgrades are not checked.
 //
 // Any problem fails the run (exit 1). Nothing is skipped silently.
 
@@ -19,6 +24,7 @@ const hre = require("hardhat");
 const { ethers, upgrades } = hre;
 const core = require("@openzeppelin/upgrades-core");
 const { readValidations } = require("@openzeppelin/hardhat-upgrades/dist/utils/validations");
+const { readBaselines, baselineProblems } = require("./lib/storageBaseline");
 
 const MANIFEST_DIR = path.join(__dirname, "..", ".openzeppelin");
 
@@ -85,12 +91,13 @@ async function main() {
   }
 
   // ---- 2. storage compatibility with deployed implementations --------------
+  const covered = new Set();
+  const validations = await readValidations(hre);
+  const opts = core.withValidationDefaults({ kind: "uups" });
   const manifests = fs.existsSync(MANIFEST_DIR)
     ? fs.readdirSync(MANIFEST_DIR).filter((f) => f.endsWith(".json")).sort()
     : [];
   if (manifests.length > 0) {
-    const validations = await readValidations(hre);
-    const opts = core.withValidationDefaults({ kind: "uups" });
 
     for (const file of manifests) {
       const data = JSON.parse(fs.readFileSync(path.join(MANIFEST_DIR, file), "utf8"));
@@ -101,6 +108,7 @@ async function main() {
           failures.push(`${where}: recorded layout has no storage entries, cannot tell which contract it is.`);
           continue;
         }
+        covered.add(name);
         const factory = factoryByName.get(name);
         if (!factory) {
           warnings.push(`${where}: ${name} is no longer a UUPS contract in contracts/, so its proxies cannot be upgraded from this source.`);
@@ -120,6 +128,43 @@ async function main() {
     }
   }
 
+  // ---- 3. storage-layout baselines (raw ERC1967 proxies) --------------------
+  const baselines = readBaselines();
+  for (const { file, data } of baselines) {
+    const where = `storage-layouts/${file}`;
+    const problems = baselineProblems(file, data);
+    if (problems.length > 0) {
+      failures.push(...problems);
+      console.log(`FAIL  storage         ${where} malformed`);
+      continue;
+    }
+    const name = data.contract.split(":")[1];
+    covered.add(name);
+    const factory = factoryByName.get(name);
+    if (!factory) {
+      failures.push(`${where}: ${name} is not a UUPS contract in contracts/ any more, but ${data.deployments.length} proxy(ies) still run it.`);
+      console.log(`FAIL  storage         ${name} (${where}) no current source`);
+      continue;
+    }
+    const updated = core.getStorageLayout(validations, core.getVersion(factory.bytecode));
+    const report = core.getStorageUpgradeReport(data.layout, updated, opts);
+    const proxies = data.deployments.map((d) => `${d.network} ${d.proxy}`).join(", ");
+    if (report.ok) {
+      console.log(`ok    storage         ${name} vs ${where} (${proxies})`);
+    } else {
+      failures.push(`${name} is not storage-compatible with ${where} (${proxies}):\n${report.explain()}`);
+      console.log(`FAIL  storage         ${name} vs ${where}`);
+    }
+  }
+
+  // ---- 4. UUPS contracts whose deployed layout is not recorded -------------
+  for (const name of [...factoryByName.keys()].sort()) {
+    if (!covered.has(name)) {
+      warnings.push(`${name} has no recorded storage layout (.openzeppelin manifest or storage-layouts/); if it is deployed, record it with scripts/recordStorageLayout.js so upgrades are checked.`);
+      console.log(`warn  storage         ${name} no recorded layout`);
+    }
+  }
+
   for (const w of warnings) console.log(`::warning::${w}`);
   if (failures.length > 0) {
     console.error(`\n${failures.length} upgrade-safety problem(s):\n`);
@@ -127,7 +172,9 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  console.log(`\nUpgrade safety OK: ${impls.length} implementations, ${manifests.length} manifest(s).`);
+  console.log(
+    `\nUpgrade safety OK: ${impls.length} implementations, ${manifests.length} manifest(s), ${baselines.length} baseline(s); ${covered.size} contract(s) have a recorded layout.`,
+  );
 }
 
 main().catch((e) => {

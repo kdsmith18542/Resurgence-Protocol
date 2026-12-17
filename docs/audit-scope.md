@@ -382,7 +382,10 @@ forge test                                          # Foundry suites under test/
 ```
 
 `scripts/checkUpgrades.js` checks implementation rules plus storage compatibility against
-`.openzeppelin/*.json`, and `scripts/checkAuditRefs.js` verifies that every `Contract.sol:LINE`
+`.openzeppelin/*.json` and against `storage-layouts/*.json` (baselines for `DeadCoinStakingPool`
+and `NonEvmStakingPool`, which run behind raw ERC1967 proxies the OpenZeppelin plugin never
+recorded; added 2026-12-17, tooling only, no contract change), and warns about any UUPS contract
+with no recorded layout. `scripts/checkAuditRefs.js` verifies that every `Contract.sol:LINE`
 reference in this document still points at real code (wired into CI, so the package cannot rot as
 the code moves).
 

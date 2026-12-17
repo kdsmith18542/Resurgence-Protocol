@@ -1,0 +1,243 @@
+{
+  "schema": "resurgence:storage-layout-baseline:v1",
+  "contract": "contracts/NonEvmStakingPool.sol:NonEvmStakingPool",
+  "deployed_commit": "4fe76fec856589a4fe393bdcda9fd9e372d06a31",
+  "recorded_at_commit": "e5e0dda1fa7d26821269b0b0565231a2f75ef747",
+  "upgrades_core": "1.44.1",
+  "deployments": [
+    {
+      "network": "arbitrumSepolia",
+      "chain_id": 421614,
+      "proxy": "0x82EC59470C18b2293A6F6Ea4A296626Cd07435EC",
+      "implementation": "0x2A6368Df4Aca2847c91E54213f2491A4CAdE3c9c",
+      "evidence": "deployments/resurgence-deployment-manifest-20261213T190000Z.json (fresh hub); EIP-1967 slot read 2026-12-17"
+    }
+  ],
+  "layout": {
+    "solcVersion": "0.8.27",
+    "storage": [
+      {
+        "label": "_registrations",
+        "offset": 0,
+        "slot": "0",
+        "type": "t_mapping(t_bytes32,t_mapping(t_bytes32,t_struct(Registration)27555_storage))",
+        "contract": "NonEvmStakingPool",
+        "src": "contracts/NonEvmStakingPool.sol:31"
+      },
+      {
+        "label": "_walletStrings",
+        "offset": 0,
+        "slot": "1",
+        "type": "t_mapping(t_bytes32,t_mapping(t_bytes32,t_string_storage))",
+        "contract": "NonEvmStakingPool",
+        "src": "contracts/NonEvmStakingPool.sol:34"
+      },
+      {
+        "label": "_stakerWallets",
+        "offset": 0,
+        "slot": "2",
+        "type": "t_mapping(t_address,t_mapping(t_bytes32,t_mapping(t_bytes32,t_bool)))",
+        "contract": "NonEvmStakingPool",
+        "src": "contracts/NonEvmStakingPool.sol:37"
+      },
+      {
+        "label": "__gap",
+        "offset": 0,
+        "slot": "3",
+        "type": "t_array(t_uint256)47_storage",
+        "contract": "NonEvmStakingPool",
+        "src": "contracts/NonEvmStakingPool.sol:169"
+      }
+    ],
+    "types": {
+      "t_address": {
+        "label": "address",
+        "numberOfBytes": "20"
+      },
+      "t_bool": {
+        "label": "bool",
+        "numberOfBytes": "1"
+      },
+      "t_bytes32": {
+        "label": "bytes32",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_address,t_bool)": {
+        "label": "mapping(address => bool)",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_bytes32,t_struct(RoleData)207_storage)": {
+        "label": "mapping(bytes32 => struct AccessControlUpgradeable.RoleData)",
+        "numberOfBytes": "32"
+      },
+      "t_struct(AccessControlStorage)217_storage": {
+        "label": "struct AccessControlUpgradeable.AccessControlStorage",
+        "members": [
+          {
+            "label": "_roles",
+            "type": "t_mapping(t_bytes32,t_struct(RoleData)207_storage)",
+            "offset": 0,
+            "slot": "0"
+          }
+        ],
+        "numberOfBytes": "32"
+      },
+      "t_struct(InitializableStorage)3821_storage": {
+        "label": "struct Initializable.InitializableStorage",
+        "members": [
+          {
+            "label": "_initialized",
+            "type": "t_uint64",
+            "offset": 0,
+            "slot": "0"
+          },
+          {
+            "label": "_initializing",
+            "type": "t_bool",
+            "offset": 8,
+            "slot": "0"
+          }
+        ],
+        "numberOfBytes": "32"
+      },
+      "t_struct(PausableStorage)1116_storage": {
+        "label": "struct PausableUpgradeable.PausableStorage",
+        "members": [
+          {
+            "label": "_paused",
+            "type": "t_bool",
+            "offset": 0,
+            "slot": "0"
+          }
+        ],
+        "numberOfBytes": "32"
+      },
+      "t_struct(RoleData)207_storage": {
+        "label": "struct AccessControlUpgradeable.RoleData",
+        "members": [
+          {
+            "label": "hasRole",
+            "type": "t_mapping(t_address,t_bool)",
+            "offset": 0,
+            "slot": "0"
+          },
+          {
+            "label": "adminRole",
+            "type": "t_bytes32",
+            "offset": 0,
+            "slot": "1"
+          }
+        ],
+        "numberOfBytes": "64"
+      },
+      "t_uint64": {
+        "label": "uint64",
+        "numberOfBytes": "8"
+      },
+      "t_array(t_uint256)47_storage": {
+        "label": "uint256[47]",
+        "numberOfBytes": "1504"
+      },
+      "t_mapping(t_address,t_mapping(t_bytes32,t_mapping(t_bytes32,t_bool)))": {
+        "label": "mapping(address => mapping(bytes32 => mapping(bytes32 => bool)))",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_bytes32,t_bool)": {
+        "label": "mapping(bytes32 => bool)",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_bytes32,t_mapping(t_bytes32,t_bool))": {
+        "label": "mapping(bytes32 => mapping(bytes32 => bool))",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_bytes32,t_mapping(t_bytes32,t_string_storage))": {
+        "label": "mapping(bytes32 => mapping(bytes32 => string))",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_bytes32,t_mapping(t_bytes32,t_struct(Registration)27555_storage))": {
+        "label": "mapping(bytes32 => mapping(bytes32 => struct NonEvmStakingPool.Registration))",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_bytes32,t_string_storage)": {
+        "label": "mapping(bytes32 => string)",
+        "numberOfBytes": "32"
+      },
+      "t_mapping(t_bytes32,t_struct(Registration)27555_storage)": {
+        "label": "mapping(bytes32 => struct NonEvmStakingPool.Registration)",
+        "numberOfBytes": "32"
+      },
+      "t_string_storage": {
+        "label": "string",
+        "numberOfBytes": "32"
+      },
+      "t_struct(Registration)27555_storage": {
+        "label": "struct NonEvmStakingPool.Registration",
+        "members": [
+          {
+            "label": "staker",
+            "type": "t_address",
+            "offset": 0,
+            "slot": "0"
+          },
+          {
+            "label": "registeredAt",
+            "type": "t_uint64",
+            "offset": 20,
+            "slot": "0"
+          },
+          {
+            "label": "active",
+            "type": "t_bool",
+            "offset": 28,
+            "slot": "0"
+          }
+        ],
+        "numberOfBytes": "32"
+      },
+      "t_uint256": {
+        "label": "uint256",
+        "numberOfBytes": "32"
+      }
+    },
+    "namespaces": {
+      "erc7201:openzeppelin.storage.Pausable": [
+        {
+          "contract": "PausableUpgradeable",
+          "label": "_paused",
+          "type": "t_bool",
+          "src": "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol:21",
+          "offset": 0,
+          "slot": "0"
+        }
+      ],
+      "erc7201:openzeppelin.storage.AccessControl": [
+        {
+          "contract": "AccessControlUpgradeable",
+          "label": "_roles",
+          "type": "t_mapping(t_bytes32,t_struct(RoleData)207_storage)",
+          "src": "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol:61",
+          "offset": 0,
+          "slot": "0"
+        }
+      ],
+      "erc7201:openzeppelin.storage.Initializable": [
+        {
+          "contract": "Initializable",
+          "label": "_initialized",
+          "type": "t_uint64",
+          "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:69",
+          "offset": 0,
+          "slot": "0"
+        },
+        {
+          "contract": "Initializable",
+          "label": "_initializing",
+          "type": "t_bool",
+          "src": "@openzeppelin/contracts/proxy/utils/Initializable.sol:73",
+          "offset": 8,
+          "slot": "0"
+        }
+      ]
+    }
+  }
+}
