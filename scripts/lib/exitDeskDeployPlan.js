@@ -191,7 +191,8 @@ function buildDeploySteps(params, addresses) {
     { step: 4, action: "deploy ExitDesk", note: "registry, vault, buyback, treasury, price token, price caps, limits" },
     { step: 5, action: "assert the forbidden list is enforced", note: "assert registry.forbidden(token) for every entry" },
     { step: 6, action: "assert no deployer role", note: "desk, burner, registry, vault: deployer holds nothing" },
-    { step: 7, action: "report", note: "no buy route or price source is approved; the burn share waits in BuybackBurner" },
+    { step: 7, action: "verify upgrade coverage", note: "OpenZeppelin manifest records all four proxies for checkUpgrades.js" },
+    { step: 8, action: "report", note: "no buy route or price source is approved; the burn share waits in BuybackBurner" },
   ];
 }
 

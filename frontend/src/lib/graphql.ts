@@ -203,7 +203,7 @@ export async function fetchUserPosition(
   const lowerPool = poolAddress.toLowerCase();
   return query(`
     {
-      stakingPosition(id: "${lowerUser}0x${lowerPool.slice(2)}") {
+      stakingPosition(id: "${lowerUser}${lowerPool.slice(2)}") {
         id
         stakedAmount
         unclaimedRewards
@@ -241,6 +241,10 @@ export interface SubgraphProposal {
   id: string;
   proposalId: string;
   proposer: string;
+  targets: string[];
+  values: string[];
+  signatures: string[];
+  calldatas: string[];
   description: string;
   startBlock: string;
   endBlock: string;

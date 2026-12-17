@@ -11,6 +11,7 @@ export const CONTRACTS: Record<number, {
   DormancyRewardController?: string;
   ResurgeVesting?: string;
   ResurgeStakingPool?: string;
+  DeadCoinStakingPool?: string;
 }> = {
   // The unprefixed NEXT_PUBLIC_*_ADDRESS keys are fallbacks for the testnet hub (421614)
   // and Hardhat (31337) only. Every other chain reads its own prefixed keys, so a build
@@ -58,6 +59,9 @@ export const CONTRACTS: Record<number, {
     CrossChainReceiver: process.env.NEXT_PUBLIC_ARBITRUM_CROSS_CHAIN_RECEIVER_ADDRESS || '',
     NonEvmStakingPool: process.env.NEXT_PUBLIC_ARBITRUM_NON_EVM_POOL_ADDRESS || '',
     LegacyClaimRegistry: process.env.NEXT_PUBLIC_ARBITRUM_LEGACY_CLAIM_REGISTRY_ADDRESS || '',
+    ResurgeStakingPool: process.env.NEXT_PUBLIC_ARBITRUM_RESURGE_STAKING_POOL_ADDRESS || '',
+    ResurgeVesting: process.env.NEXT_PUBLIC_ARBITRUM_RESURGE_VESTING_ADDRESS || '',
+    DormancyRewardController: process.env.NEXT_PUBLIC_ARBITRUM_DORMANCY_REWARD_CONTROLLER_ADDRESS || '',
   },
   421614: {
     // Fresh hub (2026-12-13). These are testnet rehearsals; mainnet 42161 stays env-only.
@@ -73,6 +77,10 @@ export const CONTRACTS: Record<number, {
     DormancyRewardController: process.env.NEXT_PUBLIC_DORMANCY_REWARD_CONTROLLER_ADDRESS || '0x381866a63B43918B968ddF2F659abbe9c72919aB',
     ResurgeVesting: process.env.NEXT_PUBLIC_RESURGE_VESTING_ADDRESS || '0xC72576ba6f4B3032B9D5ed613026dDBd4781f291',
     ResurgeStakingPool: process.env.NEXT_PUBLIC_RESURGE_STAKING_POOL_ADDRESS || '0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018',
+    DeadCoinStakingPool:
+      process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_DEADCOIN_POOL_ADDRESS ||
+      process.env.NEXT_PUBLIC_DEADCOIN_POOL_ADDRESS ||
+      '0xc3FD7768A43cE0d28E018534Dc0B705D7F172314',
   },
   10: {
     ResurgeToken: process.env.NEXT_PUBLIC_OPTIMISM_RESURGE_TOKEN_ADDRESS || '',

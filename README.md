@@ -8,7 +8,7 @@
 
 Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. Holders of legacy coins on other chains (such as BTC or DOGE) can claim RESURGE through the Legacy Asset Claim Engine (LACE) by showing they control the coins, for example with an owner signature or a transfer to a vault. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed through a time-locked DAO.
 
-> **Status:** Pre-audit. 618 Hardhat tests (2 pending) plus the Foundry fuzz suites. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, and launch tokenomics at 1x boost / 0.25 RESURGE/s bootstrap. The zk dormancy bounty was removed from the code on 2026-12-17; the testnet still runs its old canary until a timelock upgrade (see [`docs/testnet.md`](docs/testnet.md)). Remaining gates are in [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md).
+> **Status:** Pre-audit. 622 Hardhat tests (2 pending) plus the Foundry fuzz suites. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, and launch tokenomics at 1x boost / 0.25 RESURGE/s bootstrap. The zk dormancy bounty was removed from the code on 2026-12-17; the testnet still runs its old canary until a timelock upgrade (see [`docs/testnet.md`](docs/testnet.md)). Remaining gates are in [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md).
 
 ---
 
@@ -107,7 +107,7 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 ## Testing
 
 ```bash
-# Run full suite (618 passing, 2 pending — fork tests gated; ~2min)
+# Run full suite (622 passing, 2 pending — fork tests gated; ~2min)
 npx hardhat test
 
 # Run with gas report
@@ -339,6 +339,7 @@ history in [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md).
 | [`docs/tokenomics-review.md`](docs/tokenomics-review.md) | Tokenomics soundness review: live supply/emissions, boost and native-rate findings, premint/governance gates |
 | [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) | Retired: the removed zk dormancy bounty plan, kept for history |
 | [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md) | Fail-closed mainnet gates: audit, challenge/two indexers, EIP-1271 Safe, thresholds, tokenomics, vesting |
+| [`docs/mainnet-evidence-pack.md`](docs/mainnet-evidence-pack.md) | Template for the operational checks that stay manual: Safe owner independence, raw backfill checkpoint, claim-policy/relay-limit closure, gate 9 outputs |
 | [`docs/production-decision-register.md`](docs/production-decision-register.md) | External/custody/infrastructure decisions still required before mainnet launch |
 | [`docs/attestation-submitter-design.md`](docs/attestation-submitter-design.md) | Work-plan-3 design note for the attested claim path and separate submitter |
 | [`docs/zk-anchoring.md`](docs/zk-anchoring.md) | Retired: background for the removed zk dormancy bounty |

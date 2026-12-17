@@ -266,7 +266,7 @@ deployed addresses rather than trusting this table.
 | 19 | `maxRewardPerClaim` not enforced on zk claim paths | Medium | Resolved (removed) | Fixed in `f302d7b`; the zk claim paths were later removed entirely (2026-12-17). Legacy claims above the cap remain quarantined. |
 | 20 | Retired-pool outstanding check can saturate | Low | Acknowledged (audit) | Pre-upgrade claims can make `totalClaimed > totalAccrued`; `outstandingRewards()` saturates to 0, so post-upgrade accrued rewards could coexist with a zero reading. See finding 12 in `docs/contract-reviews.md`. |
 | 21 | BaaLS `POST /api/v1/oracle/attest` does not pin the operator key | Medium (testnet attested path) | Mitigated in code (`a121246`) | BaaLS accepts `oracle.oracle_signer_pubkeys` / `BAALS_ORACLE_SIGNER_PUBKEYS` and rejects proofs whose `signer_pubkey` is not in the allowlist; Dedi (`6a7b53e2…40d6`) and prlt (`9d976963…65bca`) are configured, and a live non-allowlisted synthetic proof returned HTTP 400. Empty allowlists log a warning; mainnet keeps the attested path closed (Option A). |
-| 22 | Readiness checker is an automated subset, not full gate proof | Informational | Documented 2026-12-16 | `checkMainnetReadiness.js` checks the audit report, that the deployed implementations expose none of the removed bounty functions, the configured submitter's roles, tokenomics, the timelock delay, the vesting delegate and the attested-path roles; it does not verify adoption tx hashes on chain, enumerate other policies, or run gate 9's audit/bytecode/cargo/monitoring commands. Gate 9 outputs and raw evidence must be retained separately; `ATTESTATION_SIGNOFF` and Option A role revocation are operational checks. |
+| 22 | Readiness checker is an automated subset, not full gate proof | Informational | Documented 2026-12-17 | `checkMainnetReadiness.js` checks the audit report, that the live registry/distributor implementations expose none of the removed bounty selectors, the configured submitter's separation and roles, tokenomics, the timelock delay, the vesting delegate, every attested/relay/SP1 role holder rebuilt from role logs, and that a signoff hash is an executed governance/timelock transaction. It does not inspect claim policies or prove relay limits are closed, and it does not run gate 9's audit/bytecode/upgrade/cargo/monitoring commands; record those and raw evidence in `docs/mainnet-evidence-pack.md`. |
 
 ## 7. Test Coverage
 
@@ -458,14 +458,15 @@ contracts tree.
 | Deployed hub manifest | `deployments/resurgence-deployment-manifest-20261213T190000Z.json` sha256 `6a2bfd4df10e4e43ca3200f8488e3dbce3492f012fac0967aad18a57a2fe2dc8` |
 | Checkpoint Safe manifest | `deployments/checkpoint-safe-421614.json` sha256 `5d11a5dcf6e7fc9879e5239c89d5db08d5c88cbd7a4b3771eecc9c4bb6d776eb` |
 | Fresh-hub cross-chain manifests | hub `deployments/crosschain-hub-421614.json` sha256 `fb6b2068976ee89cd120df001867dc217cd7e067f8b2dd9cfe940514500f76cd`; spoke `deployments/crosschain-base-spoke-421614.json` sha256 `4be5d152fbb70feba7aff763f694aca017ef7459a3ea68d8fcba3dd078f947cd`; E2E `deployments/base-spoke-e2e-421614.json` sha256 `371f70a0e74d01befeb9e454c71d8d2c1b9d6a795b32864ef12a09c264c7e99b` |
-| Canary indexer evidence | `deployments/indexer-evidence-421614.json` sha256 `ec83d02f0549dbb5e852e8c6c1213e960ee3c144bb6fe9fb2c776e34ff091844` (tip `980350`, root `0x77e4039c…7b875`, 1,324,195 leaves) |
+| Canary indexer evidence | `deployments/indexer-evidence-421614.json` sha256 `1f3a4e4a102924d2dd80dfff47ff9d70c8e2dbae6003859963f0d63829e04951` (refreshed 2026-12-17: tip `980572`, root `0x066c20ae…7bb9`, 2,173,296 leaves; Dedi Safe nonce 688 + prlt EOA nonce 3, 73 s skew) |
 | Canary backfill/ELF evidence | `deployments/backfill-evidence-421614.json` sha256 `02a9cd4349c102749b3714d95d690670485f46bfd148c486a9da66c3190a564a` (coverage `980044..980350`, cycle `2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`) |
 
 Reproduction checks on this freeze: Hardhat `682 passing, 2 pending`; Foundry `69 passed`;
 `checkUpgrades` OK (12 implementations, 3 manifests); `checkAuditRefs` 21/21;
 `guardMainnetDeploys` 17 manifests; `verifyDeployedBytecode` 10/10 active in-scope deployments;
 `auditLiveAuthority` 0 failures/3 expected testnet warnings; `checkMainnetReadiness` with canary
-evidence and submitter reports `NOT READY (5 gate(s) open)`; ChronoNode default tests `290`,
+evidence and submitter reported `NOT READY (5 gate(s) open)` on 2026-12-16 (7 after the 2026-12-17
+Safe-code, guest-ELF and role-holder hardening); ChronoNode default tests `290`,
 `--features zkvm` tests `299`, fmt/clippy/release green and `cargo audit` exits 0 under 2
 configured ignores with 20 warnings; BaaLS tests `176`, fmt/clippy green, `cargo audit` 0
 vulnerabilities (5 allowed warnings); deployed release binaries max `GLIBC_2.39` on glibc `2.43`.

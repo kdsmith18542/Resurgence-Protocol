@@ -32,7 +32,7 @@ routes by hostname.
 | --- | --- | --- | --- | --- | --- |
 | `resurge.cc` | A | `40.160.34.83` | apex dApp (Next.js static export) | `/var/www/resurge/` (same root as `resurge.baals.network`) | **Yes** |
 | `www.resurge.cc` | A | `40.160.34.83` | 301 to the apex, so HSTS and cookies stay on one origin | redirect | **Yes** |
-| `chrono.resurge.cc` | A | `40.160.34.83` | ChronoNode API (proofs) | `127.0.0.1:18100` (`chrononode-api.service`) | **Yes** |
+| `chrono.resurge.cc` | A | `40.160.34.83` | ChronoNode API (Resurgence Bitcoin chain) | `127.0.0.1:18102` (`chrononode-resurge-api.service`; `chrono.baals.network` still proxies legacy `chrononode-api.service` on `18100`) | **Yes** |
 | `baals.resurge.cc` | A | `40.160.34.83` | BaaLS API (attestations) | `127.0.0.1:18080` (`baalsd.service`) | **Yes** |
 | `subgraph.resurge.cc` | A | `40.160.34.83` | Graph Node query API | `127.0.0.1:8000` (`graph-node` Docker, host network) | **Yes** |
 | `wallet.resurge.cc` | A | `40.160.34.83` | resurge-wallet, if published separately | no directory deployed | No — DNS only |

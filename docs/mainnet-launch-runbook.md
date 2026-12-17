@@ -6,8 +6,9 @@
 > require the explicit post-gate opt-in `ALLOW_MAINNET_DEPLOY=1` (vesting also requires explicit
 > production addresses and a governance-controlled delegate), and
 > `scripts/checkMainnetReadiness.js` exits non-zero until the automatic evidence gates pass.
-> The readiness script checks a subset of the gates; gate 9's audit-authority/bytecode/upgrade/
-> cargo/monitoring checks must also be run and recorded. Nothing in this runbook authorizes
+> The readiness script checks a subset of the gates; claim-policy/relay-limit closure and gate 9's
+> audit-authority/bytecode/upgrade/cargo/monitoring checks must also be run and recorded in
+> [`mainnet-evidence-pack.md`](mainnet-evidence-pack.md). Nothing in this runbook authorizes
 > a mainnet deployment today.
 >
 > **2026-12-17:** the zk dormancy bounty was removed, so the checkpoint Safe, SP1 verifier,
@@ -64,7 +65,9 @@ transactions, verify role holders/policies have no EOA holders, and save the ado
 with real proposal/vote/queue/execute tx hashes as the `ATTESTATION_SIGNOFF` evidence file. The
 readiness check validates the signoff text/syntax, checks that at least one signoff hash is an
 executed governance/timelock transaction, and rebuilds every holder of the attested, relay and
-deprecated SP1 roles from the role logs. Do not enable
+deprecated SP1 roles from the role logs. It does not inspect claim policies or prove relay limits
+are closed; record those readbacks in [`mainnet-evidence-pack.md`](mainnet-evidence-pack.md).
+Do not enable
 `DORMANCY_ORACLE_ROLE` or `RELAY_MINTER_ROLE` for a single EOA on mainnet.
 
 ## 4. (Retired) Backfill, index, and independent checkpoints
@@ -98,7 +101,7 @@ none of the removed bounty functions, submitter separation, native boost/rate, d
 timelock delay, vesting delegate, every attested/relay/SP1 role holder and the signoff adoption
 tx. It does not run the audit/bytecode/upgrade/cargo/monitoring tools. Also record fresh
 `auditLiveAuthority.js`, `verifyDeployedBytecode.js`, `checkUpgrades.js`, `checkAuditRefs.js`
-and `cargo audit` outputs.
+and `cargo audit` outputs in [`mainnet-evidence-pack.md`](mainnet-evidence-pack.md).
 
 ## 6. Enable claim policies and monitor
 

@@ -14,8 +14,10 @@
 > **1,324,195 leaves**, tip hash `0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26`,
 > activity root `0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875`. Fresh
 > checkpoints: Dedi Safe nonce `314` (130-byte EIP-1271) and prlt EOA nonce `2` (65-byte), 1 s
-> skew; readiness with both evidence files and `SUBMITTER_ADDRESS` reports **NOT READY (5 gates
-> open)** (gates 2 and 5 pass). The mock v2 proof smoke test passed earlier (checkpoint nonce
+> skew; readiness with both evidence files and `SUBMITTER_ADDRESS` reported **NOT READY (5 gates
+> open)** at the time (gates 2 and 5 pass; 7 after the 2026-12-17 Safe-code, guest-ELF and
+> role-holder hardening, where the two new failures are the testnet submitter's attested/relay
+> roles that Option A closes on mainnet). The mock v2 proof smoke test passed earlier (checkpoint nonce
 > `255`, tip `980310`, root `0x3ce7aaee…16c10c`, 256 siblings, 130-byte Safe signature).
 > Dedi ingest resumed following the live tip at 02:07:46 UTC. The 6 h cycle ran on ChronoNode
 > `db708fb` binary `bbb40c08…8a1e`; immediately after the cycle, optimized `77bcb1f` (release

@@ -25,37 +25,39 @@ export default function StakeModal({ isOpen, onClose, poolAddress, deadCoinAddre
   const { approve, isPending: isApproving } = useApproveToken(deadCoinAddress, poolAddress);
   const { data: allowance } = useTokenAllowance(deadCoinAddress, address as `0x${string}`, poolAddress);
 
-  if (!isOpen) return null;
-
   let parsedAmount = 0n;
-try {
-  parsedAmount = amount ? parseUnits(amount, 18) : 0n;
-} catch {
-  parsedAmount = 0n;
-}
+  try {
+    parsedAmount = amount ? parseUnits(amount, 18) : 0n;
+  } catch {
+    parsedAmount = 0n;
+  }
   const exceedsBalance = parsedAmount > userBalance;
   const needsApproval = parsedAmount > 0n && (allowance === undefined || parsedAmount > (allowance as bigint));
   const isPending = isStaking || isApproving;
 
+  // Hooks must run unconditionally: calling them after `if (!isOpen) return null`
+  // added hooks when the modal opened and crashed the page with a React hook error.
   const { data: stakeSimulation } = useSimulateContract({
     abi: ABIS.DeadCoinStakingPool,
     address: poolAddress,
     functionName: 'stake',
     args: [parsedAmount],
-    query: { enabled: parsedAmount > 0n && !exceedsBalance && !needsApproval },
+    query: { enabled: isOpen && parsedAmount > 0n && !exceedsBalance && !needsApproval },
   });
   const { data: approveSimulation } = useSimulateContract({
     abi: ABIS.Erc20,
     address: deadCoinAddress,
     functionName: 'approve',
     args: [poolAddress, parsedAmount],
-    query: { enabled: parsedAmount > 0n && needsApproval },
+    query: { enabled: isOpen && parsedAmount > 0n && needsApproval },
   });
   const { data: gasPrice } = useGasPrice();
   const estimatedGas = needsApproval ? approveSimulation?.request?.gas : stakeSimulation?.request?.gas;
-  const estimatedCostMatic = estimatedGas && gasPrice
+  const estimatedCostNative = estimatedGas && gasPrice
     ? (Number(estimatedGas * gasPrice) / 1e18).toFixed(6)
     : null;
+
+  if (!isOpen) return null;
 
   const handleMax = () => {
     // formatTokenAmount is for display ("10.00K") and cannot go into a number input.
@@ -119,10 +121,10 @@ try {
           </div>
         )}
 
-        {estimatedCostMatic && (
+        {estimatedCostNative && (
           <div className="flex justify-between text-xs text-gray-400 mb-3 px-1">
             <span>Estimated Gas</span>
-            <span>{estimatedCostMatic} MATIC</span>
+            <span>{estimatedCostNative} native</span>
           </div>
         )}
 

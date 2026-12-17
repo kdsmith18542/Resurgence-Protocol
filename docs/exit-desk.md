@@ -57,7 +57,9 @@ review and audit, and a RESURGE pool to price, before the timelock approves it
 `scripts/exitDesk/deploy.js` performs step 1 for Arbitrum: it builds the registry's forbidden list
 from the launch values (RESURGE, native USDC, bridged USDC, WETH), deploys the four UUPS proxies
 with every role going to the timelock, and then asserts both that the forbidden list took effect
-and that the deployer holds no role. It is a preview unless `SEND=true`, and it refuses to run on
+and that the deployer holds no role. It also verifies that the OpenZeppelin manifest records all
+four proxies (so `scripts/checkUpgrades.js` covers them once `.openzeppelin/` is committed) and
+fails closed if the manifest is missing a layout. It is a preview unless `SEND=true`, and it refuses to run on
 values that would break the desk (zero price, price at or above the fee, zero day cap, limits above
 the contracts' hard caps, missing inputs). Steps 2 and 3 are timelock-only and are not automated.
 

@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAccount, useChainId, useReadContract, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
-import { pad, stringToHex, keccak256, toHex } from 'viem';
+import { pad, stringToHex } from 'viem';
 import { ABIS } from '@/lib/abis';
 import { getContractAddress } from '@/lib/contracts';
 import { requestWalletConnect } from '@/lib/walletPrompt';
@@ -112,8 +112,8 @@ export default function NonEvmClaimsPage() {
   // Contract Read for configured vault/burn addresses
   const registryAddress = getContractAddress(chainId, 'LegacyClaimRegistry') as `0x${string}`;
 
-  const btcChainBytes32 = pad(stringToHex('bitcoin'), { size: 32 });
-  const dogeChainBytes32 = pad(stringToHex('dogecoin'), { size: 32 });
+  const btcChainBytes32 = pad(stringToHex('bitcoin'), { dir: 'right', size: 32 });
+  const dogeChainBytes32 = pad(stringToHex('dogecoin'), { dir: 'right', size: 32 });
   const currentChainBytes32 = selectedChain === 'btc' ? btcChainBytes32 : dogeChainBytes32;
 
   const { data: contractVaultAddress } = useReadContract({
@@ -156,55 +156,18 @@ export default function NonEvmClaimsPage() {
     return '';
   };
 
-  const claimTypeMap: Record<NonNullable<ClaimMode>, number> = {
-    transfer: 1,
-    burn: 2,
-    lock: 3,
-    signature: 4,
-  };
-
-  const confidenceTierMap: Record<NonNullable<ClaimMode>, number> = {
-    transfer: 1,
-    burn: 1,
-    lock: 1,
-    signature: 4,
-  };
-
   const handleSubmitClaim = () => {
     if (!evmWallet || !claimMode || !selectedChain || !registryAddress) return;
     setSubmitError(null);
 
-    const claimTypeNum = claimTypeMap[claimMode];
-    const tierNum = confidenceTierMap[claimMode];
-    const proofData = claimMode === 'signature' ? sigChallengeResponse : (txHash || legacyAddress);
-    const addrToHash = legacyAddress || evmWallet;
-    const dormancySecs = BigInt(dormantYears * 365 * 24 * 3600);
-    const nowSecs = BigInt(Math.floor(Date.now() / 1000));
-
-    setStep(6);
-    setClaimStatus('ingesting');
-
-    writeContract({
-      abi: ABIS.LegacyClaimRegistry,
-      address: registryAddress,
-      functionName: 'submitLegacyClaim',
-      args: [
-        {
-          sourceChainId: currentChainBytes32,
-          sourceAddressHash: keccak256(toHex(addrToHash)),
-          evmWallet: evmWallet,
-          proofHash: keccak256(toHex(proofData)),
-          sourceTxHash: keccak256(toHex(txHash || proofData)),
-          claimType: claimTypeNum,
-          confidenceTier: tierNum,
-          lastSeenTimestamp: nowSecs - dormancySecs,
-          dormancySeconds: dormancySecs,
-          rewardAmount: BigInt(0),
-          campaignId: BigInt(0),
-        },
-        '0x' as `0x${string}`,
-      ],
-    });
+    // submitLegacyClaim is DORMANCY_ORACLE_ROLE-only and submitTransferClaim needs a BaaLS
+    // EIP-712 attestation this wizard does not collect yet, so a direct wallet send would
+    // only revert. Say so instead of asking the user to pay for a failing transaction.
+    setSubmitError(
+      claimMode === 'transfer' || claimMode === 'burn'
+        ? 'Transfer and burn claims need a BaaLS EIP-712 attestation, which this wizard does not collect yet.'
+        : 'This claim type is submitted by the BaaLS oracle/relay pipeline on the current deployment, not directly from a wallet.'
+    );
   };
 
   // Reset wizard

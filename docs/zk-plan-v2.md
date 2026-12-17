@@ -539,15 +539,20 @@ verifier and live testnet canary recorded in `docs/testnet.md`.
    `0x00231e32…44d91`, 47,090 leaves; fresh checkpoints collected in
    `deployments/indexer-evidence-421614.json`; updated 2026-12-16 after the clean 6 h local-RPC
    cycle: `deployments/indexer-evidence-421614.json` and `deployments/backfill-evidence-421614.json`
-   cover `980044..980350` (1,324,195 leaves, root `0x77e4039c…7b875`, tip `980350`), so readiness
-   passes gates 2 and 5 and reports **5 gates open**). Production still needs full-history
-   genesis-0 backfill and independent full-node/provider evidence (or challenge window).
+   cover `980044..980350` (1,324,195 leaves, root `0x77e4039c…7b875`, tip `980350`; indexer
+   evidence refreshed 2026-12-17 to tip `980572`, 2,173,296 leaves, root `0x066c20ae…7bb9`, while
+   backfill remains the 980350 clean-cycle record), so readiness passes gates 2 and 5; **5 gates open** at the time, **7** after the 2026-12-17 readiness
+   hardening added the Safe-code, guest-ELF and role-holder checks — the new failures are the
+   testnet submitter's attested/relay roles, closed on mainnet by Option A). Production still
+   needs full-history genesis-0 backfill and independent full-node/provider evidence (or
+   challenge window).
    Freshness operations landed on Dedi 2026-12-14: ChronoNode `checkpoint-publish` timer every
    5 min (Safe-signed nonces 9+; nonce 25 at 23:48 UTC on the `898abce` binary, continuing; root cached in ~5 s/54 MB),
    `scripts/monitorOperations.js` timer every 5 min (checkpoint freshness/signer/nonce +
    minted-supply invariants), and the freshness governance proposal tightened the canary
    `maxCheckpointAge` from 3600 s to 600 s (proposal `46282233…016786`, execute tx
-   `0x7238ebb2…bd94e`; readiness now passes freshness and reports 6 gates open).
+   `0x7238ebb2…bd94e`; readiness passed freshness at that point and reports 7 gates open after the
+   2026-12-17 hardening).
    `scripts/createBackfillEvidence.js` requires explicit complete/range confirmation; the 6 h
    local-RPC canary cycle and `980044..980350` backfill evidence completed 2026-12-16, while
    production full-history genesis-0 backfill remains gated on the production deployment/node.

@@ -35,6 +35,8 @@ are a record of the old path.
 | --- | --- |
 | Frontend | https://resurge.cc |
 | Subgraph | https://subgraph.resurge.cc/subgraphs/name/resurgence-protocol |
+| BaaLS API | https://baals.resurge.cc |
+| ChronoNode API | https://chrono.resurge.cc (`chrononode-resurge-api.service`, Resurgence Bitcoin chain) |
 | RPC used by the frontend | `https://arbitrum-sepolia-rpc.publicnode.com` (`NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL`) |
 | Graph Node | `graphprotocol/graph-node:v0.35.0` on `hashhard-dedi`, host network, `127.0.0.1:8000` |
 | Indexed database | host PostgreSQL `graphnew` (locale `C`) |
@@ -549,10 +551,9 @@ ChronoNode `af3c704` (`914972fb…d535`, superseding `77bcb1f` `673e51d1…f361`
 Dedi and prlt; both run live and prlt's Pearlite/nginx services remain active. On 2026-12-17 both
 hosts moved to BaaLS `e01c900` (`628436e0…37e0`, same `GLIBC_2.39` ceiling; prlt kept
 `bin/baalsd.bak-20261217` and `baals/data.bak-20261217`); prlt's ChronoNode was already `af3c704`
-(`914972fb…d535`). prlt's `resurgence-chrononode-bitcoin.service` stays stopped/disabled on purpose:
-its archive and index end at the final canary tip 980350 (2026-12-16 01:49 UTC cycle), which is
-what `deployments/indexer-evidence-421614.json` signs. Refreshing that evidence means extending
-prlt to the current Dedi tip first. ChronoNode tests pass
+(`914972fb…d535`). prlt's `resurgence-chrononode-bitcoin.service` is stopped/disabled; its
+archive and index were refreshed from 980350 to 980572 on 2026-12-17 and
+`deployments/indexer-evidence-421614.json` now signs that tip (see below). ChronoNode tests pass
 with both the default feature set (290 tests) and `--features zkvm` (299 tests, including the SP1
 integration suite); fmt, clippy `-D warnings`, `cargo audit` (0 unignored vulnerabilities under 2
 configured ignores, 20 warnings), and the release `--features zkvm` build are green. BaaLS tests pass
@@ -576,7 +577,19 @@ was built with bounded page concurrency and synced to Dedi before proving.
   prlt EOA nonce `2` (65-byte), 1 s skew. `scripts/collectIndexerEvidence.js` verified both and
   wrote `deployments/indexer-evidence-421614.json`; `createBackfillEvidence.js` wrote
   `deployments/backfill-evidence-421614.json` with `six_hour_cycle_completed_at=2026-12-16T01:49:53Z`.
-- **Readiness:** with `INDEXER_EVIDENCE`, `BACKFILL_EVIDENCE`, and `SUBMITTER_ADDRESS`, gates 2
+- **Refreshed two-indexer evidence (2026-12-17):** prlt-vps was extended from 980350 to tip
+  **`980572`** (2,173,296 leaves, tip hash
+  `0x00000000000000000001bbb4a4d49d8d3230f4498902af62e152396b9ab46fcf`, root
+  `0x066c20ae1084c659addd2e096bc7918e77dadf05b24c778e5844a999cf147bb9`). Dedi Safe nonce `688` and
+  prlt EOA nonce `3` agree (73 s skew); `scripts/collectIndexerEvidence.js` re-verified both and
+  rewrote `deployments/indexer-evidence-421614.json` (sha256 `1f3a4e4a…4951`). Blocks
+  980351..980572 were fetched through a temporary tunnel to Dedi's synced Bitcoin Core RPC after
+  public Esplora endpoints throttled; prlt computed the activity root and signed its checkpoint
+  independently. Readiness still passes gates 2 and 5 with `BACKFILL_EVIDENCE` at 980350 (the
+  clean 6 h cycle record) and reports 7 open gates. `chrono.resurge.cc` now serves the Resurgence
+  Bitcoin API (`chrononode-resurge-api.service` on `127.0.0.1:18102`), not the legacy luckylode
+  service.
+- **Readiness (2026-12-16 snapshot):** with `INDEXER_EVIDENCE`, `BACKFILL_EVIDENCE`, and `SUBMITTER_ADDRESS`, gates 2
   and 5 now pass and `checkMainnetReadiness.js` reports **`NOT READY (5 gate(s) open)`**:
   external audit; timelock >= 2 days; vesting delegate; attested/relay submitter roles still
   granted on this testnet canary; and Option A `ATTESTATION_SIGNOFF` not yet adopted. This is
@@ -681,8 +694,9 @@ until a separate audit and relay-limits proposal (`docs/mainnet-readiness.md`).
   database cache 24 GB); IBD completed at `980295/980295` (`initialblockdownload=false`),
   ChronoNode `1edbdbf`+ uses `getblock(..., 3)` in JSON-RPC mode and preserves
   `vin[].prevout.scriptPubKey` for the activity index, the local-RPC cutover completed, and the
-  clean 6 h cycle passed `2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`. Final canary evidence
-  above covers blocks 980044–980350 (1,324,195 leaves); it still does not cover genesis history.
+  clean 6 h cycle passed `2026-12-15T19:47:51Z..2026-12-16T01:49:53Z`. The backfill evidence covers
+  blocks 980044–980350 (1,324,195 leaves); the two-indexer evidence was refreshed on 2026-12-17 to
+  tip 980572 (2,173,296 leaves). Neither covers genesis history.
   A full self-hosted Esplora stack is intentionally not planned on Dedi's HDD RAID1 (~2.5–3 TB+
   index, SSD recommended).
 - **Mainnet-readiness tooling hardened (2026-12-14):** `scripts/collectIndexerEvidence.js` reads

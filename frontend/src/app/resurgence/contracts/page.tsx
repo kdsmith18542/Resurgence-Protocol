@@ -13,6 +13,7 @@ const HUB_CONTRACTS: Array<{
   { key: 'RewardDistributor', name: 'RewardDistributor', role: 'Sole minter of RESURGE; enforces maxMintSupply' },
   { key: 'StakingPoolManager', name: 'StakingPoolManager', role: 'Deploys and tracks dead-coin staking pools' },
   { key: 'ResurgeStakingPool', name: 'ResurgeStakingPool', role: 'Native RESURGE staking pool' },
+  { key: 'DeadCoinStakingPool', name: 'DeadCoinStakingPool (DEADTEST)', role: 'Demo dead-coin staking pool (DEADTEST)' },
   { key: 'ResurgenceGovernance', name: 'ResurgenceGovernance', role: 'Token governance (voting and proposals)' },
   { key: 'ResurgenceTimelockController', name: 'ResurgenceTimelockController', role: 'Holds admin, upgrade, and minter roles' },
   { key: 'LegacyClaimRegistry', name: 'LegacyClaimRegistry', role: 'Attested legacy claim entrypoint (LACE)' },

@@ -5,11 +5,12 @@ import { useState, useEffect } from 'react';
 import { ProposalState } from '@/types';
 import { formatTokenAmount, proposalStateLabel } from '@/lib/utils';
 import { fetchProposal, type SubgraphProposal } from '@/lib/graphql';
-import { useCastVote } from '@/hooks/useStakingActions';
+import { useCastVote, useQueueProposal, useExecuteProposal } from '@/hooks/useStakingActions';
 import { getContractAddress } from '@/lib/contracts';
 import { ABIS } from '@/lib/abis';
 import { useChainId } from 'wagmi';
 import { requestWalletConnect } from '@/lib/walletPrompt';
+import { keccak256, stringToHex } from 'viem';
 
 export default function ProposalDetailClient() {
   const searchParams = useSearchParams();
@@ -20,15 +21,22 @@ export default function ProposalDetailClient() {
   const [loading, setLoading] = useState(true);
   const [indexUnavailable, setIndexUnavailable] = useState(false);
   const [voting, setVoting] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   const govAddress = getContractAddress(chainId, 'ResurgenceGovernance');
   const { castVote } = useCastVote(govAddress as `0x${string}`);
+  const { queueProposal, isPending: isQueuing } = useQueueProposal(govAddress as `0x${string}`);
+  const { executeProposal, isPending: isExecuting } = useExecuteProposal(govAddress as `0x${string}`);
+  // The URL carries the subgraph Bytes id (hex); Governor.state expects the
+  // uint256 proposalId. Decoding the hex id as an integer queried a different
+  // proposal, reverted, and fell back to the wrong clock heuristic.
+  const onChainProposalId = proposal?.proposalId;
   const { data: onChainState } = useReadContract({
     abi: ABIS.ResurgenceGovernance,
     address: govAddress as `0x${string}`,
     functionName: 'state',
-    args: id ? [BigInt(id)] : undefined,
-    query: { enabled: !!govAddress && !!id, refetchInterval: 12_000 },
+    args: onChainProposalId ? [BigInt(onChainProposalId)] : undefined,
+    query: { enabled: !!govAddress && !!onChainProposalId, refetchInterval: 12_000 },
   });
 
   useEffect(() => {
@@ -103,10 +111,48 @@ export default function ProposalDetailClient() {
       return;
     }
     try {
+      setActionError('');
       setVoting(true);
       await castVote(BigInt(proposal.proposalId), support);
+    } catch (e: any) {
+      setActionError(e?.shortMessage || e?.message || 'Vote failed.');
     } finally {
       setVoting(false);
+    }
+  };
+
+  const proposalCallArgs = () => ({
+    targets: (proposal.targets || []) as `0x${string}`[],
+    values: (proposal.values || []).map((v) => BigInt(v)),
+    calldatas: (proposal.calldatas || []) as `0x${string}`[],
+    descriptionHash: keccak256(stringToHex(proposal.description)),
+  });
+
+  const handleQueue = async () => {
+    if (!isConnected) {
+      requestWalletConnect();
+      return;
+    }
+    try {
+      setActionError('');
+      const { targets, values, calldatas, descriptionHash } = proposalCallArgs();
+      await queueProposal(targets, values, calldatas, descriptionHash);
+    } catch (e: any) {
+      setActionError(e?.shortMessage || e?.message || 'Queue failed.');
+    }
+  };
+
+  const handleExecute = async () => {
+    if (!isConnected) {
+      requestWalletConnect();
+      return;
+    }
+    try {
+      setActionError('');
+      const { targets, values, calldatas, descriptionHash } = proposalCallArgs();
+      await executeProposal(targets, values, calldatas, descriptionHash);
+    } catch (e: any) {
+      setActionError(e?.shortMessage || e?.message || 'Execute failed.');
     }
   };
 
@@ -159,6 +205,34 @@ export default function ProposalDetailClient() {
             <button onClick={() => handleVote(2)} disabled={voting} className="flex-1 bg-gray-600 hover:bg-gray-700 disabled:opacity-50 text-ink py-2 rounded-xl font-medium transition-colors">
               Abstain
             </button>
+          </div>
+        )}
+
+        {state === ProposalState.Succeeded && (
+          <div className="mt-6">
+            <button onClick={handleQueue} disabled={isQueuing} className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white py-2.5 rounded-xl font-medium transition-colors">
+              {isQueuing ? 'Queueing...' : 'Queue proposal'}
+            </button>
+            <p className="text-xs text-gray-500 mt-2">
+              Queues the passed proposal in the timelock; it can be executed after the timelock delay.
+            </p>
+          </div>
+        )}
+
+        {state === ProposalState.Queued && (
+          <div className="mt-6">
+            <button onClick={handleExecute} disabled={isExecuting} className="w-full bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white py-2.5 rounded-xl font-medium transition-colors">
+              {isExecuting ? 'Executing...' : 'Execute proposal'}
+            </button>
+            <p className="text-xs text-gray-500 mt-2">
+              Executes through the timelock once the delay has elapsed.
+            </p>
+          </div>
+        )}
+
+        {actionError && (
+          <div className="mt-4 bg-red-900/30 border border-red-700/50 rounded-lg p-3">
+            <p className="text-red-400 text-sm break-words">{actionError}</p>
           </div>
         )}
       </div>

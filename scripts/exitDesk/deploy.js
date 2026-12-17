@@ -25,6 +25,7 @@
  *   EXIT_DESK_WETH, EXIT_DESK_SANCTIONS_LIST   deploy-time inputs (see params.arbitrum.js)
  */
 
+const path = require("path");
 const hre = require("hardhat");
 const {
   buildForbiddenTokens,
@@ -33,6 +34,7 @@ const {
   buildTimelockFollowUps,
   buildExitDeskInitParams,
 } = require("../lib/exitDeskDeployPlan");
+const { findManifestCovering } = require("../lib/ozManifest");
 
 const SEND = (process.env.SEND || "false").toLowerCase() === "true";
 const ALLOW_MISSING_INPUTS = (process.env.ALLOW_MISSING_INPUTS || "false").toLowerCase() === "true";
@@ -156,6 +158,24 @@ async function main() {
     }
   }
   log("role check verified: timelock holds every admin role, deployer holds none");
+
+  // checkUpgrades.js can only protect these proxies if their OZ manifest is
+  // present and committed. Fail closed rather than leave silent warnings.
+  const manifestDir = path.join(__dirname, "..", "..", ".openzeppelin");
+  const coverage = findManifestCovering(manifestDir, [
+    { name: "DeadTokenRegistry", address: await registry.getAddress() },
+    { name: "DeskVault", address: await vault.getAddress() },
+    { name: "BuybackBurner", address: await burner.getAddress() },
+    { name: "ExitDesk", address: await desk.getAddress() },
+  ]);
+  if (!coverage.ok) {
+    throw new Error(
+      `OpenZeppelin upgrade manifest does not cover all four exit-desk proxies: ${coverage.missing.join("; ")}. ` +
+        "Keep .openzeppelin/ for this chain in the repo so scripts/checkUpgrades.js checks future upgrades, " +
+        "or record baselines with scripts/recordStorageLayout.js before handoff."
+    );
+  }
+  log(`upgrade coverage verified: .openzeppelin/${coverage.file} records all four exit-desk proxies`);
 
   console.log("\nDeployed. Remaining work is timelock-only (docs/exit-desk.md):");
   for (const step of buildTimelockFollowUps(params)) {

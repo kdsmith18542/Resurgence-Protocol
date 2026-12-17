@@ -124,6 +124,7 @@ describe("exitDeskDeployPlan", function () {
     expect(steps.map((s) => s.action)).to.deep.include("deploy ExitDesk");
     expect(steps.some((s) => s.action.includes("forbidden"))).to.equal(true);
     expect(steps.some((s) => s.action.includes("no deployer role"))).to.equal(true);
+    expect(steps.some((s) => s.action.includes("upgrade coverage"))).to.equal(true);
   });
 
   it("lists turning on sanctions screening as the first timelock step after deploy", function () {

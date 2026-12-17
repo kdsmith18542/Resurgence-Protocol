@@ -1,5 +1,5 @@
 'use client';
-import { useAccount, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
+import { useAccount, useReadContracts, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
 import { useState, useEffect } from 'react';
 import { useResurgeToken, useResurgePrice } from '@/hooks/useTokenData';
 import { formatTokenAmount, truncateAddress } from '@/lib/utils';
@@ -23,6 +23,31 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [userUnavailable, setUserUnavailable] = useState(false);
   const [activityUnavailable, setActivityUnavailable] = useState(false);
+
+  const positions: any[] = userData?.stakingPositions ?? [];
+  const { data: pendingReads } = useReadContracts({
+    contracts: address
+      ? positions.map((pos) => ({
+          abi: ABIS.DeadCoinStakingPool,
+          address: pos.pool.poolAddress as `0x${string}`,
+          functionName: 'earned' as const,
+          args: [address] as const,
+        }))
+      : [],
+    query: { enabled: !!address && positions.length > 0, refetchInterval: 5_000 },
+  });
+  const pendingByPool = new Map<string, bigint>();
+  positions.forEach((pos, i) => {
+    const read = pendingReads?.[i];
+    if (read?.status === 'success') {
+      pendingByPool.set(pos.pool.poolAddress.toLowerCase(), read.result as bigint);
+    }
+  });
+  const pendingFor = (pos: any): bigint => {
+    const onChain = pendingByPool.get(pos.pool.poolAddress.toLowerCase());
+    return onChain ?? BigInt(pos.unclaimedRewards || '0');
+  };
+  const hasAnyPending = positions.some((pos) => pendingFor(pos) > 0n);
 
   // Protocol figures are public, so they load with or without a wallet.
   useEffect(() => {
@@ -55,9 +80,9 @@ export default function DashboardPage() {
   }, [address]);
 
   const handleClaimAll = async () => {
-    if (!userData?.stakingPositions?.length) return;
-    for (const pos of userData.stakingPositions) {
-      if (BigInt(pos.unclaimedRewards || '0') > 0n) {
+    if (!positions.length) return;
+    for (const pos of positions) {
+      if (pendingFor(pos) > 0n) {
         writeContract({
           abi: ABIS.DeadCoinStakingPool,
           address: pos.pool.poolAddress as `0x${string}`,
@@ -184,7 +209,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="text-right">
                   <p className="text-ink text-sm">{formatTokenAmount(BigInt(pos.stakedAmount))}</p>
-                  <p className="text-gray-400 text-xs">{formatTokenAmount(BigInt(pos.unclaimedRewards))} pending</p>
+                  <p className="text-gray-400 text-xs">{formatTokenAmount(pendingFor(pos))} pending</p>
                 </div>
               </Link>
             ))
@@ -219,7 +244,7 @@ export default function DashboardPage() {
         <button
           type="button"
           onClick={handleClaimAll}
-          disabled={isClaimingAll || !userData?.stakingPositions?.some((p: any) => BigInt(p.unclaimedRewards || '0') > 0n)}
+          disabled={isClaimingAll || !hasAnyPending}
           className="btn btn-primary"
         >
           {isClaimingAll ? 'Claiming...' : 'Claim all rewards'}

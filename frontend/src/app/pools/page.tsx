@@ -133,6 +133,42 @@ export default function PoolsPage() {
   const selectedDeadCoinAddress = (stakePool || unstakePool)?.deadCoinAddress as `0x${string}` | undefined;
   const { data: selectedBalance } = useErc20Balance(selectedDeadCoinAddress, address as `0x${string}`);
 
+  // Rewards accrue every second on chain; the subgraph only stores a value on
+  // claim events. Read each pool's earned() so the Claim buttons and pending
+  // amounts reflect what can actually be claimed now.
+  const { data: userOnChain } = useReadContracts({
+    contracts: address
+      ? poolsWithSymbols.flatMap((pool) => [
+          {
+            abi: ABIS.DeadCoinStakingPool,
+            address: pool.address as `0x${string}`,
+            functionName: 'userStakedAmount' as const,
+            args: [address] as const,
+          },
+          {
+            abi: ABIS.DeadCoinStakingPool,
+            address: pool.address as `0x${string}`,
+            functionName: 'earned' as const,
+            args: [address] as const,
+          },
+        ])
+      : [],
+    query: { enabled: !!address && poolsWithSymbols.length > 0, refetchInterval: 5_000 },
+  });
+
+  const poolsWithOnChainPosition = useMemo(() => {
+    if (!address || !userOnChain) return poolsWithSymbols;
+    return poolsWithSymbols.map((pool, i) => {
+      const staked = userOnChain[i * 2];
+      const earned = userOnChain[i * 2 + 1];
+      return {
+        ...pool,
+        stakedAmount: staked?.status === 'success' ? (staked.result as bigint) : pool.stakedAmount,
+        userRewards: earned?.status === 'success' ? (earned.result as bigint) : pool.userRewards,
+      };
+    });
+  }, [poolsWithSymbols, userOnChain, address]);
+
   const needWallet = (action: () => void) => () => {
     if (!isConnected) {
       requestWalletConnect();
@@ -150,7 +186,7 @@ export default function PoolsPage() {
     );
   }
 
-  const displayPools = poolsWithSymbols.length > 0 ? poolsWithSymbols : [];
+  const displayPools = poolsWithOnChainPosition.length > 0 ? poolsWithOnChainPosition : [];
   // The list below already says "unavailable"; the summary cards must not contradict
   // it by presenting 0 as a measured count when the indexer never answered.
   const summaryUnknown = indexUnavailable && displayPools.length === 0;

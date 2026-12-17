@@ -1,6 +1,6 @@
 {
   "schema": "resurgence:indexer-evidence:v1",
-  "generated_at_utc": "2026-12-16T02:07:15.344Z",
+  "generated_at_utc": "2026-12-17T18:34:25.520Z",
   "domain": {
     "name": "BaaLSCheckpoint",
     "version": "1",
@@ -9,47 +9,47 @@
   },
   "agreement": {
     "source_chain_id": "bitcoin",
-    "tip_height": 980350,
-    "tip_hash": "0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26",
+    "tip_height": 980572,
+    "tip_hash": "0x00000000000000000001bbb4a4d49d8d3230f4498902af62e152396b9ab46fcf",
     "indexed_from_height": 980044,
-    "indexed_height": 980350,
-    "activity_root": "0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875",
-    "timestamp_skew_seconds": 1
+    "indexed_height": 980572,
+    "activity_root": "0x066c20ae1084c659addd2e096bc7918e77dadf05b24c778e5844a999cf147bb9",
+    "timestamp_skew_seconds": 73
   },
   "checkpoints": [
     {
       "operator": "hashhard-dedi",
       "signer": "0x8F62d657bcE256aC5d383e226118F77cA9E4192F",
       "source_chain_id": "bitcoin",
-      "tip_height": 980350,
-      "tip_hash": "0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26",
+      "tip_height": 980572,
+      "tip_hash": "0x00000000000000000001bbb4a4d49d8d3230f4498902af62e152396b9ab46fcf",
       "indexed_from_height": 980044,
-      "indexed_height": 980350,
-      "activity_root": "0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875",
-      "checkpoint_time": 1797386827,
-      "nonce": 314,
-      "signature": "0x9a6b10bbb816eed141a099b47ee46e48994903d187ceaed349b36d9a3af32a913c18404053211c7f45c2c1e6f62d08f71d5a70b542ca72277649ecc7f151f08a1b6c31e82329d5394c76af196b81fe3269ae69345617336c5d3e5c409fff6b177063f74b256c121ecfef52a2b6402535fea12e191971543a085554594ac23d68471c",
-      "digest": "0x0bcca666c83a8005f7f1750eaef84ae873cd7ad6eecf1f24fb4a85549e7d9fcb",
+      "indexed_height": 980572,
+      "activity_root": "0x066c20ae1084c659addd2e096bc7918e77dadf05b24c778e5844a999cf147bb9",
+      "checkpoint_time": 1797532336,
+      "nonce": 688,
+      "signature": "0xef9b73662c32758634333df59e6f1402d9cefb1de33f968dbd577524e17c861c51321913637a2fe4910c94c3fe37996814fdb59c8b1fce5abbd67efc8543ec651cdf6c30f1f4a944659ea825f5bbfea6ae85d6272164cdffd4c47f4b9f603f4a2604ff10d5cbdc16bde5738b910a765cfd253948e1a0c1f5fafa8700fdf33987ea1b",
+      "digest": "0x57e77506f67d38eb1b9130f4841134ff3e992477bd7d39e6b28e62d0a2849532",
       "signature_type": "eip1271",
       "verified": true,
-      "source": "/tmp/dedi-final-checkpoint.json"
+      "source": "/tmp/opencode/dedi-checkpoint.json"
     },
     {
       "operator": "prlt-vps",
       "signer": "0x788768AAdd6cFB53A6e28d6aB7B57b1dF247Ba9F",
       "source_chain_id": "bitcoin",
-      "tip_height": 980350,
-      "tip_hash": "0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26",
+      "tip_height": 980572,
+      "tip_hash": "0x00000000000000000001bbb4a4d49d8d3230f4498902af62e152396b9ab46fcf",
       "indexed_from_height": 980044,
-      "indexed_height": 980350,
-      "activity_root": "0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875",
-      "checkpoint_time": 1797386828,
-      "nonce": 2,
-      "signature": "0xd9a6c899cb425c4cbb70ae43d0a2ee26d782cd3ae0584f851db663be76c89fb73ebc6587e97c9e7be78ca18dc63247b1d2113d1f095b1e8200433a9d436fba131b",
-      "digest": "0x0bb757918fd03678292027eca272c4f87b8ae69d987e7b3cadce7e2eeb2cacc2",
+      "indexed_height": 980572,
+      "activity_root": "0x066c20ae1084c659addd2e096bc7918e77dadf05b24c778e5844a999cf147bb9",
+      "checkpoint_time": 1797532409,
+      "nonce": 3,
+      "signature": "0xd47ab654be08a5aff32bf0265ca0c842542b85f88b341ac14a1ab7c84a6a184f0c6b3530868e6351b9de088645131a0cb7fea28339586bff5a395c4a479855531c",
+      "digest": "0x7cc5f19bb4d77980ed5fe6b557f0ed44de49381472b380656f78ee6617d2cce4",
       "signature_type": "eoa",
       "verified": true,
-      "source": "/tmp/prlt-final-checkpoint.json"
+      "source": "/tmp/opencode/prlt-checkpoint.json"
     }
   ]
 }

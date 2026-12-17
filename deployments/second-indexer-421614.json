@@ -27,10 +27,10 @@
     "coverage": {
       "source_chain_id": "bitcoin",
       "indexed_from_height": 980044,
-      "indexed_height": 980350,
-      "tip_hash": "0x000000000000000000015f51a7376f946e083300efbcc99d47e291c43e829e26",
-      "activity_root": "0x77e4039cc5dc03be595d53f3ba1ff23721ed880c6467bc40f767ca83b247b875",
-      "leaves": 1324195
+      "indexed_height": 980572,
+      "tip_hash": "0x00000000000000000001bbb4a4d49d8d3230f4498902af62e152396b9ab46fcf",
+      "activity_root": "0x066c20ae1084c659addd2e096bc7918e77dadf05b24c778e5844a999cf147bb9",
+      "leaves": 2173296
     },
     "binarySha256": "673e51d1c361a75cf310061483c7447881f11922bf98f90a8873af56182bf361",
     "hostGlibc": "2.43",
@@ -38,14 +38,15 @@
     "finalEvidence": {
       "evidence_file": "deployments/indexer-evidence-421614.json",
       "backfill_file": "deployments/backfill-evidence-421614.json",
-      "checkpoint_nonce": 2,
+      "checkpoint_nonce": 3,
       "checkpoint_signer_type": "eoa",
-      "collected_at_utc": "2026-12-16T02:07:15Z",
+      "collected_at_utc": "2026-12-17T18:34:25.520Z",
       "cycle_started_at": "2026-12-15T19:47:51Z",
       "cycle_completed_at": "2026-12-16T01:49:53Z",
-      "note": "Final testnet canary two-indexer evidence after clean 6 h local-RPC cycle; matches Dedi Safe checkpoint nonce 314 (1 s skew). Production still requires an independent unpruned full-history indexer or audited challenge window."
+      "note": "2026-12-17 refresh: prlt archive/index extended from 980350 to 980572 and the signed checkpoint re-collected against the fresh Dedi Safe checkpoint (nonce 688, 73 s skew, matching root 0x066c20ae\u20267bb9). Because public Esplora endpoints were rate-limited, blocks 980351..980572 were fetched through a temporary SSH tunnel to the synced Dedi Bitcoin Core RPC; prlt computed the activity root and signed the checkpoint independently. Backfill evidence remains the 2026-12-16 980350 clean-cycle record. Production still requires an independent unpruned node/provider or audited challenge window."
     },
-    "binarySha256Note": "binary that produced the 980350 evidence (kept on the host as bin/chrononode-cli.bak-20261216-zkvm-gate)"
+    "binarySha256Note": "binary that produced the 980350 evidence (kept on the host as bin/chrononode-cli.bak-20261216-zkvm-gate)",
+    "evidenceSha256": "1f3a4e4a102924d2dd80dfff47ff9d70c8e2dbae6003859963f0d63829e04951"
   },
   "evidence": "deployments/indexer-evidence-421614.json",
   "notes": "Final testnet canary rehearsal (980044..980350, 6 h clean local-RPC cycle) only. Public Esplora endpoints are unauthenticated and rate-limited; the 75 GB host cannot hold an unpruned Bitcoin Core node or self-hosted Esplora. Production second indexer requires an independent unpruned node/larger volume or equivalent provider, plus full-history genesis-0 backfill.",
@@ -61,6 +62,6 @@
       "installed": "2026-12-17T16:44:10Z",
       "previous": "bcb3d09a2ebfe925f61b2110dc6839a4f4807ec3fa9bc6fda073186ebe2cb920 (33e29f4), kept as bin/baalsd.bak-20261217"
     },
-    "chrononodeIngestService": "stopped and disabled since the canary cycle; archive/index end at 980350"
+    "chrononodeIngestService": "stopped and disabled; archive/index refreshed to 980572 on 2026-12-17 from 980350 and left stopped/disabled"
   }
 }

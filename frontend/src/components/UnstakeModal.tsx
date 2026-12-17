@@ -4,6 +4,7 @@ import { useSimulateContract, useGasPrice } from 'wagmi';
 import { useUnstake } from '@/hooks/useStakingActions';
 import { formatTokenAmount } from '@/lib/utils';
 import { ABIS } from '@/lib/abis';
+import { formatUnits, parseUnits } from 'viem';
 
 interface UnstakeModalProps {
   isOpen: boolean;
@@ -18,25 +19,32 @@ export default function UnstakeModal({ isOpen, onClose, poolAddress, stakedAmoun
   const [error, setError] = useState('');
   const { unstake, isPending } = useUnstake(poolAddress);
 
-  if (!isOpen) return null;
-
-  const parsedAmount = amount ? BigInt(Math.floor(parseFloat(amount) * 1e18)) : 0n;
+  let parsedAmount = 0n;
+  try {
+    parsedAmount = amount ? parseUnits(amount, 18) : 0n;
+  } catch {
+    parsedAmount = 0n;
+  }
   const exceedsBalance = parsedAmount > stakedAmount;
 
+  // Keep all hooks above the early return so opening the modal does not change
+  // the hook count and crash the page.
   const { data: simulation } = useSimulateContract({
     abi: ABIS.DeadCoinStakingPool,
     address: poolAddress,
     functionName: 'unstake',
     args: [parsedAmount],
-    query: { enabled: parsedAmount > 0n && !exceedsBalance },
+    query: { enabled: isOpen && parsedAmount > 0n && !exceedsBalance },
   });
   const { data: gasPrice } = useGasPrice();
-  const estimatedCostMatic = simulation?.request?.gas && gasPrice
+  const estimatedCostNative = simulation?.request?.gas && gasPrice
     ? (Number(simulation.request.gas * gasPrice) / 1e18).toFixed(6)
     : null;
 
+  if (!isOpen) return null;
+
   const handleMax = () => {
-    setAmount(formatTokenAmount(stakedAmount));
+    setAmount(formatUnits(stakedAmount, 18));
     setError('');
   };
 
@@ -91,10 +99,10 @@ export default function UnstakeModal({ isOpen, onClose, poolAddress, stakedAmoun
           </div>
         )}
 
-        {estimatedCostMatic && (
+        {estimatedCostNative && (
           <div className="flex justify-between text-xs text-gray-400 mb-3 px-1">
             <span>Estimated Gas</span>
-            <span>{estimatedCostMatic} MATIC</span>
+            <span>{estimatedCostNative} native</span>
           </div>
         )}
 

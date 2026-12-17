@@ -1,6 +1,6 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
-import { useAccount } from 'wagmi';
+import { useAccount, useReadContract } from 'wagmi';
 import { useState, useEffect } from 'react';
 import StatCard from '@/components/StatCard';
 import StakeModal from '@/components/StakeModal';
@@ -11,7 +11,8 @@ import BeforeYouStake from '@/components/BeforeYouStake';
 import { formatTokenAmount, truncateAddress } from '@/lib/utils';
 import { requestWalletConnect } from '@/lib/walletPrompt';
 import { useErc20Balance, useErc20Symbol } from '@/hooks/useTokenData';
-import { fetchPools, fetchUserPosition } from '@/lib/graphql';
+import { ABIS } from '@/lib/abis';
+import { fetchPools } from '@/lib/graphql';
 
 export default function PoolDetailClient() {
   const searchParams = useSearchParams();
@@ -21,14 +22,30 @@ export default function PoolDetailClient() {
   const [showUnstake, setShowUnstake] = useState(false);
   const [showClaim, setShowClaim] = useState(false);
   const [poolData, setPoolData] = useState<any>(null);
-  const [position, setPosition] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [indexUnavailable, setIndexUnavailable] = useState(false);
-  const [positionUnavailable, setPositionUnavailable] = useState(false);
 
   const deadCoinAddress = poolData?.deadCoinToken as `0x${string}` | undefined;
   const { data: symbol } = useErc20Symbol(deadCoinAddress);
   const { data: userBalance } = useErc20Balance(deadCoinAddress, userAddress as `0x${string}`);
+
+  // The user's own stake and claimable rewards are read directly from the pool.
+  // The subgraph's unclaimedRewards is only written on claim events (accrual
+  // happens in the contract every second), so it is always 0 between claims.
+  const { data: onChainStaked } = useReadContract({
+    abi: ABIS.DeadCoinStakingPool,
+    address: poolAddress as `0x${string}`,
+    functionName: 'userStakedAmount',
+    args: userAddress ? [userAddress] : undefined,
+    query: { enabled: !!poolAddress && !!userAddress, refetchInterval: 5_000 },
+  });
+  const { data: onChainRewards } = useReadContract({
+    abi: ABIS.DeadCoinStakingPool,
+    address: poolAddress as `0x${string}`,
+    functionName: 'earned',
+    args: userAddress ? [userAddress] : undefined,
+    query: { enabled: !!poolAddress && !!userAddress, refetchInterval: 5_000 },
+  });
 
   useEffect(() => {
     (async () => {
@@ -42,16 +59,9 @@ export default function PoolDetailClient() {
       }
       const match = pools.find(p => p.poolAddress.toLowerCase() === poolAddress.toLowerCase());
       if (match) setPoolData(match);
-      if (userAddress) {
-        const pos = await fetchUserPosition(userAddress, poolAddress);
-        // undefined means the indexer failed; null means "no position". Do not
-        // render the first as a zero stake.
-        if (pos === undefined) setPositionUnavailable(true);
-        else setPosition(pos);
-      }
       setLoading(false);
     })();
-  }, [poolAddress, userAddress]);
+  }, [poolAddress]);
 
   if (loading) {
     return (
@@ -79,8 +89,9 @@ export default function PoolDetailClient() {
 
   const totalStaked = poolData ? BigInt(poolData.totalStaked) : 0n;
   const rewardRate = poolData ? BigInt(poolData.rewardRatePerSecond) : 0n;
-  const userStaked = position ? BigInt(position.stakedAmount) : 0n;
-  const userRewards = position ? BigInt(position.unclaimedRewards) : 0n;
+  const userStaked = typeof onChainStaked === 'bigint' ? onChainStaked : 0n;
+  const userRewards = typeof onChainRewards === 'bigint' ? onChainRewards : 0n;
+  const userDataLoaded = onChainStaked !== undefined && onChainRewards !== undefined;
   const displaySymbol = (symbol as string) || '???';
   const name = displaySymbol !== '???' ? displaySymbol : poolData?.deadCoinToken?.slice(0, 10) || 'Pool';
   const needWallet = (open: () => void) => () => (isConnected ? open() : requestWalletConnect());
@@ -119,13 +130,13 @@ export default function PoolDetailClient() {
               <>
                 <StatCard
                   label="Your stake"
-                  value={positionUnavailable ? '—' : formatTokenAmount(userStaked)}
-                  sub={positionUnavailable ? 'indexer unavailable' : displaySymbol}
+                  value={userDataLoaded ? formatTokenAmount(userStaked) : '—'}
+                  sub={displaySymbol}
                 />
                 <StatCard
                   label="Your rewards to claim"
-                  value={positionUnavailable ? '—' : formatTokenAmount(userRewards)}
-                  sub={positionUnavailable ? 'indexer unavailable' : 'RESURGE'}
+                  value={userDataLoaded ? formatTokenAmount(userRewards) : '—'}
+                  sub="RESURGE"
                 />
               </>
             )}

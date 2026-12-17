@@ -3,7 +3,8 @@
 > **Status: NOT READY for mainnet.** The Arbitrum Sepolia hub is a testnet rehearsal. This
 > checklist is enforced in two layers: `node scripts/checkMainnetReadiness.js` fails closed on the
 > on-chain/evidence subset it can check automatically, and the separate operational checks listed
-> in gate 9 must be run and recorded by the operator. The script is not a substitute for those
+> in gate 9 (and claim-policy/relay-limit closure) must be run and recorded by the operator in
+> [`mainnet-evidence-pack.md`](mainnet-evidence-pack.md). The script is not a substitute for those
 > manual checks. Mainnet deployment remains prohibited until every item is evidenced and audited.
 >
 > **2026-12-17: the zk dormancy bounty was removed.** Claim type 8 and its SP1 verifiers,
@@ -51,7 +52,8 @@
    `EXPECTED_NATIVE_RATE_WEI`), checks the dormancy controller's epoch duration is in
    `1h..365d` and its wallet/chain/global caps are monotone. The script does not verify the
    vote/proposal schedule or non-zero caps; those and `docs/economics.md` /
-   `docs/tokenomics-review.md` consistency are recorded operational checks.
+   `docs/tokenomics-review.md` consistency are recorded operational checks in
+   [`mainnet-evidence-pack.md`](mainnet-evidence-pack.md) §5.
 7. **Vesting delegation.** `ResurgeToken.delegates(ResurgeVesting)` is the governance multisig or
    another governance-controlled delegate, **not** the bootstrap signer; vote concentration is
    documented. The readiness script requires the delegate to be a contract distinct from the
@@ -71,7 +73,8 @@
    to be a successful transaction sent to governance or the timelock on the hub chain. On the
    testnet canary this fails as intended: the BaaLS submitter `0x01DDa203…B6Bc` holds both roles
    because the attested path is on there. It does not inspect claim policies or prove relay
-   limits are closed; those remain explicit operational checks, and Option A tooling is a
+   limits are closed; those remain explicit operational checks to record in
+   [`mainnet-evidence-pack.md`](mainnet-evidence-pack.md) §5/§7, and Option A tooling is a
    record-only proposal (it does not revoke roles). BaaLS `/api/v1/oracle/attest` now supports an
    operator-pubkey allowlist (`BAALS_ORACLE_SIGNER_PUBKEYS` / `[oracle].oracle_signer_pubkeys`);
    configure it (the testnet hosts are pinned) so only the expected ChronoNode key can submit.
@@ -82,7 +85,8 @@
    `ALERT_WEBHOOK_URL` wired in production; see `monitoring/operations-monitor.md`), Dedi
    binary/glibc compatibility, and timelock `getMinDelay() >= 2 days`. `checkMainnetReadiness.js`
    checks only the timelock delay from this list. It does not run the other tools or check
-   monitoring/glibc; those outputs are required evidence. (The script fails closed on a short
+   monitoring/glibc; those outputs are required evidence, collected in
+   [`mainnet-evidence-pack.md`](mainnet-evidence-pack.md). (The script fails closed on a short
    timelock delay or a shared/exposed/zero submitter key.)
 10. **No mainnet deployment before all gates.** Testnet-only scripts refuse mainnet; the
     hub/vesting/legacy L2/exit-desk deploy scripts require the explicit post-gate
@@ -92,7 +96,8 @@
     `auditLiveAuthority.js`.
 
 See [`mainnet-launch-runbook.md`](mainnet-launch-runbook.md) for the ordered post-gate launch
-procedure and [`production-decision-register.md`](production-decision-register.md) for the
+procedure, [`mainnet-evidence-pack.md`](mainnet-evidence-pack.md) for the manual evidence
+template, and [`production-decision-register.md`](production-decision-register.md) for the
 external/custody/infrastructure decisions that must be resolved before launch.
 
 ## Evidence inputs and address overrides

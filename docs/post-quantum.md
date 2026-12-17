@@ -122,6 +122,11 @@ After the restart, `ss` shows `127.0.0.1:18080` and `127.0.0.1:18100`. `baals.re
 `/usr/local/bin/{baalsd,chrononode-cli}.bak-20261213-bind`. To roll back, remove the drop-ins, restore
 the backups and restart.
 
+**Addendum 2026-12-17:** `chrono.resurge.cc` now proxies `chrononode-resurge-api.service` on
+`127.0.0.1:18102` (the Resurgence Bitcoin index in `/var/lib/chrononode-resurge`), not the legacy
+`luckylode` API on `18100`; that legacy service remains bound to loopback for
+`chrono.baals.network`. The new service also has `CHRONONODE_API_HOST=127.0.0.1`.
+
 Record it in the ops runbook. If `ss` shows BaaLS on `18080` (`agents.md:127`) or the subgraph admin
 port reachable on a public interface rather than through Caddy or an SSH tunnel, fix that first — it
 outranks everything here.
@@ -293,12 +298,13 @@ is also the rollback, with no redeploy, because the registry only holds addresse
 `RewardDistributor.submitDormancyProof` is deactivated in code (`:487`) and its signature is `public
 view ... onlyRole(DORMANCY_ORACLE_ROLE)` (`:478-488`); a `view` function cannot mint, so removing the
 revert would not revive it — that needs a new implementation through the UUPS path (`:569`). The live
-non-EVM path is `LegacyClaimRegistry` (`docs/role-check.md:149-155`). The wizard calls
-`submitLegacyClaim` (`frontend/src/app/non-evm-claims/page.tsx:194`), which is
-`onlyRole(DORMANCY_ORACLE_ROLE)` (`contracts/LegacyClaimRegistry.sol:280`), so a retail wallet cannot
-succeed through that call today; the permissionless `submitTransferClaim` route (`:287-297`) is not used
-by the wizard at all. Decide which is the production route before building a verifier for it, because
-supporting both doubles the audit surface for no benefit.
+non-EVM path is `LegacyClaimRegistry` (`docs/role-check.md:149-155`). The wizard previously called
+`submitLegacyClaim` (in the pre-2026-12-17 revision of `frontend/src/app/non-evm-claims/page.tsx`), which is
+`onlyRole(DORMANCY_ORACLE_ROLE)` (`contracts/LegacyClaimRegistry.sol:280`), so a retail wallet could
+not succeed through that call. As of 2026-12-17 the wizard no longer sends it and shows the
+oracle/attestation limitation instead; `submitTransferClaim` (`:287-297`) is still not used by the
+wizard. (The permissionless zk route was removed with the dormancy bounty the same day.) Decide which is the production route before building a verifier for it,
+because supporting both doubles the audit surface for no benefit.
 
 ## 5. BaaLS attestation migration
 
@@ -399,9 +405,8 @@ document); #11 after #9 (an envelope the registry cannot verify is just more dat
 
 ## 7. Open questions
 
-1. Which route is production for non-EVM claims — the role-gated `submitLegacyClaim` the wizard calls
-   (`frontend/src/app/non-evm-claims/page.tsx:194`), or `submitTransferClaim`
-   (`contracts/LegacyClaimRegistry.sol:287-297`)?
+1. Which route is production for non-EVM claims — the role-gated `submitLegacyClaim`, the
+   permissionless `submitTransferClaim` (`contracts/LegacyClaimRegistry.sol:287-297`)?
 2. Does the oracle identity stay one key (`0x01DD…B6Bc`; the old `0x2016…a447` is retired), or become a threshold?
    A single ML-DSA key is still a single point of forgery if the host falls.
 3. Direct on-chain ML-DSA verification or a zk proof of it? Decides whether the work lands in the
