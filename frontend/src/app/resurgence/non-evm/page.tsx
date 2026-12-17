@@ -8,7 +8,7 @@ const CLAIM_TYPE_LABELS: Record<number, string> = {
   2: 'Burn Proof',
   3: 'Lock Proof',
   4: 'Signature Dormancy',
-  8: 'zkVM Dormancy',
+  8: 'zkVM Dormancy (retired)',
 };
 
 const CONFIDENCE_BADGES: Record<number, { label: string; color: string }> = {

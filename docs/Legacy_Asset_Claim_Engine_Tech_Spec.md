@@ -1,17 +1,16 @@
 # Resurgence Legacy Asset Claim Engine — Technical Specification
 
-> **Current implementation status (2026-12-14).** The LACE registry/controller is deployed on
-> Arbitrum Sepolia; attested claims are on and a **bounded zk v2 testnet canary** is on for Bitcoin
-> only (10-block threshold, 500 RESURGE fixed bounty, timelock-owned `SP1DormancyVerifierV2`).
-> DOGE and production thresholds remain off. The zk path is a
-> **checkpoint-anchored dormancy bounty**, not a trustless owner distribution: first valid claim
-> wins, fixed `zkRewardPerClaim`, no custody of the dormant assets. The public zk path is
-> `LegacyClaimRegistry.submitZkDormancyClaimV2` → `DormancyRewardController` → verifier; the direct
-> `RewardDistributor.verifyAndMint` path is role-unheld/deprecated. `dormancySeconds` and
-> `confidenceTier` are not security inputs; the block threshold is. See
-> [`zk-plan-v2.md`](zk-plan-v2.md), [`economics.md`](economics.md) §4.5 and
-> [`tokenomics-review.md`](tokenomics-review.md). The rest of this file is the original design
-> spec and may describe superseded flows.
+> **Current implementation status (2026-12-17).** The LACE registry/controller is deployed on
+> Arbitrum Sepolia and attested claims are on there. **The zk dormancy bounty is removed from the
+> code** (2026-12-17): claim type 8 (`ZkDormancyProof`) is retired and every entry point refuses it,
+> `submitZkDormancyClaim`/`V2`, `RewardDistributor.verifyAndMint` and the SP1 verifier contracts are
+> deleted, and their storage is kept only as deprecated slots for upgrade safety. The live testnet
+> still runs the old BTC zk canary until the timelock upgrades the proxies (see
+> [`testnet.md`](testnet.md)). LACE itself (owner-signed and attested claims, transfer/burn claims,
+> claim policies, quarantine and release, grandfathering) is unchanged. `dormancySeconds` and
+> `confidenceTier` are not security inputs. The rest of this file is the original design spec: every
+> zkVM / SP1 section below (mode 7, §12, §14.5, phase 4) describes the retired path and is kept only as
+> history.
 
 ---
 
@@ -318,7 +317,9 @@ This should be medium/low confidence unless cross-checked with multiple sources.
 
 ---
 
-### 4.7 Mode 7 — zkVM Dormancy Proof Claim
+### 4.7 Mode 7 — zkVM Dormancy Proof Claim (retired 2026-12-17)
+
+> Removed from the code with the zk dormancy bounty. Claim type 8 is refused by every entry point.
 
 For chains/evidence sets that can be converted into a deterministic proof input.
 
@@ -599,7 +600,7 @@ function setRewardController(address controller)
 > [!IMPORTANT]
 > `submitLegacyClaim` coexists alongside the existing `submitDormancyProof` function, which accepts individual parameters. A migration path is provided where existing dormancy proofs will be grandfathered, and new claims will use `submitLegacyClaim` targeting the `LegacyClaimRegistry`.
 >
-> `submitZkDormancyClaim` is the new endpoint for zkVM claims in the `LegacyClaimRegistry`. It acts as an upgrade path to the existing `verifyAndMint` function in `RewardDistributor`, which verified proof parameters and minted directly. In the new model, verification happens via `SP1DormancyVerifier` and registration happens in the `LegacyClaimRegistry`.
+> (Retired 2026-12-17: `submitZkDormancyClaim` and `verifyAndMint` were removed.) `submitZkDormancyClaim` was the endpoint for zkVM claims in the `LegacyClaimRegistry`. It acts as an upgrade path to the existing `verifyAndMint` function in `RewardDistributor`, which verified proof parameters and minted directly. In the new model, verification happens via `SP1DormancyVerifier` and registration happens in the `LegacyClaimRegistry`.
 
 > [!IMPORTANT]
 > **Cross-Chain Claim Flow**:
@@ -780,7 +781,9 @@ Use light adapter, public RPC, explorer API, or provider-specific historical API
 
 ---
 
-## 12. zkVM Integration
+## 12. zkVM Integration (retired 2026-12-17)
+
+> Historical. Resurgence no longer consumes ChronoNode's SP1 proofs or checkpoint feed.
 
 ### 12.1 Status
 
@@ -942,7 +945,7 @@ EVMSubmitter should support:
 8. Resurgence mints lower-tier reward.
 ```
 
-### 14.5 zkVM Claim
+### 14.5 zkVM Claim (retired 2026-12-17)
 
 ```text
 1. User enters address and target EVM wallet.
@@ -1380,7 +1383,7 @@ quarantined suspicious claim
 - Confidence score engine.
 ```
 
-### Phase 4 — SP1 zkVM Production Path
+### Phase 4 — SP1 zkVM Production Path (dropped 2026-12-17)
 
 ```text
 - Use real SP1 proofs for eligible chains.

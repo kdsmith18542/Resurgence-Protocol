@@ -18,10 +18,10 @@ In scope for the protocol/reporting program (see [`docs/audit-scope.md`](docs/au
 [`docs/audit-rfp.md`](docs/audit-rfp.md)):
 
 - Solidity contracts in this repository, including the UUPS hub, staking pools, reward minting,
-  claims/oracle and checkpoint-anchored zk v2 verifier/controller paths, governance/timelock, and
-  the exit desk.
-- The v2 off-chain path in the sibling ChronoNode and BaaLS repositories: SP1 guest/SMT, activity
-  index and checkpoint publisher, BaaLS checkpoint EIP-712/EIP-1271 signing and submitter logic.
+  claims/oracle paths (the Legacy Asset Claim Engine), governance/timelock, and the exit desk. The
+  zk dormancy bounty and its SP1 verifiers were removed on 2026-12-17 and are out of scope.
+- BaaLS attestation signing and submitter logic in the sibling BaaLS repository, where it affects
+  claims on the hub.
 - Deployment/authority configuration that affects the trust boundary.
 
 Out of scope: frontend UI, public subgraph indexing logic, third-party Safe contracts themselves,

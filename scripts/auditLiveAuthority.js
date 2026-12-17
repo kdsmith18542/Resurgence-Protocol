@@ -16,7 +16,6 @@
  *   CHAIN=arbitrum_sepolia RPC_URL=... node scripts/auditLiveAuthority.js
  *
  * Addresses come from the newest deployments/resurgence-deployment-manifest-*.json.
- * SP1DormancyVerifier is read from RewardDistributor.sp1DormancyVerifier().
  */
 
 const fs = require("fs");
@@ -47,7 +46,6 @@ const ACCESS_ABI = [
   "function balanceOf(address) view returns (uint256)",
   "function getVotes(address) view returns (uint256)",
   "function totalResurgeMinted() view returns (uint256)",
-  "function sp1DormancyVerifier() view returns (address)",
 ];
 
 function latestManifest() {
@@ -163,20 +161,6 @@ async function main() {
     if (await holds(c, role, DEPLOYER_EOA)) warn(`${label}.CANCELLER_ROLE held by deployer EOA (can cancel proposals)`);
     const user = process.env.USER_EOA || "0x99220419A29220ab0A2CDE25bF2C9ACBEddeEB1E";
     if (await holds(c, role, user)) warn(`${label}.CANCELLER_ROLE held by EOA ${user}`);
-  }
-
-  // SP1 verifier ownership: the owner can swap the verifier or program ID.
-  const rd = new ethers.Contract(byName.RewardDistributor, ACCESS_ABI, provider);
-  let verifierAddress;
-  try { verifierAddress = await rd.sp1DormancyVerifier(); } catch { /* older deployment */ }
-  if (verifierAddress && verifierAddress !== ethers.ZeroAddress) {
-    const v = new ethers.Contract(verifierAddress, ACCESS_ABI, provider);
-    const owner = await v.owner().catch(() => null);
-    if (!owner) warn(`SP1DormancyVerifier ${verifierAddress}: no owner() getter`);
-    else if (owner.toLowerCase() === timelock.toLowerCase()) pass(`SP1DormancyVerifier.owner → timelock`);
-    else fail(`SP1DormancyVerifier.owner is ${owner}, not the timelock`);
-  } else {
-    warn("RewardDistributor.sp1DormancyVerifier is unset or unreadable");
   }
 
   // Premint disclosure: the retired deployer must be empty; the bootstrap premint now sits in

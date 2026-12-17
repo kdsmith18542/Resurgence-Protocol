@@ -22,8 +22,8 @@ buying and burning RESURGE rather than to stakers.
   buy back and burn RESURGE could still be read as returning value to holders. A lawyer must
   answer whether it raises securities risk, and whether regular buybacks raise any
   market-conduct questions, before the desk is deployed anywhere with real money.
-- **Phase A of TODO.md.** CI must be green on `main`, and the zk program must send the new
-  proof fields added in PR #2.
+- **Phase A of TODO.md.** CI must be green on `main`. (The zk program item is gone: the zk
+  dormancy bounty was removed on 2026-12-17.)
 - **Audit.** The exit desk contracts, the BuybackBurner and the swap adapter are in scope for the
   Phase D audit. The price source gets its own review once it is written.
 - **No staking pool upgrade.** The pool change from PR #3 (per-wallet stake history for fee

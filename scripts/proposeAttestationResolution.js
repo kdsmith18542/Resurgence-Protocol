@@ -127,7 +127,7 @@ async function main() {
     const tx = await gov.castVoteWithReason(
       proposalId,
       1,
-      `Adopt ${RESOLUTION_ID}: zk v2 only; keep attested/relay paths closed (gate 8)`,
+      `Adopt ${RESOLUTION_ID}: no dormancy bounty; keep attested/relay paths closed (gate 8)`,
       { gasLimit }
     );
     await tx.wait();

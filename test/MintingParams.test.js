@@ -5,12 +5,12 @@ const { expect } = require("chai");
 //   - RewardDistributor.setRelayLimits: period <= 30 days, per-tx <= per-period (RewardDistributor.sol:318-319)
 //   - DormancyRewardController.mintReward: per-wallet <= per-chain <= global (DormancyRewardController.sol:291-299)
 //   - every disabled path must be disabled by the contract's own off switch, not by intention
+//   - the retired zk dormancy bounty has no settings left to switch back on
 // The test is dependency-free on purpose: chai only, no new packages, no deployment.
 const testnet = require("../scripts/minting/params.testnet.js");
 const mainnet = require("../scripts/minting/params.mainnet.js");
 
 const THIRTY_DAYS = 30 * 24 * 60 * 60;
-const CHAINS = ["bitcoin", "dogecoin"];
 const NETWORKS = [
   ["testnet", testnet],
   ["mainnet", mainnet],
@@ -38,13 +38,8 @@ function limits(params, prefix = "") {
     [`${prefix}maxRewardGlobalPerEpoch`]: params.maxRewardGlobalPerEpoch,
     [`${prefix}maxRelayMintPerTx`]: params.relay.maxRelayMintPerTx,
     [`${prefix}maxRelayMintPerPeriod`]: params.relay.maxRelayMintPerPeriod,
-    [`${prefix}sp1RewardAmount`]: params.sp1RewardAmount,
     [`${prefix}nonEvmRewardAmount`]: params.nonEvmRewardAmount,
   };
-  for (const chain of CHAINS) {
-    out[`${prefix}zkRewardPerClaim.${chain}`] = params.zkRewardPerClaim[chain];
-    out[`${prefix}minThresholdBlocks.${chain}`] = params.minThresholdBlocks[chain];
-  }
   return out;
 }
 
@@ -52,7 +47,6 @@ const AMOUNT_KEYS = [
   "maxRewardPerWalletPerEpoch",
   "maxRewardPerChainPerEpoch",
   "maxRewardGlobalPerEpoch",
-  "sp1RewardAmount",
   "nonEvmRewardAmount",
 ];
 
@@ -73,10 +67,21 @@ describe("Minting parameters", function () {
     expect(testnet.chainId).to.not.equal(mainnet.chainId);
   });
 
+  it("carries no settings for the retired zk dormancy bounty", function () {
+    const retired = ["zkRewardPerClaim", "minThresholdBlocks", "sp1RewardAmount", "zkDormancy", "sp1Direct", "sp1DormancyVerifier"];
+    for (const [name, params] of NETWORKS) {
+      for (const path of keyPaths(params)) {
+        for (const key of retired) {
+          check(!path.split(".").includes(key), `${name}.${path} belongs to the removed zk dormancy bounty`);
+        }
+      }
+    }
+  });
+
   it("declares explicit booleans and a rationale for every claim path", function () {
     for (const [name, params] of NETWORKS) {
       const paths = params.claimPaths;
-      for (const key of ["zkDormancy", "relay", "bridge", "sp1Direct"]) {
+      for (const key of ["relay", "bridge"]) {
         expect(typeof paths[key], `${name}.claimPaths.${key} must be a boolean`).to.equal("boolean");
       }
       expect(paths.rationale, `${name}.claimPaths.rationale`).to.be.a("string").and.not.equal("");
@@ -88,12 +93,6 @@ describe("Minting parameters", function () {
       it("uses bigint wei amounts and whole-second durations", function () {
         for (const key of AMOUNT_KEYS) {
           expect(typeof params[key], `${name}.${key}`).to.equal("bigint");
-        }
-        for (const chain of CHAINS) {
-          expect(typeof params.zkRewardPerClaim[chain], `${name}.zkRewardPerClaim.${chain}`).to.equal("bigint");
-          expect(Number.isInteger(params.minThresholdBlocks[chain]), `${name}.minThresholdBlocks.${chain}`).to.equal(
-            true
-          );
         }
         expect(Number.isInteger(params.epochDuration), `${name}.epochDuration`).to.equal(true);
         expect(Number.isInteger(params.relay.relayPeriodDuration), `${name}.relayPeriodDuration`).to.equal(true);
@@ -147,19 +146,6 @@ describe("Minting parameters", function () {
         }
       });
 
-      it("keeps zk claims unusable while the path is off", function () {
-        if (params.claimPaths.zkDormancy) return;
-        for (const chain of CHAINS) {
-          check(params.zkRewardPerClaim[chain] === 0n, `${name}.zkRewardPerClaim.${chain} must be 0 while zk is off`);
-          check(params.minThresholdBlocks[chain] === 0, `${name}.minThresholdBlocks.${chain} must be 0 while zk is off`);
-        }
-      });
-
-      it("keeps the direct SP1 path off", function () {
-        if (params.claimPaths.sp1Direct) return;
-        check(params.sp1RewardAmount === 0n, `${name}.sp1RewardAmount must be 0 while sp1Direct is off`);
-      });
-
       it("never revives the deactivated legacy dormancy path", function () {
         // submitDormancyProof always reverts (RewardDistributor.sol:478-488) and no live path reads
         // nonEvmRewardAmount (RewardDistributor.sol:109), so a non-zero value is always a mistake.
@@ -168,19 +154,10 @@ describe("Minting parameters", function () {
       });
 
       it("has positive amounts and thresholds for paths that are switched on", function () {
-        if (params.claimPaths.zkDormancy) {
-          for (const chain of CHAINS) {
-            check(params.zkRewardPerClaim[chain] > 0n, `${name}.zkRewardPerClaim.${chain} must be > 0 when enabled`);
-            check(params.minThresholdBlocks[chain] > 0, `${name}.minThresholdBlocks.${chain} must be > 0 when enabled`);
-          }
-        }
         if (params.claimPaths.relay) {
           check(params.relay.maxRelayMintPerTx > 0n, `${name}.relay.maxRelayMintPerTx must be > 0 when enabled`);
           check(params.relay.maxRelayMintPerPeriod > 0n, `${name}.relay.maxRelayMintPerPeriod must be > 0 when enabled`);
           check(params.relay.relayPeriodDuration > 0, `${name}.relay.relayPeriodDuration must be > 0 when enabled`);
-        }
-        if (params.claimPaths.sp1Direct) {
-          check(params.sp1RewardAmount > 0n, `${name}.sp1RewardAmount must be > 0 when enabled`);
         }
       });
 
@@ -190,14 +167,9 @@ describe("Minting parameters", function () {
         check(e.maxRewardPerWalletPerEpoch > 0n, `${name}.whenEnabled: per-wallet cap must be > 0`);
         check(e.maxRewardPerChainPerEpoch > 0n, `${name}.whenEnabled: per-chain cap must be > 0`);
         check(e.maxRewardGlobalPerEpoch > 0n, `${name}.whenEnabled: global cap must be > 0`);
-        for (const chain of CHAINS) {
-          check(e.zkRewardPerClaim[chain] > 0n, `${name}.whenEnabled.zkRewardPerClaim.${chain} must be > 0`);
-          check(e.minThresholdBlocks[chain] > 0, `${name}.whenEnabled.minThresholdBlocks.${chain} must be > 0`);
-        }
         check(e.relay.maxRelayMintPerTx > 0n, `${name}.whenEnabled: relay per-tx must be > 0`);
         check(e.relay.maxRelayMintPerPeriod > 0n, `${name}.whenEnabled: relay per-period must be > 0`);
         check(e.relay.relayPeriodDuration > 0, `${name}.whenEnabled: relay period must be > 0`);
-        check(e.sp1RewardAmount > 0n, `${name}.whenEnabled.sp1RewardAmount must be > 0`);
       });
     });
   }

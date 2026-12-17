@@ -3,12 +3,9 @@
  *
  * Calls, in one timelock batch:
  *   - RewardDistributor.authorizeStakingPool(controller)
- *   - RewardDistributor.setSP1DormancyVerifier(verifier)
- *   - RewardDistributor.setSP1RewardAmount(sp1Reward)
- *   - SP1DormancyVerifier.acceptOwnership()
- *   - SP1DormancyVerifier.setAuthorizedCaller(controller, true)
- *   - SP1DormancyVerifier.setAuthorizedCaller(distributor, true)
  *   - TimelockController.updateDelay(newDelay)
+ *
+ * The SP1 verifier steps were dropped with the zk dormancy bounty (2026-12-17).
  *
  * Usage:
  *   STEP=1 GOVERNANCE_ADDRESS=... ... npx hardhat run scripts/proposeNewTestnetWiring.js --network arbitrumSepolia
@@ -34,42 +31,24 @@ async function main() {
 
   const governanceAddress = env("GOVERNANCE_ADDRESS");
   const distributorAddress = env("REWARD_DISTRIBUTOR_ADDRESS");
-  const verifierAddress = env("VERIFIER_ADDRESS");
   const controllerAddress = env("CONTROLLER_ADDRESS");
   const timelockAddress = env("TIMELOCK_ADDRESS");
-  const sp1Reward = hre.ethers.parseEther(process.env.SP1_REWARD_AMOUNT || "0");
   const newDelay = BigInt(process.env.NEW_TIMELOCK_DELAY || "60");
 
   const governance = await hre.ethers.getContractAt("ResurgenceGovernance", governanceAddress, signer);
   const distributor = await hre.ethers.getContractAt("RewardDistributor", distributorAddress, signer);
-  const verifier = await hre.ethers.getContractAt("SP1DormancyVerifier", verifierAddress, signer);
   const timelock = await hre.ethers.getContractAt("ResurgenceTimelockController", timelockAddress, signer);
 
-  const targets = [
-    distributorAddress,
-    distributorAddress,
-    distributorAddress,
-    verifierAddress,
-    verifierAddress,
-    verifierAddress,
-    timelockAddress,
-  ];
+  const targets = [distributorAddress, timelockAddress];
   const values = targets.map(() => 0n);
   const calldatas = [
     distributor.interface.encodeFunctionData("authorizeStakingPool", [controllerAddress]),
-    distributor.interface.encodeFunctionData("setSP1DormancyVerifier", [verifierAddress]),
-    distributor.interface.encodeFunctionData("setSP1RewardAmount", [sp1Reward]),
-    verifier.interface.encodeFunctionData("acceptOwnership"),
-    verifier.interface.encodeFunctionData("setAuthorizedCaller", [controllerAddress, true]),
-    verifier.interface.encodeFunctionData("setAuthorizedCaller", [distributorAddress, true]),
     timelock.interface.encodeFunctionData("updateDelay", [newDelay]),
   ];
   const description = [
     "Wire fresh testnet LACE deployment",
     "",
     `Controller: ${controllerAddress}`,
-    `Verifier:   ${verifierAddress}`,
-    `SP1 reward: ${hre.ethers.formatEther(sp1Reward)} RESURGE (0 keeps the direct path off)`,
     `Timelock delay -> ${newDelay}s`,
   ].join("\n");
   const descHash = hre.ethers.id(description);
@@ -78,9 +57,6 @@ async function main() {
   log(`Governance ${governanceAddress}`);
 
   if (step === 1) {
-    if ((await verifier.pendingOwner()).toLowerCase() !== timelockAddress.toLowerCase()) {
-      throw new Error("verifier pendingOwner is not the timelock — transfer it first");
-    }
     const votes = await governance.getVotes(signer.address, (await governance.clock()) - 1n).catch(() => 0n);
     const threshold = await governance.proposalThreshold();
     log(`Votes ${hre.ethers.formatEther(votes)} / threshold ${hre.ethers.formatEther(threshold)}`);
@@ -123,8 +99,6 @@ async function main() {
       const receipt = await tx.wait();
       log(`Executed tx ${receipt.hash}`);
       log(`controller authorized: ${await distributor.authorizedStakingPools(controllerAddress)}`);
-      log(`distributor verifier: ${await distributor.sp1DormancyVerifier()}`);
-      log(`verifier owner: ${await verifier.owner()}`);
       log(`timelock delay: ${(await timelock.getMinDelay()).toString()}s`);
       return;
     }

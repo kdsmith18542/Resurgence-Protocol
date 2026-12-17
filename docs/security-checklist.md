@@ -19,8 +19,8 @@ Per the historical `docs/formaltech.md` Section VII and `rpbp.txt` Security Stra
 - [x] UUPS upgrade authorization restricted to Timelock
 
 > **Claim hardening (2026-12-16):** `LegacyClaimRegistry` and `DormancyRewardController` now expose
-> timelock-only `pause()`/`unpause()` entrypoints, and `_prepareZkClaim` enforces
-> `policy.maxRewardPerClaim` (fail closed) — fixed in commit `f302d7b` and upgraded on the testnet
+> timelock-only `pause()`/`unpause()` entrypoints, and the zk claim path enforced
+> `policy.maxRewardPerClaim` (fail closed; that path was removed on 2026-12-17 with the zk dormancy bounty) — fixed in commit `f302d7b` and upgraded on the testnet
 > canary via governance proposal `181759…25089` / execute `0xf57d7438…83f4`. Deep verification also
 > confirmed the remaining audit notes in `docs/audit-scope.md` §6 (retired-pool saturation nuance,
 > readiness script subset limits).
@@ -124,7 +124,7 @@ Run with Foundry `forge test --fuzz-runs 10000`:
 3. ConsenSys Diligence — DeFi protocol specialists
 
 ### Audit Scope
-- All contracts in `docs/audit-scope.md` §2 (core hub, claims/zk, exit desk)
+- All contracts in `docs/audit-scope.md` §2 (core hub, claims, exit desk)
 - Deployment scripts (role transfers, initialization)
 - Upgrade paths (UUPS proxy state preservation)
 - Cross-chain bridge contracts (when implemented)

@@ -4,11 +4,11 @@
   <img src="resurgencelogo.png" alt="Resurgence Protocol Logo" width="360" />
 </p>
 
-**Proof-of-Dormancy staking for abandoned ERC-20 tokens — plus a dormancy bounty for non-EVM wallets.**
+**Proof-of-Dormancy staking for abandoned ERC-20 tokens, plus attested claims for holders of legacy coins.**
 
-Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. The protocol also pays a fixed RESURGE **bounty** for proving that a non-EVM wallet has been dormant; the bounty is first-valid-claim-wins and does **not** transfer the dormant assets. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed through a time-locked DAO.
+Stake "dead coins" — tokens from failed or abandoned projects — and earn **RESURGE**, the protocol's native governance and rewards token. Holders of legacy coins on other chains (such as BTC or DOGE) can claim RESURGE through the Legacy Asset Claim Engine (LACE) by showing they control the coins, for example with an owner signature or a transfer to a vault. The protocol is fully on-chain, upgradeable via UUPS proxies, and governed through a time-locked DAO.
 
-> **Status:** Pre-audit. 682 Hardhat tests (2 pending) and 69 Foundry tests. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, launch tokenomics at 1x boost / 0.25 RESURGE/s bootstrap, and a bounded v2 zk testnet canary (BTC 10 blocks, 500 RESURGE, checkpoint/SMT-anchored). DOGE and production thresholds (`262,800` BTC / `2,628,000` DOGE) remain off pending the external audit and challenge/two-independent-indexer gates in [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md).
+> **Status:** Pre-audit. 618 Hardhat tests (2 pending) plus the Foundry fuzz suites. Arbitrum mainnet is the target hub chain. Do not deposit significant value until a professional audit is complete. The current Arbitrum Sepolia hub is a rehearsal: a 1M premint (990k vested), operator-controlled testnet governance, and launch tokenomics at 1x boost / 0.25 RESURGE/s bootstrap. The zk dormancy bounty was removed from the code on 2026-12-17; the testnet still runs its old canary until a timelock upgrade (see [`docs/testnet.md`](docs/testnet.md)). Remaining gates are in [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md).
 
 ---
 
@@ -107,7 +107,7 @@ npx hardhat run scripts/deployResurgenceProtocol.js --network localhost
 ## Testing
 
 ```bash
-# Run full suite (682 passing, 2 pending — fork tests gated; ~2min)
+# Run full suite (618 passing, 2 pending — fork tests gated; ~2min)
 npx hardhat test
 
 # Run with gas report
@@ -310,13 +310,13 @@ These are enforced in the contracts and covered by regression tests:
   `RoleGranted`/`RoleRevoked` logs and flags any EOA holding a privileged role that is not
   explicitly approved.
 
-### Dormancy bounty
+### Legacy-coin claims (no dormancy bounty)
 
-Non-EVM dormancy claims are a **bounty, not an owner distribution**: the first valid claim wins, the
-reward is a fixed RESURGE amount, and the claimant never receives the dormant wallet or its assets.
-The owner-signed `SignatureDormancyProof` (type 4) remains for owners who can sign. The UI/terms
-must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.md`](docs/economics.md)
-§4.5 and [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) §1.1.
+RESURGE is paid for legacy coins only to someone who controls them: the owner-signed
+`SignatureDormancyProof` (type 4), transfer and burn proofs, and attested claims under LACE policy.
+The earlier zk dormancy bounty (claim type 8, first valid claim wins, no proof of ownership) was
+removed on 2026-12-17 and the registry now refuses that claim type. The old plan is kept for
+history in [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md).
 
 **Audit status:** Pre-audit; engagement RFP ready at [`docs/audit-rfp.md`](docs/audit-rfp.md). See [`docs/audit-scope.md`](docs/audit-scope.md) for the full submission package including in-scope contracts, critical invariants, and known issues. Tokenomics review: [`docs/tokenomics-review.md`](docs/tokenomics-review.md).
 
@@ -334,14 +334,14 @@ must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.
 | [`docs/testnet.md`](docs/testnet.md) | The current Arbitrum Sepolia testnet: addresses, endpoints, verification commands and known gaps |
 | [`docs/post-quantum.md`](docs/post-quantum.md) | Post-quantum readiness: signature inventory, hybrid TLS/SSH, swappable verifiers, attestation migration |
 | [`docs/dns.md`](docs/dns.md) | Hostnames and A records for the consolidated deployment, and what must stay private |
-| [`docs/minting-parameters.md`](docs/minting-parameters.md) | Chosen minting limits, role decisions and the zk-program hand-off |
+| [`docs/minting-parameters.md`](docs/minting-parameters.md) | Chosen minting limits and role decisions |
 | [`docs/economics.md`](docs/economics.md) | Live testnet snapshot, emission schedule proposal, pool admission rules, launch bootstrap, fee disclosure |
 | [`docs/tokenomics-review.md`](docs/tokenomics-review.md) | Tokenomics soundness review: live supply/emissions, boost and native-rate findings, premint/governance gates |
-| [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) | Buildable zk v2 plan: checkpoint/SMT anchoring, bounty model, signer split, rollout gates |
+| [`docs/zk-plan-v2.md`](docs/zk-plan-v2.md) | Retired: the removed zk dormancy bounty plan, kept for history |
 | [`docs/mainnet-readiness.md`](docs/mainnet-readiness.md) | Fail-closed mainnet gates: audit, challenge/two indexers, EIP-1271 Safe, thresholds, tokenomics, vesting |
 | [`docs/production-decision-register.md`](docs/production-decision-register.md) | External/custody/infrastructure decisions still required before mainnet launch |
 | [`docs/attestation-submitter-design.md`](docs/attestation-submitter-design.md) | Work-plan-3 design note for the attested claim path and separate submitter |
-| [`docs/zk-anchoring.md`](docs/zk-anchoring.md) | Background: why v1 zk is unsafe and why v2 uses a signed checkpoint |
+| [`docs/zk-anchoring.md`](docs/zk-anchoring.md) | Retired: background for the removed zk dormancy bounty |
 | [`docs/exit-desk.md`](docs/exit-desk.md) | Exit desk design, safety properties and deployment order |
 | [`docs/exit-desk-review.md`](docs/exit-desk-review.md) | Independent exit desk review: findings, dispositions, what was verified |
 | [`docs/contract-reviews.md`](docs/contract-reviews.md) | Pre-audit reviews of the pools, minting and claims contracts: findings and dispositions |
@@ -349,7 +349,7 @@ must say “Dormancy bounty — first valid claim wins”; see [`docs/economics.
 | [`docs/security-checklist.md`](docs/security-checklist.md) | Pre-audit self-review checklist |
 | [`docs/formaltech.md`](docs/formaltech.md) | Historical formal design note (earlier global-emission architecture) |
 | [`docs/cross-chain.md`](docs/cross-chain.md) | Cross-chain architecture and the testnet-only Base Sepolia receiver/spoke rehearsal (mainnet spokes off pending audit) |
-| [`docs/Legacy_Asset_Claim_Engine_Tech_Spec.md`](docs/Legacy_Asset_Claim_Engine_Tech_Spec.md) | Historical LACE design spec; current zk bounty plan is in `docs/zk-plan-v2.md` |
+| [`docs/Legacy_Asset_Claim_Engine_Tech_Spec.md`](docs/Legacy_Asset_Claim_Engine_Tech_Spec.md) | Historical LACE design spec (claim type 8, the zk bounty, is retired) |
 | [`plan.md`](plan.md) | Historical development roadmap; current status is in `TODO.md` |
 
 ---

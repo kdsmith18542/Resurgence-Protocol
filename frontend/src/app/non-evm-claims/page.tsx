@@ -8,8 +8,8 @@ import { getContractAddress } from '@/lib/contracts';
 import { requestWalletConnect } from '@/lib/walletPrompt';
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6;
-type PathMode = 'erc20' | 'active_native' | 'frozen_sig_zk';
-type ClaimMode = 'transfer' | 'burn' | 'signature' | 'zkvm' | 'lock';
+type PathMode = 'erc20' | 'active_native' | 'frozen_sig';
+type ClaimMode = 'transfer' | 'burn' | 'signature' | 'lock';
 type LegacyChain = 'btc' | 'doge';
 type ClaimStatus = 'idle' | 'ingesting' | 'attesting' | 'minting' | 'completed';
 
@@ -18,9 +18,6 @@ function getConfidenceBadge(claimMode: ClaimMode | null, confidenceScore: number
   
   if (claimMode === 'transfer' || claimMode === 'burn' || claimMode === 'lock') {
     return { label: 'Strong — Transfer/Burn/Lock Backed', color: 'bg-emerald-950/80 border-emerald-800/80 text-emerald-400' };
-  }
-  if (claimMode === 'zkvm') {
-    return { label: 'Strong — zkVM Verified', color: 'bg-emerald-950/80 border-emerald-800/80 text-emerald-400' };
   }
   if (claimMode === 'signature') {
     if (confidenceScore >= 70) {
@@ -48,8 +45,6 @@ export default function NonEvmClaimsPage() {
   const [legacyAddress, setLegacyAddress] = useState('');
   const [claimStatus, setClaimStatus] = useState<ClaimStatus>('idle');
   const [confidenceScore, setConfidenceScore] = useState<number | null>(null);
-  const [zkvmProgress, setZkvmProgress] = useState(0);
-  const [isZkvmGenerating, setIsZkvmGenerating] = useState(false);
   const [dormantYears, setDormantYears] = useState(3);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -93,7 +88,7 @@ export default function NonEvmClaimsPage() {
       setClaimStatus('attesting');
       // Confidence is determined by claim mode, not random
       const modeScore: Record<string, number> = {
-        transfer: 99, burn: 99, lock: 97, zkvm: 95, signature: 72,
+        transfer: 99, burn: 99, lock: 97, signature: 72,
       };
       setConfidenceScore(claimMode ? (modeScore[claimMode] ?? 70) : 70);
     }
@@ -166,7 +161,6 @@ export default function NonEvmClaimsPage() {
     burn: 2,
     lock: 3,
     signature: 4,
-    zkvm: 8,
   };
 
   const confidenceTierMap: Record<NonNullable<ClaimMode>, number> = {
@@ -174,7 +168,6 @@ export default function NonEvmClaimsPage() {
     burn: 1,
     lock: 1,
     signature: 4,
-    zkvm: 2,
   };
 
   const handleSubmitClaim = () => {
@@ -214,39 +207,6 @@ export default function NonEvmClaimsPage() {
     });
   };
 
-  // zkVM proof generation — calls ChronoNode REST if available, otherwise shows progress UI only
-  const CHRONONODE_URL = (process.env.NEXT_PUBLIC_CHRONONODE_URL || '').replace(/\/$/, '');
-  const handleGenerateZkvmProof = async () => {
-    setIsZkvmGenerating(true);
-    setZkvmProgress(0);
-    setTxHash('');
-
-    // Animate progress while waiting for proof
-    const tick = setInterval(() => {
-      setZkvmProgress((prev) => Math.min(prev + 8, 90));
-    }, 350);
-
-    try {
-      if (CHRONONODE_URL && legacyAddress && selectedChain) {
-        const chainId = selectedChain === 'btc' ? 'bitcoin-light' : 'dogecoin';
-        // Live ChronoNode by default; ?mock=true is appended ONLY in explicit demo mode.
-        const params = new URLSearchParams({ chain: chainId });
-        if (isDemo) params.set('mock', 'true');
-        const res = await fetch(`${CHRONONODE_URL}/v1/proofs/${encodeURIComponent(legacyAddress)}/sp1?${params}`);
-        if (res.ok) {
-          const data = await res.json();
-          setTxHash(data.zk_proof || data.proof_hash || data.storage_pointer || '');
-        }
-      }
-    } catch {
-      // ChronoNode offline — leave txHash blank, user can still proceed
-    } finally {
-      clearInterval(tick);
-      setZkvmProgress(100);
-      setIsZkvmGenerating(false);
-    }
-  };
-
   // Reset wizard
   const handleReset = () => {
     setPathMode(null);
@@ -257,8 +217,6 @@ export default function NonEvmClaimsPage() {
     setLegacyAddress('');
     setClaimStatus('idle');
     setConfidenceScore(null);
-    setZkvmProgress(0);
-    setIsZkvmGenerating(false);
     setSubmitError(null);
     setDormantYears(3);
     setStep(2);
@@ -268,12 +226,12 @@ export default function NonEvmClaimsPage() {
     <div className="max-w-4xl mx-auto">
       <div className="text-center mb-8">
         <h1 className="text-3xl font-semibold mb-2">
-          Dormancy bounty — first valid claim wins
+          Claim RESURGE for your Bitcoin or Dogecoin
         </h1>
         <p className="text-gray-400 max-w-xl mx-auto text-sm sm:text-base">
-          Anyone can submit a valid proof that a Bitcoin or Dogecoin wallet has been dormant. The first
-          valid claim receives a fixed RESURGE bounty. Claiming never transfers the dormant coins, their
-          custody, or ownership — those stay where they are.
+          Claims pay only the person who controls the coins: you send them to the vault, burn them, lock
+          them, or sign a challenge with the wallet&apos;s own key. Showing that someone else&apos;s wallet
+          has gone quiet earns nothing.
         </p>
         {isDemo && (
           <div className="mt-4 inline-block bg-amber-500/15 border border-amber-500/60 text-amber-300 text-xs font-bold tracking-widest uppercase px-4 py-2 rounded-xl" role="alert">
@@ -372,14 +330,14 @@ export default function NonEvmClaimsPage() {
               {/* Path 3: Frozen/Dormant Legacy Chains */}
               <div className="bg-gradient-to-br from-cyan-950/20 to-emerald-950/20 hover:from-cyan-950/30 hover:to-emerald-950/30 border border-cyan-900/40 hover:border-cyan-500/50 rounded-2xl p-6 flex flex-col justify-between transition-all duration-300 group">
                 <div>
-                  <h3 className="text-lg font-bold text-ink mb-2 group-hover:text-cyan-400 transition-colors">Signature / zkVM</h3>
+                  <h3 className="text-lg font-bold text-ink mb-2 group-hover:text-cyan-400 transition-colors">Owner signature</h3>
                   <p className="text-xs text-gray-400 leading-relaxed mb-6">
-                    Prove a frozen-chain address has been dormant via an owner-signed challenge (type 4) or a v2 checkpoint/SMT zkVM dormancy proof. The bounty pays RESURGE; it never transfers the dormant coins.
+                    Prove you control a dormant Bitcoin or Dogecoin address by signing a challenge with its key. Your coins stay where they are.
                   </p>
                 </div>
                 <button
                   onClick={() => {
-                    setPathMode('frozen_sig_zk');
+                    setPathMode('frozen_sig');
                     setStep(3);
                   }}
                   className="w-full bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-ink border border-cyan-500/30 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all"
@@ -475,13 +433,6 @@ export default function NonEvmClaimsPage() {
                     <div className="text-xs text-gray-400 mt-1">Provide off-chain signature challenge response proving ownership of address. No transaction fee.</div>
                   </button>
 
-                  <button
-                    onClick={() => { setClaimMode('zkvm'); setStep(5); }}
-                    className="bg-gray-900/40 hover:bg-cyan-950/20 border border-gray-700 hover:border-cyan-500/60 rounded-2xl p-5 text-left transition-all group"
-                  >
-                    <div className="font-semibold text-ink group-hover:text-cyan-400 transition-colors">zkVM Dormancy Proof</div>
-                    <div className="text-xs text-gray-400 mt-1">Generate a cryptographic SP1 zkVM proof of dormancy. High confidence tier.</div>
-                  </button>
                 </>
               )}
             </div>
@@ -500,15 +451,12 @@ export default function NonEvmClaimsPage() {
           <div>
             <h2 className="text-xl font-bold mb-2 text-ink">
               {claimMode === 'signature' ? 'Signature Challenge Details' :
-               claimMode === 'zkvm' ? 'SP1 zkVM Proof Generation' :
                claimMode === 'lock' ? 'Lock Proof Transaction Details' :
                'Submit Claim Evidence'}
             </h2>
             <p className="text-sm text-gray-400 mb-6 font-sans">
               {claimMode === 'signature'
                 ? 'Sign the challenge message using your legacy private key.'
-                : claimMode === 'zkvm'
-                ? 'Generate a zero-knowledge proof verifying that your legacy wallet has not had outbound transfers.'
                 : claimMode === 'lock'
                 ? 'Provide the lock script transaction details.'
                 : 'Send your legacy coins to the destination below and enter the transaction hash.'}
@@ -568,59 +516,6 @@ export default function NonEvmClaimsPage() {
                       className="w-full bg-gray-950 border border-gray-700 focus:border-blue-500 rounded-xl p-3 text-sm font-mono text-ink focus:outline-none resize-none focus:ring-1 focus:ring-blue-500"
                     />
                   </div>
-                </>
-              ) : claimMode === 'zkvm' ? (
-                <>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Legacy Wallet Address</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
-                      value={legacyAddress}
-                      onChange={(e) => setLegacyAddress(e.target.value)}
-                      className="w-full bg-gray-950 border border-gray-700 focus:border-cyan-500 rounded-xl p-3 text-sm font-mono text-ink focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    />
-                  </div>
-                  
-                  {isZkvmGenerating ? (
-                    <div className="bg-cyan-950/20 border border-cyan-800/40 rounded-xl p-5">
-                      <div className="flex items-center justify-between text-xs text-cyan-400 font-semibold mb-2">
-                        <span>Generating SP1 Groth16 Proof...</span>
-                        <span>{zkvmProgress}%</span>
-                      </div>
-                      <div className="w-full bg-gray-900 rounded-full h-2 overflow-hidden">
-                        <div 
-                          className="bg-gradient-to-r from-cyan-500 to-blue-500 h-2 rounded-full transition-all duration-300"
-                          style={{ width: `${zkvmProgress}%` }}
-                        />
-                      </div>
-                      <p className="text-[10px] text-gray-500 mt-2">
-                        Running DormancyCalculator inside the SP1 guest program. Cross-checking transaction indexers...
-                      </p>
-                    </div>
-                  ) : txHash ? (
-                    <div className="bg-emerald-950/20 border border-emerald-800/40 rounded-xl p-4 flex items-center justify-between">
-                      <div>
-                        <div className="text-xs text-emerald-400 font-semibold">zkVM Proof Generated!</div>
-                        <div className="text-[10px] font-mono text-gray-400 mt-1 truncate max-w-md">{txHash}</div>
-                      </div>
-                      <button 
-                        onClick={handleGenerateZkvmProof}
-                        className="bg-gray-800 hover:bg-gray-700 text-ink text-xs px-3 py-1.5 rounded-lg border border-gray-700"
-                      >
-                        Regenerate
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!legacyAddress}
-                      onClick={handleGenerateZkvmProof}
-                      className="w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl text-sm transition-all shadow-md shadow-cyan-600/10"
-                    >
-                      Generate zkVM Proof (SP1)
-                    </button>
-                  )}
                 </>
               ) : claimMode === 'lock' ? (
                 <>
@@ -713,8 +608,7 @@ export default function NonEvmClaimsPage() {
                 onClick={handleSubmitClaim}
                 disabled={
                   isWritePending ||
-                  (claimMode === 'zkvm' ? !legacyAddress || !txHash :
-                   claimMode === 'signature' ? !legacyAddress || !sigChallengeResponse :
+                  (claimMode === 'signature' ? !legacyAddress || !sigChallengeResponse :
                    !txHash || !legacyAddress)
                 }
                 className="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white py-3 rounded-xl font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed text-center"
@@ -733,15 +627,7 @@ export default function NonEvmClaimsPage() {
             {/* Status Timeline */}
             <div className="max-w-md mx-auto space-y-4 relative before:absolute before:left-4 before:top-2 before:bottom-2 before:w-[2px] before:bg-gray-700">
               {(() => {
-                const timelineSteps = claimMode === 'zkvm' ? [
-                  'Address submitted',
-                  'zkVM guest simulator initialized',
-                  'Generating SP1 Groth16 proof',
-                  'Verifying checkpoint/SMT proof via SP1DormancyVerifierV2 on Arbitrum Sepolia',
-                  'BaaLS attestation stored',
-                  'EVM submitter relay sent',
-                  'RESURGE minted successfully'
-                ] : claimMode === 'signature' ? [
+                const timelineSteps = claimMode === 'signature' ? [
                   'Signature response submitted',
                   'Verifying ed25519 signature',
                   'Scanning transaction history for activity',

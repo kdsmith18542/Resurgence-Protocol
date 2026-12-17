@@ -14,13 +14,13 @@ const CLAIM_TYPE_LABELS: Record<number, string> = {
   5: 'Public RPC Evidence',
   6: 'Explorer Evidence',
   7: 'Multi-Source Evidence',
-  8: 'zkVM Dormancy',
+  8: 'zkVM Dormancy (retired)',
   9: 'Manual Review',
 };
 
 const CONFIDENCE_BADGES: Record<number, { label: string; color: string; description: string }> = {
   1: { label: 'Tier A — Burn Proof', color: 'bg-red-900/40 text-red-400 border-red-700', description: 'Strongest ownership proof. Irreversible sacrifice.' },
-  2: { label: 'Tier B — zkVM Verified', color: 'bg-cyan-900/40 text-cyan-400 border-cyan-700', description: 'Cryptographic dormancy proof via SP1 Groth16.' },
+  2: { label: 'Tier B — zkVM Verified (retired)', color: 'bg-cyan-900/40 text-cyan-400 border-cyan-700', description: 'Used only by the removed zk dormancy bounty.' },
   3: { label: 'Tier C — Full/Light Node', color: 'bg-blue-900/40 text-blue-400 border-blue-700', description: 'Strong ownership and chain evidence.' },
   4: { label: 'Tier D — Public RPC', color: 'bg-yellow-900/40 text-yellow-400 border-yellow-700', description: 'Medium trust via public RPC endpoints.' },
   5: { label: 'Tier E — Explorer', color: 'bg-orange-900/40 text-orange-400 border-orange-700', description: 'Lower trust via official explorer API.' },

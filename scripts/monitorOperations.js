@@ -2,47 +2,31 @@
 "use strict";
 
 /**
- * monitorOperations.js — read-only checkpoint-freshness and minted-amount monitor.
+ * monitorOperations.js — read-only minted-amount and token-supply monitor.
  *
  * Usage:
- *   RPC_URL=https://arbitrum-sepolia-rpc.publicnode.com \
- *   BAALS_URL=http://127.0.0.1:18080 \
- *   node scripts/monitorOperations.js
+ *   RPC_URL=https://arbitrum-sepolia-rpc.publicnode.com node scripts/monitorOperations.js
  *
  * Exit 0 healthy, 1 alert(s), 2 configuration error. Set ALERT_WEBHOOK_URL to POST alerts.
  * Optional env:
- *   CHAIN=bitcoin, CHECKPOINT_FRESHNESS_WARN_SECONDS=600,
- *   MAX_CHECKPOINT_AGE_CEILING_SECONDS=900, MIN_NONCE_LAG=3,
- *   EXPECTED_VERIFIER_OWNER=<timelock>, MINTED_CAP_WARN_BPS=8000,
- *   MINTED_DELTA_WARN_WEI=<wei>, EXPECTED_PREMINT_WEI=<wei>, MONITOR_STATE_FILE=<path>,
- *   TOKEN_ADDRESS / DISTRIBUTOR_ADDRESS / NATIVE_POOL_ADDRESS / DORMANCY_CONTROLLER_ADDRESS,
- *   V2_VERIFIER_ADDRESS (defaults come from the newest deployment manifest).
+ *   MINTED_CAP_WARN_BPS=8000, MINTED_DELTA_WARN_WEI=<wei>, EXPECTED_PREMINT_WEI=<wei>,
+ *   MONITOR_STATE_FILE=<path>,
+ *   TOKEN_ADDRESS / DISTRIBUTOR_ADDRESS / NATIVE_POOL_ADDRESS / DORMANCY_CONTROLLER_ADDRESS.
+ *
+ * The checkpoint-feed checks were removed with the zk dormancy bounty (2026-12-17).
  */
 
 const fs = require("fs");
 const path = require("path");
 const { ethers } = require("ethers");
-const {
-  chainIdWord,
-  checkpointDomain,
-  buildEvidenceEntry,
-} = require("./lib/indexerEvidence");
 const { evaluateMonitorSnapshot, toBigInt } = require("./lib/operationsMonitor");
 
-const ROOT = path.resolve(__dirname, "..");
 const DEFAULTS = {
   token: "0x235dc81977E6293e0F4a5A57E7f52bE064c9397c",
   distributor: "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8",
   nativePool: "0xe0bD7c128E875fdE3B6c72C1cdC8f194feeF6018",
   dormancyController: "0x381866a63B43918B968ddF2F659abbe9c72919aB",
 };
-
-function latestVerifierManifest() {
-  const dir = path.join(ROOT, "deployments");
-  const files = fs.readdirSync(dir).filter((f) => /^zk-verifier-v2-.*\.json$/.test(f)).sort();
-  if (!files.length) throw new Error("no deployments/zk-verifier-v2-*.json manifest");
-  return JSON.parse(fs.readFileSync(path.join(dir, files[files.length - 1]), "utf8"));
-}
 
 function readState(file) {
   if (!file || !fs.existsSync(file)) return {};
@@ -81,11 +65,6 @@ async function main() {
     console.error("monitorOperations: set RPC_URL");
     process.exit(2);
   }
-  const chain = process.env.CHAIN || "bitcoin";
-  const baalsUrl = (process.env.BAALS_URL || "http://127.0.0.1:18080").replace(/\/+$/, "");
-  const checkpointUrl = process.env.CHECKPOINT_URL
-    || `${baalsUrl}/api/v1/oracle/checkpoint/latest/${encodeURIComponent(chain)}`;
-  const manifest = latestVerifierManifest();
   const provider = new ethers.JsonRpcProvider(rpc);
   const net = await provider.getNetwork();
 
@@ -93,19 +72,7 @@ async function main() {
   const distributorAddr = process.env.DISTRIBUTOR_ADDRESS || DEFAULTS.distributor;
   const poolAddr = process.env.NATIVE_POOL_ADDRESS || DEFAULTS.nativePool;
   const controllerAddr = process.env.DORMANCY_CONTROLLER_ADDRESS || DEFAULTS.dormancyController;
-  const verifierAddr = process.env.V2_VERIFIER_ADDRESS || manifest.sp1DormancyVerifierV2;
 
-  const verifier = new ethers.Contract(
-    verifierAddr,
-    [
-      "function checkpointSigner() view returns (address)",
-      "function latestNonce(bytes32) view returns (uint64)",
-      "function nonceLag() view returns (uint64)",
-      "function maxCheckpointAge() view returns (uint64)",
-      "function owner() view returns (address)",
-    ],
-    provider
-  );
   const distributor = new ethers.Contract(
     distributorAddr,
     ["function totalResurgeMinted() view returns (uint256)", "function maxMintSupply() view returns (uint256)"],
@@ -141,15 +108,9 @@ async function main() {
     provider
   );
 
-  const [expectedSigner, onchainLatestNonce, nonceLag, maxCheckpointAge, verifierOwner,
-    totalResurgeMinted, maxMintSupply, totalSupply, cap, initialCap, totalBurned,
+  const [totalResurgeMinted, maxMintSupply, totalSupply, cap, initialCap, totalBurned,
     rewardRatePerSecond, maxBoostBps, totalStakedSupply, epochDuration,
     walletCap, chainCap, globalCap] = await Promise.all([
-    verifier.checkpointSigner(),
-    verifier.latestNonce(chainIdWord(chain)),
-    verifier.nonceLag(),
-    verifier.maxCheckpointAge(),
-    verifier.owner(),
     distributor.totalResurgeMinted(),
     distributor.maxMintSupply(),
     token.totalSupply(),
@@ -165,62 +126,10 @@ async function main() {
     controller.maxRewardGlobalPerEpoch().catch(() => null),
   ]);
 
-  let entry = null;
-  let feedError = null;
-  try {
-    const domain = checkpointDomain(net.chainId, verifierAddr);
-    entry = await buildEvidenceEntry({
-      operator: "self-monitor",
-      location: checkpointUrl,
-      expectedSigner,
-      domain,
-      provider,
-    });
-  } catch (e) {
-    feedError = e.message;
-  }
-
-  let signerSafeThreshold = null;
-  let signerSafeOwnerCount = null;
-  try {
-    const signerCode =
-      expectedSigner && expectedSigner.toLowerCase() !== ethers.ZeroAddress.toLowerCase()
-        ? await provider.getCode(expectedSigner).catch(() => "0x")
-        : "0x";
-    if (signerCode && signerCode !== "0x") {
-      const safe = new ethers.Contract(
-        expectedSigner,
-        [
-          "function getThreshold() view returns (uint256)",
-          "function getOwners() view returns (address[])",
-        ],
-        provider
-      );
-      const [threshold, owners] = await Promise.all([
-        safe.getThreshold().catch(() => null),
-        safe.getOwners().catch(() => null),
-      ]);
-      if (threshold !== null) signerSafeThreshold = threshold.toString();
-      if (owners !== null) signerSafeOwnerCount = owners.length.toString();
-    }
-  } catch {
-    // Leave null fields so the pure evaluator fails closed with CHECKPOINT_SIGNER_NOT_SAFE.
-  }
-
   const stateFile = process.env.MONITOR_STATE_FILE || null;
   const state = readState(stateFile);
   const snapshot = {
     nowSeconds: Math.floor(Date.now() / 1000),
-    error: feedError,
-    checkpoint: entry,
-    expectedSigner,
-    verifierOwner: verifierOwner ?? null,
-    expectedVerifierOwner: process.env.EXPECTED_VERIFIER_OWNER || null,
-    signerSafeThreshold,
-    signerSafeOwnerCount,
-    onchainLatestNonce: onchainLatestNonce.toString(),
-    nonceLag: nonceLag.toString(),
-    maxCheckpointAge: maxCheckpointAge.toString(),
     previousTotalResurgeMinted: state.totalResurgeMinted ?? null,
     distributor: {
       totalResurgeMinted: totalResurgeMinted.toString(),
@@ -235,9 +144,6 @@ async function main() {
     premintWei: process.env.EXPECTED_PREMINT_WEI || null,
   };
   const thresholds = {
-    checkpointFreshnessWarnSeconds: Number(process.env.CHECKPOINT_FRESHNESS_WARN_SECONDS || 600),
-    maxCheckpointAgeCeilingSeconds: Number(process.env.MAX_CHECKPOINT_AGE_CEILING_SECONDS || 900),
-    minNonceLag: Number(process.env.MIN_NONCE_LAG || 3),
     mintedCapWarnBps: Number(process.env.MINTED_CAP_WARN_BPS || 8000),
     mintedDeltaWarnWei: toBigInt(process.env.MINTED_DELTA_WARN_WEI, null),
     expectedPremintWei: toBigInt(process.env.EXPECTED_PREMINT_WEI, ethers.parseEther("1000000")),
@@ -246,29 +152,6 @@ async function main() {
   const observed = {
     generated_at_utc: new Date().toISOString(),
     chainId: Number(net.chainId),
-    chain,
-    verifier: verifierAddr,
-    verifierOwner,
-    expectedSigner,
-    checkpointUrl,
-    onchainLatestNonce: onchainLatestNonce.toString(),
-    nonceLag: nonceLag.toString(),
-    maxCheckpointAge: maxCheckpointAge.toString(),
-    checkpointSignerSafe: {
-      threshold: signerSafeThreshold,
-      owners: signerSafeOwnerCount,
-    },
-    checkpoint: entry && {
-      nonce: entry.nonce,
-      checkpoint_time: entry.checkpoint_time,
-      tip_height: entry.tip_height,
-      indexed_from_height: entry.indexed_from_height,
-      indexed_height: entry.indexed_height,
-      activity_root: entry.activity_root,
-      signer: entry.signer,
-      signature_type: entry.signature_type,
-      verified: entry.verified,
-    },
     minted: {
       totalResurgeMinted: totalResurgeMinted.toString(),
       maxMintSupply: maxMintSupply.toString(),
@@ -293,8 +176,6 @@ async function main() {
     writeState(stateFile, {
       updated_at_utc: new Date().toISOString(),
       totalResurgeMinted: totalResurgeMinted.toString(),
-      checkpointNonce: entry ? entry.nonce : state.checkpointNonce ?? null,
-      checkpointTime: entry ? entry.checkpoint_time : state.checkpointTime ?? null,
     });
   }
 
@@ -304,15 +185,13 @@ async function main() {
   if (result.alerts.length) {
     await sendWebhook(process.env.ALERT_WEBHOOK_URL, {
       source: "resurgence-operations-monitor",
-      chain,
       chainId: Number(net.chainId),
       alerts: result.alerts,
-      checkpoint: observed.checkpoint,
       minted: observed.minted,
     });
     process.exit(1);
   }
-  console.log(`monitorOperations: HEALTHY (${observed.chain} checkpoint age ${result.info.checkpointAgeSeconds ?? "?"}s, minted ${result.info.mintedCapBps ?? "?"} bps of cap)`);
+  console.log(`monitorOperations: HEALTHY (minted ${result.info.mintedCapBps ?? "?"} bps of cap)`);
 }
 
 main().catch((err) => {

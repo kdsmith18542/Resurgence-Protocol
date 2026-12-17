@@ -3,6 +3,13 @@
 > **This is a plan for the application and key surfaces.** No application code in this repository
 > implements a post-quantum signature verifier today. Host-level hybrid PQ SSH and PQ TLS are live
 > on Dedi (see §3), and both APIs are loopback-bound behind Caddy.
+>
+> **Update 2026-12-17:** the zk dormancy bounty, and with it the SP1 Groth16 verification path
+> (surface #4, roadmap rows 7 and 15), was removed from the contracts. Groth16 over BN254 is not
+> post-quantum safe, so this removes a classical-only proof surface rather than weakening any PQ
+> work. The PQ attestation-verifier plan in §4 is unchanged; where §4 describes the SP1 verifier
+> as the existing swappable-address pattern, a new router would now be added fresh. Source line
+> references in this document predate the removal.
 
 Covers the open item in `TODO.md:116` ("hybrid post-quantum TLS and SSH on the frontend and servers,
 swappable signature verifiers, a migration path for BaaLS attestations"). Current behaviour is cited
@@ -20,7 +27,7 @@ Signer identities are from `docs/role-check.md` (live testnet reads), not assume
 | 1 | EIP-712 transfer-claim attestation, secp256k1 | `contracts/LegacyClaimRegistry.sol:356-359`; typehash `:30-32`; domain `:33-37`, `:348-352`; recovery `:374` | A whole `LegacyClaim` incl. `rewardAmount`, with `deadline` (`:362-364`, `:372`). Signer must hold `DORMANCY_ORACLE_ROLE` (`:375`); on testnet that is the rotated BaaLS EVMSubmitter EOA `0x01DD…B6Bc`, which holds the registry role; the old `0x2016…a447` key was exposed and is retired (`docs/role-check.md` §Key rotation). Submission is permissionless (`:287-297`), so the signature *is* the authority | Mint without dormancy. Capped by policy and auto-quarantine above `maxRewardPerClaim` (`:323-324`), campaign budget (`:381-387`), controller epoch caps (`contracts/DormancyRewardController.sol:295-302`) | **Forgery-now.** No store-now value: claims are public on-chain (`:144`) |
 | 2 | ChronoNode ed25519 fields | `contracts/RewardDistributor.sol:478-488` (`signerPubkey` `:484`, `signature` `:485`) | Nothing. NatSpec: stored "for audit but access control is via msg.sender role" (`:468-469`); reverts unconditionally (`:487`) and is declared `view` (`:486`), so it cannot mint even without the revert | Nothing — dead path. Callers pass `ZeroHash` / `"0x"` (`scripts/liveNonEvmProof.js:100-101`) | None |
 | 3 | BaaLS attestation blob, live path | `contracts/LegacyClaimRegistry.sol:279` — `bytes calldata /* baalsAttestation */`, discarded; trust is the caller role at `:280` | Nothing on-chain. No on-chain attestation envelope exists today | Nothing to forge here; forged off-chain attestation still needs an oracle-role key | None — this is the gap §5 fills |
-| 4 | SP1 Groth16 proof verification | `contracts/interfaces/ISP1DormancyVerifier.sol:9-19`; address `contracts/RewardDistributor.sol:112`, set `:546-549`, called `:520`; controller resolves live `contracts/DormancyRewardController.sol:263`, calls `:266` | One dormancy claim per `(chainId, wallet)` (`contracts/SP1Verifier.sol:171-173`), with chain, wallet, block range and recipient committed by the program (`:104-113`, `:164-168`) | No key involved. Soundness rests on pairing-based Groth16 plus the program ID (`:178`); Shor attacks discrete log generally, so a CRQC would be expected to break this too — that needs a cryptographer's review, and it is unaddressed in the repo | Forgery-now, ranked below #1: a forged proof must be *constructed*, and `verifyAndMint` has no epoch cap (`contracts/RewardDistributor.sol:491-493`) |
+| 4 | ~~SP1 Groth16 proof verification~~ (removed 2026-12-17) | `contracts/interfaces/ISP1DormancyVerifier.sol:9-19`; address `contracts/RewardDistributor.sol:112`, set `:546-549`, called `:520`; controller resolves live `contracts/DormancyRewardController.sol:263`, calls `:266` | One dormancy claim per `(chainId, wallet)` (`contracts/SP1Verifier.sol:171-173`), with chain, wallet, block range and recipient committed by the program (`:104-113`, `:164-168`) | No key involved. Soundness rests on pairing-based Groth16 plus the program ID (`:178`); Shor attacks discrete log generally, so a CRQC would be expected to break this too — that needs a cryptographer's review, and it is unaddressed in the repo | Forgery-now, ranked below #1: a forged proof must be *constructed*, and `verifyAndMint` has no epoch cap (`contracts/RewardDistributor.sol:491-493`) |
 | 5 | Token permit (EIP-2612), secp256k1 | `contracts/ResurgeToken.sol:24`, `:51` | Approving RESURGE allowances | Drain approved balances | Forgery-now, bounded by nonce and deadline |
 | 6 | Admin roles, timelock, multisig | `docs/role-check.md:42-47`, `:66-73`, `:81-87`; upgrades gated by `TIMELOCK_ROLE` (`contracts/ResurgeToken.sol:96`, `contracts/RewardDistributor.sol:569`, `contracts/LegacyClaimRegistry.sol:625`) | Code changes, role grants, verifier swaps | A CRQC recovers an EOA key from its public key and takes the role. There is **no multisig in the live role table yet** — holders are EOAs (`docs/role-check.md:42-47`, `:66-72`) | **Forgery-now, and it dominates**: it bypasses every cap |
 | 7 | Other role-gated mint paths | `mintForRelay` needs `RELAY_MINTER_ROLE` + relay key (`contracts/RewardDistributor.sol:267`, `:272-274`); `mintForBridge` needs `authorizedBridges[msg.sender]` (`:346`); votes are `msg.sender` only (no `castVoteBySig` in `contracts/ResurgenceGovernance.sol`) | Bounded minting; governance | No signature surface — key compromise only | Key-compromise class, not PQ-specific |
@@ -53,7 +60,7 @@ address derived from it, and any EOA that has ever signed has published its publ
    privileged governance surfaces to audit.
 2. **The BaaLS EVMSubmitter key** (#1). Direct mint authority on the live path, capped but real; it also
    holds `RELAY_MINTER_ROLE` (`docs/role-check.md:85-86`).
-3. **SP1 path soundness** (#4). No key, but no epoch cap either (`contracts/RewardDistributor.sol:491-493`).
+3. ~~**SP1 path soundness** (#4).~~ Removed 2026-12-17 with the zk dormancy bounty.
 4. **Permits** (#5). Narrow window, per-user, and the user owns the key.
 5. **TLS/SSH** (§3). The only item already exposed to SN-DL, and the only one that needs neither an
    audit nor a governance vote — so it runs in parallel with everything above, not after it.
@@ -341,8 +348,9 @@ not invented per service, or an attestation signed for one deployment becomes va
 2. On-chain cost decides where verification happens. Verifying ML-DSA in EVM code is expensive, and no
    PQ verification library is vendored here (root `package.json` has no PQ crypto dependency). Either
    (a) verify ML-DSA off-chain in BaaLS and keep an on-chain ECDSA attestation over a digest committing
-   to the ML-DSA signature and keyId, or (b) verify a zk proof of the ML-DSA signature, reusing the
-   existing indirection (`contracts/SP1Verifier.sol:178`). (b) fits §4 and keeps on-chain verification
+   to the ML-DSA signature and keyId, or (b) verify a zk proof of the ML-DSA signature, using a
+   verifier-address indirection like the removed SP1 verifier's (deleted 2026-12-17, so it would be
+   rebuilt for this purpose). (b) fits §4 and keeps on-chain verification
    cheap; (a) ships sooner but leaves the forgery surface where it is.
 
 ### 5.3 How the EVMSubmitter proves which scheme it used
@@ -376,7 +384,7 @@ permissionless (`:287-297`), those records are also the claimant's proof of PQ a
 | 4 | External probe for negotiated TLS group and SSH KEX drift | `[NOW]` | Silent regression is the failure mode; `monitoring/` does not cover it |
 | 5 | Revoke the dead `DORMANCY_ORACLE_ROLE` on `RewardDistributor`; mark superseded scripts | `[NOW]` | `docs/role-check.md:149-155`; shrinks the forgery surface to the one live path |
 | 6 | Hub timelock must hold `ResurgeToken` `TIMELOCK_ROLE`/`DEFAULT_ADMIN_ROLE` | `[BEFORE MAINNET]` | `docs/role-check.md:99-104`, gate `:184-187`; without it #9 has no authority path |
-| 7 | Confirm `SP1DormancyVerifier.owner()` is the timelock; move pause roles to a multisig | `[BEFORE MAINNET]` | `contracts/SP1Verifier.sol:20-28`; `docs/role-check.md:180-191` |
+| 7 | ~~Confirm `SP1DormancyVerifier.owner()` is the timelock~~ (verifier removed 2026-12-17); move pause roles to a multisig | `[BEFORE MAINNET]` | `contracts/SP1Verifier.sol:20-28`; `docs/role-check.md:180-191` |
 | 8 | Freeze the digest format (§4.3): scheme inside the signed payload | `[BEFORE MAINNET]` | Must be decided before any PQ attestation exists; changing later invalidates live signatures |
 | 9 | Registry upgrade: router, scheme/key allowlists, `schemeOfClaim`, scheme in the event | `[POST-AUDIT]` | New mint path means new audit surface; `docs/audit-scope.md` §4 lists mint paths |
 | 10 | Deploy a PQ verifier (direct or zk-proved) behind the router; testnet rehearsal with real ML-DSA keys | `[POST-AUDIT]` | The repo has no PQ verification code; unaudited surface |
@@ -384,7 +392,7 @@ permissionless (`:287-297`), those records are also the claimant's proof of PQ a
 | 12 | Rehearse rollback: disable the PQ scheme mid-window, confirm minting continues | `[POST-AUDIT]` | One tx to prove before it is needed |
 | 13 | Browser/Go/OpenSSL hybrid-group rollout; Caddy updates; PQ host keys and certificates | `[WATCH]` | Vendor-dependent; hybrid KEX does not fix server authentication (§3.1) |
 | 14 | EVM verification cost / any PQ precompile; PQ validation in the chosen multisig | `[WATCH]` | The desk's posture — a multisig that "can later move to post-quantum signature checks without redeploying the desk" (`docs/exit-desk-launch-values.md:66-68`) — holds only if its validation logic is upgradeable |
-| 15 | Cryptographer's review: does Groth16 soundness survive a CRQC? | `[WATCH]` | Unaddressed in the repo; decides whether the SP1 path needs replacing |
+| 15 | ~~Cryptographer's review: does Groth16 soundness survive a CRQC?~~ | Closed | The SP1 path was removed 2026-12-17; only relevant again if option (b) in §5.2 uses a zk proof |
 
 Hard ordering: #6 and #7 before #8 (a frozen digest with no authority to implement it is a dead
 document); #11 after #9 (an envelope the registry cannot verify is just more data at rest).

@@ -3,7 +3,6 @@ const { ethers, upgrades } = require("hardhat");
 
 describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
   let resurgeToken, rewardDistributor, legacyClaimRegistry, dormancyRewardController;
-  let mockSP1DormancyVerifier;
   let owner, timelock, oracle, riskManager, user, user2;
 
   const INITIAL_MAX_MINT = ethers.parseEther("500000000");
@@ -41,14 +40,6 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
     ], { kind: 'uups' });
     await dormancyRewardController.waitForDeployment();
 
-    // Deploy Mock SP1 Verifier
-    const MockSP1DormancyVerifier = await ethers.getContractFactory("MockSP1DormancyVerifier");
-    mockSP1DormancyVerifier = await MockSP1DormancyVerifier.deploy();
-    await mockSP1DormancyVerifier.waitForDeployment();
-
-    // Set up distributor mock verifier address
-    await rewardDistributor.connect(timelock).setSP1DormancyVerifier(await mockSP1DormancyVerifier.getAddress());
-
     // Link Registry and Controller
     await legacyClaimRegistry.connect(timelock).setRewardController(await dormancyRewardController.getAddress());
 
@@ -81,7 +72,6 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
       maxRewardPerEpoch: ethers.parseEther("100000"),
       minConfidenceTier: 0
     };
-    await legacyClaimRegistry.connect(timelock).setZkProofVersion(BITCOIN_CHAIN, 1);
     await legacyClaimRegistry.connect(timelock).setDefaultPolicy(defaultPolicy);
   });
 
@@ -139,9 +129,9 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
         .to.be.revertedWithCustomError(legacyClaimRegistry, "LegacyClaimRegistry_ClaimAlreadyConsumed");
     });
 
-    // The zk claim type carries a governance-fixed reward and must arrive with a proof.
-    // Letting the oracle path mint it would skip the verifier and let the caller pick the amount.
-    it("Should refuse a zk dormancy claim on the oracle path", async function () {
+    // The zk dormancy bounty (claim type 8) was removed. The oracle path must refuse it
+    // even when the policy still has the deprecated zkProofEnabled flag set.
+    it("Should refuse the retired zk dormancy claim type on the oracle path", async function () {
       const claim = {
         sourceChainId: BITCOIN_CHAIN,
         sourceAddressHash: ADDR1_HASH,
@@ -159,7 +149,7 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
       const balanceBefore = await resurgeToken.balanceOf(user.address);
 
       await expect(legacyClaimRegistry.connect(oracle).submitLegacyClaim(claim, "0x"))
-        .to.be.revertedWithCustomError(legacyClaimRegistry, "LegacyClaimRegistry_ZkClaimRequiresProof");
+        .to.be.revertedWithCustomError(legacyClaimRegistry, "LegacyClaimRegistry_ClaimTypeRetired");
 
       expect(await resurgeToken.balanceOf(user.address)).to.equal(balanceBefore);
       const claimId = await legacyClaimRegistry.getClaimId(claim);
@@ -269,54 +259,6 @@ describe("Legacy Asset Claim Engine (LACE) Foundation", function () {
 
       expect(await resurgeToken.balanceOf(user.address)).to.equal(claimAmount);
       expect(await legacyClaimRegistry.claimStatus(claimId)).to.equal(3); // Minted
-    });
-  });
-
-  describe("zkVM Proof Verification (submitZkDormancyClaim)", function () {
-    it("Should allow users to submit zkVM proofs directly and receive rewards", async function () {
-      const claimAmount = ethers.parseEther("200");
-      const walletAddressStr = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"; // Bitcoin genesis address
-      const walletAddressHash = ethers.solidityPackedKeccak256(["string"], [walletAddressStr]);
-
-      const dormantSinceBlock = 100000n;
-      const currentBlock = 800000n;
-      const thresholdBlocks = 50000n;
-
-      // Calculate the expected proof hash
-      const proofHash = ethers.solidityPackedKeccak256(
-        ["bytes32", "string", "uint64", "uint64", "uint64"],
-        [BITCOIN_CHAIN, walletAddressStr, dormantSinceBlock, currentBlock, thresholdBlocks]
-      );
-
-      const claim = {
-        sourceChainId: BITCOIN_CHAIN,
-        sourceAddressHash: walletAddressHash,
-        evmWallet: user.address,
-        proofHash: proofHash,
-        sourceTxHash: ethers.ZeroHash,
-        claimType: 8, // ZkDormancyProof
-        confidenceTier: 4,
-        lastSeenTimestamp: Math.floor(Date.now() / 1000) - 100000,
-        dormancySeconds: 500000,
-        rewardAmount: claimAmount,
-        campaignId: 0
-      };
-
-      // Governance fixes the zk reward per chain; the claimant cannot choose it
-      await legacyClaimRegistry.connect(timelock).setZkRewardPerClaim(BITCOIN_CHAIN, claimAmount);
-
-      // Submit zkVM claim
-      await expect(legacyClaimRegistry.connect(user).submitZkDormancyClaim(
-        "0x1234", // mock proof
-        "0x5678", // mock public inputs
-        walletAddressStr,
-        dormantSinceBlock,
-        currentBlock,
-        thresholdBlocks,
-        claim
-      )).to.emit(legacyClaimRegistry, "ClaimMinted");
-
-      expect(await resurgeToken.balanceOf(user.address)).to.equal(claimAmount);
     });
   });
 

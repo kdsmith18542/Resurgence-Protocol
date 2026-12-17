@@ -249,6 +249,7 @@ type LacePolicy @entity {
   signatureProofEnabled: Boolean!
   rpcEvidenceEnabled: Boolean!
   explorerEvidenceEnabled: Boolean!
+  # Deprecated: claim type 8 (zk dormancy bounty) is retired, so this flag has no effect.
   zkProofEnabled: Boolean!
   minDormancySeconds: BigInt!
   minHistoricalBalance: BigInt!

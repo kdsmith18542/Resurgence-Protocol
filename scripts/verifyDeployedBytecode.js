@@ -47,11 +47,9 @@ function readManifest(chainHint, chainId) {
   let m;
   while ((m = re.exec(text)) !== null) out.push({ name: m[1], address: ethers.getAddress(m[2]) });
 
-  // Add active claim-path contracts that are not in the subgraph manifest: the V2 checkpoint
-  // verifier and its reward controller. Addresses come from the matching deployment manifests.
-  // The retired v1 SP1DormancyVerifier is intentionally not checked here: its non-upgradeable
-  // testnet deployment predates the round-1 source change that removed `isWalletClaimed`, and it
-  // is unreachable under zkProofVersion=2 (see docs/audit-scope.md §9.1).
+  // Add active claim-path contracts that are not in the subgraph manifest: the reward
+  // controller. Its address comes from the matching deployment manifest. The SP1 verifiers of
+  // the removed zk dormancy bounty are no longer part of the system and are not checked.
   const seen = new Set(out.map((e) => e.address.toLowerCase()));
   const add = (name, address) => {
     if (!address || !ethers.isAddress(address)) return;
@@ -71,15 +69,6 @@ function readManifest(chainHint, chainId) {
       for (const c of chain.contracts || []) {
         if (c.name === "DormancyRewardController") add(c.name, c.address);
       }
-    }
-  }
-  const zkFiles = fs.existsSync(depDir)
-    ? fs.readdirSync(depDir).filter((f) => /^zk-verifier-v2-.*\.json$/.test(f)).sort()
-    : [];
-  if (zkFiles.length && chainId !== undefined) {
-    const zk = JSON.parse(fs.readFileSync(path.join(depDir, zkFiles[zkFiles.length - 1]), "utf8"));
-    if (Number(zk.chainId) === Number(chainId)) {
-      add("SP1DormancyVerifierV2", zk.sp1DormancyVerifierV2);
     }
   }
   return { file, entries: out };

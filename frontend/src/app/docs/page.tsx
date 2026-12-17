@@ -95,7 +95,7 @@ export default function DocsPage() {
           ))}
         </div>
         <p className="text-gray-300">
-          RESURGE is minted through the RewardDistributor contract for staking rewards, fixed dormancy-bounty
+          RESURGE is minted through the RewardDistributor contract for staking rewards, attested legacy-coin
           claims, and bridge settlements. The current testnet hub includes a disclosed 1,000,000 RESURGE bootstrap
           premint (0.1% of the 1B cap): 990,000 is held in a timelock-owned, non-revocable vesting wallet with a
           four-year linear vest and one-year cliff, and 10,000 was allocated to the test wallet. There is no team
@@ -142,10 +142,10 @@ export default function DocsPage() {
           RESURGE has a hard cap of <strong>1 billion tokens</strong>. A disclosed 1,000,000 RESURGE bootstrap
           premint (0.1% of the cap) was minted at deployment: 990,000 vests linearly over four years after a
           one-year cliff in a timelock-owned vesting wallet, and 10,000 was allocated to the test wallet on the
-          current testnet hub. New issuance is minted through the RewardDistributor for staking rewards and fixed
-          dormancy bounties, subject to governance-set caps and epoch limits. Dormancy claims are a bounty, not a
-          transfer of the dormant wallet or its assets: the first valid claim wins and receives a fixed RESURGE
-          reward. There is no team or investor allocation.
+          current testnet hub. New issuance is minted through the RewardDistributor for staking rewards and attested
+          legacy-coin claims, subject to governance-set caps and epoch limits. A legacy-coin claim pays only
+          someone who controls the coins (a transfer to the vault, a burn, a lock, or a challenge signed with the
+          wallet&apos;s key); a wallet merely going quiet earns nothing. There is no team or investor allocation.
         </p>
 
         <div className="bg-gray-800 rounded-xl p-5 border border-gray-700 mb-4">

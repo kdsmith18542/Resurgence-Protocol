@@ -1,11 +1,16 @@
 const hre = require("hardhat");
 
+const LEGACY_SP1_EVENT =
+  "event SP1DormancyProofProcessed(bytes32 indexed proofHash, bytes32 indexed chainId, string indexed walletAddress, uint64 dormantSinceBlock, uint64 currentBlock, uint64 thresholdBlocks, uint256 amount)";
+
 async function main() {
   const [signer] = await hre.ethers.getSigners();
   const REWARD_DISTRIBUTOR = "0xCDfd46512dA68e2eD555D1d0Ac09aB1Acf38f2Ed";
   const REGISTRY_ADDRESS = "0xa7FacCdA878b7C25e445f239d44411E33dDf2D3F";
 
-  const RewardDistributor = await hre.ethers.getContractAt("RewardDistributor", REWARD_DISTRIBUTOR, signer);
+  // The retired SP1 bounty event is no longer in the current ABI; add it back to read history.
+  const distributorAbi = [...(await hre.artifacts.readArtifact("RewardDistributor")).abi, LEGACY_SP1_EVENT];
+  const RewardDistributor = await hre.ethers.getContractAt(distributorAbi, REWARD_DISTRIBUTOR, signer);
   const LegacyClaimRegistry = await hre.ethers.getContractAt("LegacyClaimRegistry", REGISTRY_ADDRESS, signer);
 
   const currentBlock = await hre.ethers.provider.getBlockNumber();
