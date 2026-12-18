@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChronoNode</title>
+<meta name="description" content="ChronoNode is an independent, verifiable archive of blockchain history.">
+<link rel="icon" href="logo.png">
+<style>
+  :root { --navy: #14204a; --blue: #1f6fe5; --ink: #1d2433; --muted: #5b6478; --line: #e3e7ef; --bg: #fefefe; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 48px 24px 64px; }
+  .logo { display: block; width: 220px; height: 220px; margin: 0 auto 8px; }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .lead { font-size: 1.2rem; color: var(--navy); text-align: center; margin: 0 0 32px; }
+  .status { border: 1px solid var(--line); border-left: 4px solid var(--blue); background: #fff;
+            border-radius: 8px; padding: 14px 18px; margin: 0 0 32px; }
+  .status strong { color: var(--navy); }
+  h2 { font-size: 1rem; color: var(--navy); margin: 28px 0 8px; }
+  p, li { color: var(--ink); }
+  ul { padding-left: 20px; margin: 0; }
+  li { margin: 4px 0; }
+  .muted { color: var(--muted); }
+  a { color: var(--blue); }
+  footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 16px; font-size: 0.9rem; }
+  footer a { margin-right: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="logo.png" alt="ChronoNode" width="220" height="220">
+  <h1>ChronoNode</h1>
+  <p class="lead">An independent, verifiable archive of blockchain history.</p>
+
+  <div class="status">
+    <strong>The public API is offline.</strong>
+    <span class="muted">It is being moved to the chains it will serve next. This page is temporary.</span>
+  </div>
+
+  <h2>What it does</h2>
+  <ul>
+    <li>Archives blocks and events from supported networks into content-addressed storage.</li>
+    <li>Answers historical queries with Merkle proofs, so anyone can check an answer without trusting the server.</li>
+    <li>Runs on a single server, with independent nodes cross-checking each other.</li>
+  </ul>
+
+  <h2>What it's for next</h2>
+  <p>ChronoNode will supply the evidence and proofs behind <a href="https://resurge.cc">Resurgence</a>'s
+  dead-coin revival: showing that a coin's chain has gone quiet, and proving the burns, locks and
+  pledges its holders make.</p>
+
+  <footer>
+    <a href="https://github.com/kdsmith18542/chrononode">Source on GitHub</a>
+    <a href="https://resurge.cc">Resurgence</a>
+  </footer>
+</main>
+</body>
+</html>

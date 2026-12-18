@@ -53,8 +53,10 @@ a dead coin, so it has no place in dead-coin revival. On 2026-12-18 ~02:20 UTC:
 - Unchanged: every HashHard/LuckyLode/Pearlite pool unit, the Dogecoin node (HashHard merged
   mining) and `chrononode-resurge-dogecoin` with its scan, BaaLS, the operations monitor.
 - Left in place (small): the ChronoNode Bitcoin index (`/var/lib/chrononode-resurge/data/bitcoin`,
-  4.7 GB), `/opt/bitcoin*` binaries and the unit files. ChronoNode itself and the Caddy
-  `chrono.resurge.cc` site stay: the API is to be repointed to Dogecoin.
+  4.7 GB), `/opt/bitcoin*` binaries and the unit files. ChronoNode itself stays. `chrono.resurge.cc`
+  now serves a temporary ChronoNode landing page (`ops/chrono-parked/`; Caddy file backup
+  `/etc/caddy/sites/resurge.cc.caddy.bak-20261218`); restore a `reverse_proxy` when a new chain's
+  API runs.
 - Testnet side effects: the hub's Bitcoin claim policy stays configured but nothing feeds it, and
   the resurge.cc claim wizard still offers Bitcoin.
 
@@ -68,7 +70,7 @@ are a record of the old path.
 | Frontend | https://resurge.cc |
 | Subgraph | https://subgraph.resurge.cc/subgraphs/name/resurgence-protocol |
 | BaaLS API | https://baals.resurge.cc |
-| ChronoNode API | https://chrono.resurge.cc — down since 2026-12-18: its API served only the retired Bitcoin chain (see below). Kept: to be repointed to Dogecoin; ChronoNode stays for dead-coin revival |
+| ChronoNode | https://chrono.resurge.cc — temporary landing page since 2026-12-18 (source `ops/chrono-parked/`, served by Caddy from `/var/www/chrono-parked`). The Bitcoin-only API was retired with the Bitcoin node; ChronoNode stays for dead-coin revival |
 | RPC used by the frontend | `https://arbitrum-sepolia-rpc.publicnode.com` (`NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL`) |
 | Graph Node | `graphprotocol/graph-node:v0.35.0` on `hashhard-dedi`, host network, `127.0.0.1:8000` |
 | Indexed database | host PostgreSQL `graphnew` (locale `C`) |
