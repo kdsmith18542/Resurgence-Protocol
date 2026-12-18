@@ -152,6 +152,23 @@ and holder count (easy to inflate; fuzzy on UTXO chains).
 For scale, `docs/economics.md` §4.2 plans 5,000,000 over 90 days for the first dead-coin pool.
 Pledge thresholds per tier are open.
 
+### 4b. Approved defaults (decided 2026-12-17)
+
+All rewards below are paid **inside** the coin's season budget, never on top of it.
+
+| Area | Setting | Default |
+| --- | --- | --- |
+| Listing | Tier thresholds (dormancy-weighted pledge points as a share of circulating supply) | under 1% not eligible; 1% Tier 1; 5% Tier 2; 10% Tier 3 |
+| Listing | Shortlist | monthly round; top 3 candidates go to the RESURGE vote |
+| Listing | Pledge deadline | 90 days, then returned in full |
+| Rewards | Burn, then stream: lock | 1–12 months, holder's choice |
+| Rewards | Burn, then stream: multiplier | 1.0x at 1 month rising linearly to 2.0x at 12 months (cap) |
+| Rewards | Early exit | forfeits the unpaid rest to that coin's pool |
+| Rewards | Lock as a hedge | earns half of burning |
+| Rewards | Revival milestones | 5%, 10%, 25% of supply burned or locked (locks count half) |
+| Rewards | Milestone step-ups | +10%, +25%, +50% to the coin's season budget (hard ceiling 7.5M for Tier 3) |
+| Launch | Launch boost | 1.5x on minted rewards for the first 8 weeks after mainnet, then ends; funded from the reward budget and written down in advance |
+
 ### 5. Listing stake opens a coin for pledges (decided 2026-12-17)
 
 Anyone can put a coin from the screener on the pledge board by staking RESURGE. The stake is
@@ -265,12 +282,12 @@ Not legal advice; for the counsel already on the readiness list (`mainnet-eviden
 ## Open questions (for the full design)
 
 1. RESURGE utility beyond governance and listing stakes.
-2. ~~Burns as a voice~~ Decided 2026-12-17: listing votes only, plus public signal (decision 3a). Pledges + shortlist + RESURGE confirmation decided (decision 3b); its numbers are still open.
-3. ~~Premint vesting terms~~ Decided 2026-12-17: 20% operations / 80% vesting (decision 7). Still open: launch boost size and length.
-4. ~~Tier menu~~ Decided 2026-12-17: three tiers (1M / 2.5M / 5M per 90-day season) set by pledge strength (decision 4a). Still open: pledge thresholds per tier.
+2. ~~Burns as a voice~~ Decided 2026-12-17: listing votes only, plus public signal (decision 3a). Pledges + shortlist + RESURGE confirmation decided (decision 3b); numbers in 4b. Still open: weighting of pledge vs burn points, pledge minimums.
+3. ~~Premint vesting terms~~ Decided 2026-12-17: 20% operations / 80% vesting (decision 7). Launch boost 1.5x for 8 weeks (decision 4b).
+4. ~~Tier menu~~ Decided 2026-12-17: three tiers (1M / 2.5M / 5M per 90-day season) set by pledge strength (decision 4a). Thresholds decided (decision 4b).
 5. Listing stake: opens a coin for pledges (decision 5). Still open: amount and launch window length.
-6. Lock range and multiplier curve for "burn, then stream"; reward ratio of "lock as a hedge" vs. burn.
-7. Milestone levels and budget step-ups for revival rounds; whether milestones count burns only or locks too.
+6. ~~Lock range, multiplier, hedge ratio~~ Decided (decision 4b).
+7. ~~Milestones~~ Decided (decision 4b).
 8. Screener data sources, refresh cadence, and API terms.
 9. Non-EVM burn/lock proof formats for BTC and DOGE through the existing claim pipeline (BaaLS / ChronoNode).
 10. Whether `DeadCoinStakingPool` is upgraded or replaced, and the storage-layout impact (`storage-layouts/`, `scripts/checkUpgrades.js`).
