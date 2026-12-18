@@ -10,7 +10,7 @@ import { requestWalletConnect } from '@/lib/walletPrompt';
 type Step = 1 | 2 | 3 | 4 | 5 | 6;
 type PathMode = 'erc20' | 'active_native' | 'frozen_sig';
 type ClaimMode = 'transfer' | 'burn' | 'signature' | 'lock';
-type LegacyChain = 'btc' | 'doge';
+type LegacyChain = 'doge';
 type ClaimStatus = 'idle' | 'ingesting' | 'attesting' | 'minting' | 'completed';
 
 function getConfidenceBadge(claimMode: ClaimMode | null, confidenceScore: number | null): { label: string; color: string } {
@@ -112,9 +112,8 @@ export default function NonEvmClaimsPage() {
   // Contract Read for configured vault/burn addresses
   const registryAddress = getContractAddress(chainId, 'LegacyClaimRegistry') as `0x${string}`;
 
-  const btcChainBytes32 = pad(stringToHex('bitcoin'), { dir: 'right', size: 32 });
-  const dogeChainBytes32 = pad(stringToHex('dogecoin'), { dir: 'right', size: 32 });
-  const currentChainBytes32 = selectedChain === 'btc' ? btcChainBytes32 : dogeChainBytes32;
+  // Bitcoin was removed on 2026-12-18 (Dedi's Bitcoin node is retired; Bitcoin isn't a dead coin).
+  const currentChainBytes32 = pad(stringToHex('dogecoin'), { dir: 'right', size: 32 });
 
   const { data: contractVaultAddress } = useReadContract({
     abi: ABIS.LegacyClaimRegistry,
@@ -139,17 +138,13 @@ export default function NonEvmClaimsPage() {
     if (claimMode === 'transfer') {
       if (contractVaultAddress && contractVaultAddress !== '') return contractVaultAddress as string;
       if (isDemo) {
-        return selectedChain === 'btc'
-          ? 'tb1qj80x5fspw34d28px8szx7d0spw34d28p999999'
-          : 'ndogeVaultAddressPlaceholder999999';
+        return 'ndogeVaultAddressPlaceholder999999';
       }
       return '';
     } else if (claimMode === 'burn') {
       if (contractBurnAddress && contractBurnAddress !== '') return contractBurnAddress as string;
       if (isDemo) {
-        return selectedChain === 'btc'
-          ? '1111111111111111111114oLvT2'
-          : 'D111111111111111111111111111115zD4T';
+        return 'D111111111111111111111111111115zD4T';
       }
       return '';
     }
@@ -189,7 +184,7 @@ export default function NonEvmClaimsPage() {
     <div className="max-w-4xl mx-auto">
       <div className="text-center mb-8">
         <h1 className="text-3xl font-semibold mb-2">
-          Claim RESURGE for your Bitcoin or Dogecoin
+          Claim RESURGE for your Dogecoin
         </h1>
         <p className="text-gray-400 max-w-xl mx-auto text-sm sm:text-base">
           Claims pay only the person who controls the coins: you send them to the vault, burn them, lock
@@ -276,7 +271,7 @@ export default function NonEvmClaimsPage() {
                 <div>
                   <h3 className="text-lg font-bold text-ink mb-2 group-hover:text-purple-400 transition-colors">Transfer / Burn / Lock</h3>
                   <p className="text-xs text-gray-400 leading-relaxed mb-6">
-                    Submit active transaction evidence (Transfer to Vault, Burn address, or lock scripts) on native Bitcoin or Dogecoin.
+                    Submit active transaction evidence (Transfer to Vault, Burn address, or lock scripts) on native Dogecoin.
                   </p>
                 </div>
                 <button
@@ -295,7 +290,7 @@ export default function NonEvmClaimsPage() {
                 <div>
                   <h3 className="text-lg font-bold text-ink mb-2 group-hover:text-cyan-400 transition-colors">Owner signature</h3>
                   <p className="text-xs text-gray-400 leading-relaxed mb-6">
-                    Prove you control a dormant Bitcoin or Dogecoin address by signing a challenge with its key. Your coins stay where they are.
+                    Prove you control a dormant Dogecoin address by signing a challenge with its key. Your coins stay where they are.
                   </p>
                 </div>
                 <button
@@ -319,16 +314,6 @@ export default function NonEvmClaimsPage() {
             <p className="text-gray-400 text-sm mb-6">Choose the native network where your legacy asset resides.</p>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-              <button
-                onClick={() => { setSelectedChain('btc'); setStep(4); }}
-                className="bg-gray-900/40 hover:bg-yellow-950/20 border border-gray-700 hover:border-yellow-500/60 rounded-2xl p-6 text-left transition-all group flex items-center gap-4 shadow-md"
-              >
-                <div>
-                  <div className="font-semibold text-ink group-hover:text-yellow-400 transition-colors">Bitcoin (BTC)</div>
-                  <div className="text-xs text-gray-400">Scan dormancy on Bitcoin network</div>
-                </div>
-              </button>
-
               <button
                 onClick={() => { setSelectedChain('doge'); setStep(4); }}
                 className="bg-gray-900/40 hover:bg-yellow-800/10 border border-gray-700 hover:border-yellow-600/60 rounded-2xl p-6 text-left transition-all group flex items-center gap-4 shadow-md"

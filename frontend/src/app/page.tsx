@@ -16,7 +16,7 @@ const ACTIONS = [
   {
     href: '/non-evm-claims/',
     title: 'Claim for dormant coins',
-    body: 'Hold Bitcoin or Dogecoin that has not moved in years? Prove it and claim RESURGE without moving the coins.',
+    body: 'Hold Dogecoin that has not moved in years? Prove it and claim RESURGE without moving the coins.',
     cta: 'Start a claim',
   },
 ];
