@@ -112,11 +112,31 @@ flat amount per wallet or claim (sybil farming). Lock multipliers and milestone 
 inside the coin's capped budget, never on top of it. This maps onto the per-wallet / per-chain /
 global epoch caps `DormancyRewardController` already has (testnet: 10k / 20k / 50k per 1-day epoch).
 
-### 5. Listing stake, with a launch window
+### 5. Listing stake opens a coin for pledges (decided 2026-12-17)
 
-Proposing a coin for listing requires staking RESURGE. The stake is returned if the vote passes and
-kept by the treasury if it fails, so spam pays for itself. For a launch window of about 4–6 weeks
-listing is free or discounted. Amounts and the exact window are open.
+Anyone can put a coin from the screener on the pledge board by staking RESURGE. The stake is
+**refunded once the coin reaches the shortlist** and **kept by the treasury if it gets no traction by
+the pledge deadline**. It keeps junk off the board, rewards whoever spots a good candidate, and the
+screener's "Propose" button becomes **"Open for pledges"**. Opening is free during a launch window of
+about 4–6 weeks. Stake amount and exact window are open. (Rejected: staking only at the final vote,
+which lets the board fill with junk; no stake, which loses the treasury income and the spam filter.)
+
+### 5a. ChronoNode as the evidence, screener and proof source for UTXO coins (2026-12-17)
+
+For Bitcoin-style chains, ChronoNode's indexed data is used at the **coin level**, never to pay
+anyone for watching wallets:
+
+- **Eligibility evidence:** share of supply unmoved for 1/2/5 years, transaction and active-address
+  trends, block production and difficulty. A ChronoNode report, signed with the operator key BaaLS
+  already allowlists and cross-checked by the second indexer (prlt-vps, existing two-indexer
+  evidence tooling), is the evidence a listing vote hashes.
+- **Screener data** for UTXO coins comes from the ChronoNode API.
+- **Pledge and burn proofs:** pledge = timelocked output, burn = provably unspendable output,
+  indexed by ChronoNode and carried to the hub by the claim pipeline (BaaLS), like the existing
+  vault/burn/lock claims.
+
+Limits: ChronoNode doesn't index ERC-20s (use chain RPCs and the subgraph); each chain needs a node,
+and full history may be hard to get for some dead chains.
 
 ### 6. Dead-coin screener and watchlist ("Graveyard") on resurge.cc
 
@@ -208,7 +228,7 @@ Not legal advice; for the counsel already on the readiness list (`mainnet-eviden
 2. ~~Burns as a voice~~ Decided 2026-12-17: listing votes only, plus public signal (decision 3a). Pledges + shortlist + RESURGE confirmation decided (decision 3b); its numbers are still open.
 3. ~~Premint vesting terms~~ Decided 2026-12-17: 20% operations / 80% vesting (decision 7). Still open: launch boost size and length.
 4. Tier menu: how many tiers, budget per tier, and the listing-time snapshot metric.
-5. Listing stake amount, refund rules (e.g. defeated vs. failed quorum), and the launch window length.
+5. Listing stake: opens a coin for pledges (decision 5). Still open: amount and launch window length.
 6. Lock range and multiplier curve for "burn, then stream"; reward ratio of "lock as a hedge" vs. burn.
 7. Milestone levels and budget step-ups for revival rounds; whether milestones count burns only or locks too.
 8. Screener data sources, refresh cadence, and API terms.
