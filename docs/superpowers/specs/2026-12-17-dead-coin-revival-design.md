@@ -1,10 +1,8 @@
 # Dead-coin revival — decisions and design direction (2026-12-17)
 
-> **Status: decisions approved by the project owner on 2026-12-17; not yet a buildable spec.**
-> This records what was decided in a design conversation so later sessions and agents build in the
-> same direction. The next step is a full design (contract interfaces, parameters, tests) that goes
-> through a builder check and the owner's approval, then a plan via `superpowers:writing-plans`.
-> Do not start contract work from this file alone.
+> **Status: Part 1 (decisions) approved by the project owner on 2026-12-17. Part 2 (build design)
+> drafted 2026-12-17 and awaiting a builder check and the owner's approval.** After approval the
+> next step is a plan via `superpowers:writing-plans`. Do not start contract work before then.
 
 ## Why
 
@@ -288,16 +286,194 @@ Not legal advice; for the counsel already on the readiness list (`mainnet-eviden
 | `ResurgeVesting` | Holds the 80% vesting share of the premint (decision 7); the 20% operations share goes to the treasury. |
 | Governance (OZ Governor + timelock) | Listing votes, preset/tier choice, treasury payments. |
 
+# Part 2 — Build design
+
+Calls in this part not taken by the owner are marked **(builder call)**; the owner can override any.
+
+## Revision to decision 2 (builder call)
+
+The revival lifecycle (candidate, pledges, shortlist, listing, seasons) needs state the exit desk's
+`DeadTokenRegistry` doesn't have, and that contract is already reviewed. So revival gets its own
+registry that **follows the same evidence-hash pattern** (`listToken(token, evidenceHash)`,
+guardian pause/delist, timelock-only unpause, forbidden list). `DeadTokenRegistry` is unchanged; a
+coin can be listed in either or both.
+
+## New and changed contracts
+
+| Contract | New/changed | Job |
+| --- | --- | --- |
+| `RevivalRegistry` | new, UUPS | Coin lifecycle and listing points: opening candidates with the listing stake, pledge points, monthly rounds and the shortlist, `confirmListing` (timelock only), pause/delist. |
+| `PledgeEscrow` | new, UUPS | Holds ERC-20 pledges; returns them after expiry; converts them into revival positions on listing. Records UTXO pledges from verified proofs (see trust model). |
+| `RevivalPool` | new, UUPS | One contract for all listed coins (avoids `StakingPoolManager`'s 50-pool loop limit): burn-then-stream and lock-as-hedge positions, 90-day season budgets, pro-rata accounting, milestones, launch boost, holder boost. The only new mint caller. |
+| `RewardDistributor` | config only | Authorizes `RevivalPool` as a staking pool (`mintAndDistribute`). That path has no epoch cap in the distributor (`economics.md` §1.3), so **`RevivalPool` enforces every budget itself** and the invariant tests prove it. |
+| `ResurgeStakingPool` | changed | Adds checkpointed per-user stake (`stakedAt(user, timepoint)`) so the holder boost reads a past snapshot, not a stake made just before claiming. Storage-layout baseline updated. |
+| `ExitDesk` | changed | Accepts RESURGE as a fee asset at a fixed, timelock-set amount about 20% below the USDC fee's value; the whole RESURGE fee is burned (see builder-check answers). |
+| `DeadCoinStakingPool` | unchanged | Stays for plain rate-based staking pools. Not upgraded, so its live storage is untouched (open question 10). |
+
+All roles go to the timelock (pause roles also to the emergency multisig); the deployer holds none,
+as with the exit desk.
+
+## Coin lifecycle
+
+```
+(none) --openCandidate(stake)--> Candidate --monthly round, top 3, >=1% points--> Shortlisted
+Candidate/Shortlisted --90 days without listing--> Expired (pledges withdrawable)
+Shortlisted --Governor proposal executes confirmListing(coin, preset, tier, evidenceHash)--> Listed
+Listed --guardian--> Paused (timelock unpauses) | Delisted (positions keep earning accrued, no new ones)
+```
+
+- **`openCandidate(coin, evidenceHash)`** takes the listing stake (builder call: default 5,000
+  RESURGE, timelock-settable with a hard max; free for the first 6 weeks after launch). Staking more
+  than the minimum ranks the candidate higher on the Graveyard page (decision 8). Refunded when the
+  coin is shortlisted; sent to the treasury on expiry without shortlisting.
+- **Rounds:** a round closes monthly; anyone can call `closeRound()`. At most 50 open candidates
+  per round (builder call) so the top-3 selection has bounded gas. A candidate needs points of at
+  least 1% of its circulating supply to be shortlisted.
+- **`confirmListing`** is timelock-only, so listing goes through the existing Governor (RESURGE
+  holders confirm). The preset is chosen from the menu; the tier must be **at or below** the tier
+  its pledges indicate (decision 4a).
+
+## Listing points
+
+- **Pledge points** = pledged amount × dormancy weight (decision 3c). They count toward their own
+  candidate and set its indicated tier (pledge points / circulating supply: 1% Tier 1, 5% Tier 2,
+  10% Tier 3).
+- **Burn points:** burns in a listed coin earn points (amount × the same weight) that the holder
+  allocates to any candidate in the current round. Per-coin cap (builder call): one listed coin's
+  holders can supply at most 25% of a round's allocated burn points. Burn points rank the shortlist
+  but **don't** set tiers.
+- **Circulating supply** for each coin is fixed in its evidence record when it is opened (ERC-20:
+  `totalSupply` minus known burn addresses; UTXO: from ChronoNode) so it can't be gamed later.
+- Points never carry voting power outside listing (decision 3a).
+
+## Rewards (`RevivalPool`)
+
+Each listed coin runs 90-day seasons. A season's budget is:
+
+`tierBudget × (1 + milestoneStepUp) × launchBoost`, with milestone step-ups +10% / +25% / +50%
+at 5% / 10% / 25% of supply burned (locks count half), and launch boost 1.5x for seasons, prorated,
+in the first 8 weeks after mainnet launch. Hard per-coin ceiling: 7.5M per season (× launch boost
+during the window).
+
+The budget streams evenly over the season to active positions, pro rata by **weight**:
+
+- **Burn, then stream:** weight = amount × lock multiplier (1.0x at 1 month to 2.0x at 12 months,
+  linear) × holder boost. The position earns for its lock length (spanning seasons). Accrued
+  rewards vest linearly to the lock's end (builder call); **early exit** claims the vested part and
+  forfeits the rest, which returns to that coin's budget for the next season.
+- **Lock as a hedge:** weight = 0.5 × amount × lock multiplier × holder boost. Reclaiming the coins
+  before the lock ends forfeits unvested rewards; after the lock ends the holder withdraws coins
+  and vested rewards.
+- **Holder boost:** 1.0x + 0.25x × min(1, RESURGE staked in `ResurgeStakingPool` at the season's
+  start / 10,000) (builder call for the 10,000 reference; cap 1.25x per decision 8).
+- Budget with no active weight is not minted and doesn't roll over.
+- **Global caps:** at most 10 listed coins at launch (`economics.md` §4.2); a timelock-set global
+  per-season ceiling across all coins; everything also under `maxMintSupply`.
+
+## Builder-check answers (2026-12-17)
+
+A fresh reviewer read this design as a builder. Its questions, settled here unless marked for the
+owner:
+
+- **Points units (builder call).** All points are in **supply-share units**: amount ÷ the coin's
+  circulating supply (from its evidence record) × dormancy weight, in basis points. Ranking, the 1%
+  threshold and tiers all use these units, so coins with different supplies and decimals compare
+  fairly. Burn points allocated to another candidate keep their units (share of the burner's own
+  coin). Burn points **rank** the shortlist but count toward neither the 1% threshold nor the tier.
+- **Clock (builder call).** The 90-day deadline runs from `openCandidate`. Shortlisting freezes it
+  for up to 30 days while the vote runs. If the vote fails or nobody proposes it within those 30
+  days, the coin returns to Candidate with its remaining time, or expires if none is left. The
+  stake refund on shortlisting stands: reaching the shortlist already proves real demand. Anyone
+  meeting the Governor's proposal threshold can submit `confirmListing`; the Graveyard page
+  prefills it.
+- **Seasons (builder call).** Seasons are global 90-day calendar periods. A coin listed mid-season
+  gets a prorated budget. Every active position shares a coin's budget, including multi-season
+  locks (this replaces decision 4's "who burn or lock in that epoch").
+- **Minting and forfeits (builder call).** Rewards are minted only when claimed (vested). Forfeited
+  amounts were never minted; they are added to the coin's next-season budget and count inside the
+  7.5M hard ceiling. Invariant: claimed + still claimable ≤ sum of season budgets including
+  forfeits added back.
+- **Launch boost (answer).** On top of the tier budget: the season budget and the 7.5M ceiling are
+  multiplied by 1.5 during the 8-week window. It counts against the reward budget
+  (`maxMintSupply`) and must be written into the emission schedule in advance. Decision 4b's
+  "inside the season budget" covers lock multipliers, the hedge ratio and holder boost, not the
+  launch boost.
+- **Milestones (builder call).** Count only burns and locks made through `RevivalPool`, converted
+  pledges included; other burns can't be attributed reliably. Reclaiming a hedge lock lowers
+  progress. A reached step-up applies from the next season and is recomputed at each season start,
+  so it can fall back if progress falls.
+- **Protocol fee (builder call).** `RevivalPool` charges **no** protocol fee: every minted token goes
+  to holders. Treasury income comes from forfeited listing stakes, the existing pools' 10% fee and
+  the exit desk. Decision 8's "10% pool protocol fee" refers to the existing pools.
+- **RESURGE desk fees (builder call).** A fixed per-asset RESURGE fee set by the timelock at about
+  20% below the USDC fee's value, so no live price is needed; the **whole** RESURGE fee is burned (a
+  small `ExitDesk` change: RESURGE fees skip the treasury/burn split).
+- **Owner decisions:** the trust model (below) and pledge conversion on listing.
+
+## The trust model for off-chain facts (owner decision needed)
+
+Three facts can't be read on Arbitrum directly: **UTXO pledges, burns and locks** (BTC/DOGE-style
+chains), **UTXO coin ages**, and **ERC-20 holding ages** (balances at past snapshot blocks).
+On mainnet, Option A (`docs/attestation-submitter-design.md`) keeps the oracle-attested claim path
+closed and gives `DORMANCY_ORACLE_ROLE` to nobody, so today nothing can prove these on mainnet.
+Candidates:
+
+1. **Multi-indexer quorum.** Each fact is attested by a quorum of independent indexers (BaaLS now
+   requires validator quorum, PR #30; Dedi and prlt-vps run independent nodes), verified on chain
+   against a timelock-set signer set, with epoch caps as the brake. This is Option B with a quorum.
+2. **ERC-20 only at mainnet launch.** ERC-20 pledges and burns need no oracle except for holding
+   ages, which come from a Merkle snapshot of balances per bucket published through governance
+   (anyone can recompute it from an archive node and object before the vote). UTXO coins wait for a
+   later audited release.
+3. **On-chain light-client proofs** (SPV with header chains) for UTXO facts. The least trust, but
+   the most work and audit cost, and hard for dead chains with little proof of work.
+
+## Off-chain services
+
+- **Graveyard data job** (builder call): a timer on Dedi next to the operations monitor writes
+  `graveyard.json` hourly into the static site. Market data from the CoinGecko public API (within
+  its terms, with attribution); ERC-20 activity from chain RPCs and the subgraph; UTXO activity and
+  supply ages from the ChronoNode API. Candidates, pledges, points and positions come from new
+  subgraph entities.
+- **Snapshot and proof builders** for whichever trust model is chosen.
+
+## Frontend
+
+- **Graveyard page** with Candidates and Listed tabs, Watch (local, no account), "Open for pledges",
+  pledge, allocate burn points, milestone progress, and the public burn signal.
+- **Revival flows:** burn-then-stream and lock-as-hedge position pages showing lock, weight,
+  vested and forfeitable amounts; no USD APR anywhere (existing rule).
+
+## Invariants (must have tests, including fuzz/invariant tests)
+
+- Minted per coin per season ≤ its season budget; total per season ≤ the global ceiling; all under
+  `maxMintSupply`.
+- Sum of claimable + forfeited + paid = minted for each coin.
+- Pledges are always withdrawable after expiry or if the coin is delisted before listing.
+- Points can't carry power outside listing; a listed coin's burn points never exceed 25% of a round.
+- A tier is never above the pledge-indicated tier.
+- RESURGE paid as desk fees is burned and lowers `ResurgeToken.cap()`.
+- The deployer holds no role; no new contract holds `MINTER_ROLE` on the token.
+
+## Rollout
+
+1. Arbitrum Sepolia with DEADTEST and a second test token, full lifecycle including a forfeit and a
+   milestone; fork tests against Arbitrum One.
+2. Storage-layout baselines for the new and changed contracts; `checkUpgrades.js` green.
+3. Add the contracts to `docs/audit-scope.md` and the RFP; re-quote the audit.
+4. Counsel review (decision 10) before mainnet.
+5. Mainnet with the premint split (decision 7), launch window and boost dates fixed in advance.
+
 ## Open questions (for the full design)
 
 1. ~~RESURGE utility~~ Decided 2026-12-17 (decision 8): desk fees in RESURGE, holder boost, pledge-board priority; no revenue share.
 2. ~~Burns as a voice~~ Decided 2026-12-17: listing votes only, plus public signal (decision 3a). Pledges + shortlist + RESURGE confirmation decided (decision 3b); numbers in 4b. Still open: weighting of pledge vs burn points, pledge minimums.
 3. ~~Premint vesting terms~~ Decided 2026-12-17: 20% operations / 80% vesting (decision 7). Launch boost 1.5x for 8 weeks (decision 4b).
 4. ~~Tier menu~~ Decided 2026-12-17: three tiers (1M / 2.5M / 5M per 90-day season) set by pledge strength (decision 4a). Thresholds decided (decision 4b).
-5. Listing stake: opens a coin for pledges (decision 5). Still open: amount and launch window length.
+5. ~~Listing stake~~ Default 5,000 RESURGE, free for 6 weeks (Part 2, builder call).
 6. ~~Lock range, multiplier, hedge ratio~~ Decided (decision 4b).
 7. ~~Milestones~~ Decided (decision 4b).
-8. Screener data sources, refresh cadence, and API terms.
-9. Non-EVM burn/lock proof formats for BTC and DOGE through the existing claim pipeline (BaaLS / ChronoNode).
-10. Whether `DeadCoinStakingPool` is upgraded or replaced, and the storage-layout impact (`storage-layouts/`, `scripts/checkUpgrades.js`).
-11. Audit scope and budget change from adding these contracts (`docs/audit-scope.md`, `docs/audit-rfp.md`).
+8. ~~Screener data~~ Part 2 "Off-chain services" (builder call).
+9. **Trust model for off-chain facts** (Part 2): UTXO pledges/burns/ages and ERC-20 holding ages. Owner decision.
+10. ~~`DeadCoinStakingPool`~~ Unchanged; new `RevivalPool` (Part 2, builder call).
+11. ~~Audit scope~~ Part 2 "Rollout" step 3.
