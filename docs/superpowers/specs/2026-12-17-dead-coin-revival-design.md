@@ -236,15 +236,24 @@ example 1.5x for the first 8 weeks, with a fixed end) inside the existing caps a
 **Practical note:** RESURGE only pays dollar bills once a RESURGE/ETH market exists. Until then,
 early hosting is out of pocket or paid from exit desk fees, which are taken in USDC.
 
-### 8. RESURGE utility (what gives the reward a reason to be held)
+### 8. RESURGE utility: required in many places (decided 2026-12-17)
 
-- The only way to vote on which coins are listed and which preset and tier each gets.
-- Required as the listing stake.
-- Treasury income that doesn't depend on selling premint: forfeited listing stakes, the 10%
-  pool protocol fee, and the exit desk fee split (half to treasury, half to buy-and-burn).
+Owner's aim: RESURGE should be *needed* to take part, not just held. Uses:
 
-More utility is an open question; the owner named making RESURGE worth holding as the hardest
-part after the audit.
+- **Governance:** the only vote on which shortlisted coins are listed and with which preset and tier
+  (decision 3b), plus treasury, parameters and upgrades.
+- **Listing stake:** required to open a coin for pledges (decision 5).
+- **Exit desk fees in RESURGE at a discount** (about 20% off); RESURGE paid as fees is burned.
+- **Holding RESURGE raises dead-coin rewards:** staking RESURGE in the native pool raises the
+  holder's share of a dead coin's season budget, up to a cap (proposed 1.25x). Inside the coin's
+  budget, so no extra minting; the cap limits how much large holders gain.
+- **Priority on the pledge board:** staking more RESURGE when opening a coin ranks it higher on the
+  Graveyard page.
+- **Excluded:** sharing protocol revenue with holders or stakers (securities risk; the exit desk
+  already rules it out).
+
+Treasury income that doesn't depend on selling premint: forfeited listing stakes, the 10% pool
+protocol fee, and the exit desk's USDC fee share.
 
 ### 9. Bridging and an own L1
 
@@ -281,7 +290,7 @@ Not legal advice; for the counsel already on the readiness list (`mainnet-eviden
 
 ## Open questions (for the full design)
 
-1. RESURGE utility beyond governance and listing stakes.
+1. ~~RESURGE utility~~ Decided 2026-12-17 (decision 8): desk fees in RESURGE, holder boost, pledge-board priority; no revenue share.
 2. ~~Burns as a voice~~ Decided 2026-12-17: listing votes only, plus public signal (decision 3a). Pledges + shortlist + RESURGE confirmation decided (decision 3b); numbers in 4b. Still open: weighting of pledge vs burn points, pledge minimums.
 3. ~~Premint vesting terms~~ Decided 2026-12-17: 20% operations / 80% vesting (decision 7). Launch boost 1.5x for 8 weeks (decision 4b).
 4. ~~Tier menu~~ Decided 2026-12-17: three tiers (1M / 2.5M / 5M per 90-day season) set by pledge strength (decision 4a). Thresholds decided (decision 4b).
