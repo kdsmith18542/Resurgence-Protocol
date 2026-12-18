@@ -29,9 +29,14 @@ where post-upgrade state matched the live chain); record:
   `verifyDeployedBytecode.js` 9/9; `auditLiveAuthority.js` 0 failures / 3 warnings.
 - No account held `SP1_VERIFIER_ROLE` on the distributor, so nothing needed revoking; the readiness
   role scan keeps watching it.
-- Still to do off chain: stop the ChronoNode checkpoint publisher timer and any proving jobs on
-  Dedi that served the bounty, and retire the SP1 verifiers (v1 `0x481c…3C6F`, V2 `0x22C9…FD6E`)
-  and the checkpoint Safe `0x8F62…192F` from the runbooks. They no longer have a caller on the hub.
+- Off chain on Dedi (2026-12-18 ~00:35 UTC): `chrononode-resurge-checkpoint.timer` stopped and
+  disabled (unit files and the last `latest_checkpoint.json` kept; re-enable with
+  `systemctl enable --now`). No proving jobs were running. `/opt/resurgence-monitor` now runs the
+  current `monitorOperations.js` without the checkpoint-freshness checks (old scripts in
+  `scripts.bak-20261218`); it reports HEALTHY. The ingest, API, BaaLS and dormancy-scan units are
+  unchanged: the scans watch addresses for the dormancy reward path, not the bounty.
+- Still to do: retire the SP1 verifiers (v1 `0x481c…3C6F`, V2 `0x22C9…FD6E`) and the checkpoint
+  Safe `0x8F62…192F` from the runbooks. They no longer have a caller on the hub.
 
 The sections below about the zk canary, SP1 rebuild, checkpoint Safe and two-indexer evidence
 are a record of the old path.
