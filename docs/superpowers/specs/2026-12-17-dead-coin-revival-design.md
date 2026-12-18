@@ -136,6 +136,22 @@ flat amount per wallet or claim (sybil farming). Lock multipliers and milestone 
 inside the coin's capped budget, never on top of it. This maps onto the per-wallet / per-chain /
 global epoch caps `DormancyRewardController` already has (testnet: 10k / 20k / 50k per 1-day epoch).
 
+### 4a. Tiers from pledge strength (decided 2026-12-17)
+
+A listed coin's tier follows the **dormancy-weighted pledges** it gathered before listing (decision
+3c). RESURGE holders confirming the listing can **lower the tier but not raise it**. No price data.
+Rejected: peak market cap snapshot (third-party price history; says little about remaining holders)
+and holder count (easy to inflate; fuzzy on UTXO chains).
+
+| Tier | Budget per 90-day season |
+| --- | --- |
+| Tier 1 | 1,000,000 RESURGE |
+| Tier 2 | 2,500,000 RESURGE |
+| Tier 3 | 5,000,000 RESURGE |
+
+For scale, `docs/economics.md` §4.2 plans 5,000,000 over 90 days for the first dead-coin pool.
+Pledge thresholds per tier are open.
+
 ### 5. Listing stake opens a coin for pledges (decided 2026-12-17)
 
 Anyone can put a coin from the screener on the pledge board by staking RESURGE. The stake is
@@ -251,7 +267,7 @@ Not legal advice; for the counsel already on the readiness list (`mainnet-eviden
 1. RESURGE utility beyond governance and listing stakes.
 2. ~~Burns as a voice~~ Decided 2026-12-17: listing votes only, plus public signal (decision 3a). Pledges + shortlist + RESURGE confirmation decided (decision 3b); its numbers are still open.
 3. ~~Premint vesting terms~~ Decided 2026-12-17: 20% operations / 80% vesting (decision 7). Still open: launch boost size and length.
-4. Tier menu: how many tiers, budget per tier, and the listing-time snapshot metric.
+4. ~~Tier menu~~ Decided 2026-12-17: three tiers (1M / 2.5M / 5M per 90-day season) set by pledge strength (decision 4a). Still open: pledge thresholds per tier.
 5. Listing stake: opens a coin for pledges (decision 5). Still open: amount and launch window length.
 6. Lock range and multiplier curve for "burn, then stream"; reward ratio of "lock as a hedge" vs. burn.
 7. Milestone levels and budget step-ups for revival rounds; whether milestones count burns only or locks too.
