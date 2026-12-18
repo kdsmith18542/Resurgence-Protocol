@@ -295,6 +295,17 @@ The options weighed for each decision are kept in git history and in [`docs/cont
 - [x] **Stale host docs in `agents.md`.** Updated "Hosting Infrastructure", the frontend rsync/SSH-tunnel snippets, and the frontend env example to `hashhard-dedi` (`40.160.34.83`), `/var/www/resurge/`, `resurge.cc`, and `subgraph.resurge.cc` (fresh hub addresses; see `docs/dns.md`). `agents.md` is gitignored, so this lives only in the local checkout.
 - [x] **Contracts registry page** (`frontend/src/app/resurgence/contracts/page.tsx`) now lists the DEADTEST `DeadCoinStakingPool` proxy `0xc3FD7768A43cE0d28E018534Dc0B705D7F172314` (env-overridable in `frontend/src/lib/contracts.ts`). The checkpoint Safe row added during the walkthrough was dropped with the bounty.
 
+### Dead-coin revival (decided 2026-12-17; design not yet written)
+Direction for replacing the removed wallet-dormancy bounty, approved by the owner. Read
+[`docs/superpowers/specs/2026-12-17-dead-coin-revival-design.md`](docs/superpowers/specs/2026-12-17-dead-coin-revival-design.md)
+before any work here; it lists the decisions, how they fit the existing contracts, and 11 open questions.
+- [ ] **Full design** answering the spec's open questions (contract interfaces, parameters, tests), builder-checked and approved by the owner, then a plan. No contract work before that.
+- [ ] **One audited contract release** (owner's choice: reopen the freeze rather than phase it): listing with evidence hash and RESURGE listing stake (launch window free/discounted), mechanism presets chosen per coin by vote (burn-then-stream, lock-as-hedge, revival rounds, burns-as-voice), per-coin tiered epoch budgets split pro rata. Add to `docs/audit-scope.md` and the RFP.
+- [ ] **Graveyard page on resurge.cc:** dead-coin screener (Candidates) + revival board (Listed), watchlist, "Propose" prefilling a listing proposal; needs an off-bundle data job.
+- [ ] **Premint and treasury:** premint funds the treasury (hosting, frontend work, a capped launch boost). Resolve the conflict with `ResurgeVesting`'s one-year cliff before mainnet.
+- [ ] **Counsel review** of listing stake, launch boost, burn-for-reward and exit-desk buy-and-burn together (no random draws, no price-rise marketing).
+- Not planned: more bridge chains for "value" (keep Arbitrum canonical) and an own PoW L1.
+
 ### External gates (require action outside the repo)
 - [ ] **Engage professional audit firm** — CertiK, ConsenSys Diligence, OpenZeppelin, or Halborn. Budget $15k–$80k. Submit `docs/audit-scope.md`.
 - [x] **Fresh Arbitrum Sepolia testnet rehearsal** — redeployed the hub from `main` on 2026-12-13: token, timelock, distributor, manager, RESURGE pool, fast governance (2/50 blocks), non-EVM pool, real SP1 verifier and LACE claim contracts. The authority audit is 0 failures; the subgraph is live at `subgraph.resurge.cc` (Graph Node 0.35 + host Postgres `graphnew`); frontend at `resurge.cc`. Addresses in [`agents.md`](agents.md) §Current testnet and [`deployments/resurgence-deployment-manifest-20261213T190000Z.json`](deployments/resurgence-deployment-manifest-20261213T190000Z.json). SP1/claim wiring and the demo DEADTEST pool proposals have both executed (`7cb9ec2`, `b0d3eb1`)

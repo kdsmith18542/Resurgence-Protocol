@@ -1,0 +1,180 @@
+# Dead-coin revival — decisions and design direction (2026-12-17)
+
+> **Status: decisions approved by the project owner on 2026-12-17; not yet a buildable spec.**
+> This records what was decided in a design conversation so later sessions and agents build in the
+> same direction. The next step is a full design (contract interfaces, parameters, tests) that goes
+> through a builder check and the owner's approval, then a plan via `superpowers:writing-plans`.
+> Do not start contract work from this file alone.
+
+## Why
+
+The zk dormancy bounty (claim type 8) was removed on 2026-12-17 (PR #11; testnet upgrade executed
+2026-12-18 00:27 UTC, see `docs/testnet.md`). It paid anyone who showed that *someone else's*
+wallet had gone quiet. That rewarded watching other people's coins, worked against returning
+owners, and could be farmed without holding anything.
+
+The replacement keeps the protocol's premise (giving dead coins a second life) but changes the
+unit and the payee:
+
+- **The unit of "dead" is the coin or chain, not a wallet.**
+- **Only holders who prove control get paid**, by burning, locking, depositing to the vault, or
+  signing a challenge (the claim types that remain in `LegacyClaimRegistry` and the ERC-20 path in
+  `DeadCoinStakingPool`).
+
+## Goals
+
+- Something more than a swap: holders have reasons to commit over time and act together.
+- RESURGE gets real uses (listing votes, mechanism choice, listing stakes) so rewards are worth
+  holding.
+- The treasury can pay for hosting and frontend work without depending on selling RESURGE.
+- Every rule that moves value is enforced on chain and covered by the audit.
+
+## Non-goals
+
+- Paying anyone for observing wallets they don't control (the removed bounty).
+- Random draws, raffles or prizes of any kind.
+- Promising, projecting or marketing a RESURGE price rise.
+- A new chain of our own (see "Bridging and an own L1" below).
+
+## Anti-goals (would be a failure even if it works)
+
+- A coin's community voting itself a custom, outsized reward rate.
+- Sybil farming: splitting coins across wallets to get more.
+- A dead coin's market price feeding reward amounts (thin markets are easy to pump).
+- Emission without a budget (see `docs/economics.md` §1.4: a pool rate has no end and no budget check).
+
+## Decisions
+
+### 1. Build approach: one contract release, audited together
+
+The owner chose to build everything as one contract release added to the audit scope, accepting
+that this reopens the audit freeze and ships later ("this is going to take time regardless").
+Considered and rejected: a phased release (off-chain first, contracts later) and off-chain only
+(nothing enforces the rules).
+
+### 2. What makes a coin eligible
+
+A coin is listed by governance with a published, hashed evidence record, reusing the exit desk's
+`DeadTokenRegistry.listToken(token, evidenceHash)` pattern rather than a second registry. Eligibility
+follows the existing admission rules (`docs/exit-desk-launch-values.md` "Which tokens qualify" and
+`docs/economics.md` §3), judged on objective signals over 6–12 months: transfer/new-address activity
+(EVM) or block production and hashrate (non-EVM), liquidity and delistings, team or development
+activity, holder distribution. Off-chain signals (delistings, dev activity) support a listing; they
+don't decide it alone. Closes the gap noted in `economics.md` §3: staking-pool listings get an
+evidence hash too.
+
+### 3. Mechanism presets, chosen per coin by vote
+
+Governance picks one preset per coin from a fixed menu, plus a tier (decision 4). Each preset has
+its own audited rules and hard caps; governance cannot set custom numbers per coin. The presets:
+
+| Preset | What the holder does | What they get |
+| --- | --- | --- |
+| **Burn, then stream** | Burns the coin on day one; picks a lock of 1–12 months. | RESURGE streamed over the lock; longer locks earn a multiplier up to a hard cap. Leaving early forfeits the unpaid rest, which returns to that coin's pool for holders who stayed. |
+| **Lock as a hedge** | Locks the coin instead of burning it. | A smaller reward than burning. If the coin revives, the holder can take it back by forfeiting what hasn't been paid. Burning earns more because it is final. |
+| **Revival rounds** (social layer) | Holders of one coin work toward shared milestones, e.g. 5%, 10%, 25% of supply burned. | Each milestone unlocks a bigger budget for that coin's whole group. Combines with either preset above. |
+| **Burns become a voice** (governance layer) | Burning a listed coin. | Input into which dead coin is listed next. Mechanics are open (see open questions): must not give burned dead coins power over treasury or minting. |
+
+### 4. Reward basis: per-coin epoch budget, split pro rata
+
+Each listed coin gets a RESURGE budget per epoch set by its tier. Holders who burn or lock in that
+epoch share it in proportion to the amount they proved. The tier comes from a snapshot taken at
+listing time (e.g. historical peak market cap or holder count), so later price games don't change
+it. No price oracle for the dead coin. Rejected: pricing by the dead coin's market (manipulable) and a
+flat amount per wallet or claim (sybil farming). Lock multipliers and milestone bonuses are paid
+inside the coin's capped budget, never on top of it. This maps onto the per-wallet / per-chain /
+global epoch caps `DormancyRewardController` already has (testnet: 10k / 20k / 50k per 1-day epoch).
+
+### 5. Listing stake, with a launch window
+
+Proposing a coin for listing requires staking RESURGE. The stake is returned if the vote passes and
+kept by the treasury if it fails, so spam pays for itself. For a launch window of about 4–6 weeks
+listing is free or discounted. Amounts and the exact window are open.
+
+### 6. Dead-coin screener and watchlist ("Graveyard") on resurge.cc
+
+One page with two tabs: **Candidates** (coins that may qualify) and **Listed** (the revival board:
+milestone progress per coin). It shows public signals such as last activity, 30-day volume,
+liquidity, delistings, holders, and how many users watch the coin. Users can watch a coin, and a
+"Propose" button prefills a governance listing proposal with the evidence record.
+
+```
+Graveyard        [Candidates] [Listed]
+Coin   Last active  Volume 30d  Holders  Watchers
+XYZ    14 mo ago    $120        8,400    212   [Watch] [Propose]
+```
+
+The frontend is a static export (Next.js 15, wagmi v2) served by Caddy from `/var/www/resurge`, so
+screener data needs a source outside the browser bundle: a periodic job writing a JSON file, or the
+subgraph for listed coins. The data sources (CoinGecko/CMC APIs and their terms, chain RPCs, BaaLS
+and ChronoNode for BTC/DOGE) are open.
+
+### 7. Premint goes to the treasury; launch boost from it
+
+The 1,000,000 RESURGE bootstrap premint funds the treasury. The treasury pays for hosting and
+frontend work through ordinary governance proposals, so every payment is public and voted on. A
+capped share of the premint tops up rewards during the first few months (a launch boost), then stops.
+
+**Conflict to resolve:** 990,000 of the premint sits in `ResurgeVesting` (a `VestingWalletCliff`,
+four-year linear vest with a **one-year cliff**, non-revocable; `economics.md` §4.4). Under those
+terms nothing is available for a launch boost or hosting in year one. The mainnet deployment has to
+choose different vesting terms (e.g. a separate unlocked operations tranche) or the boost and
+hosting are funded another way. On testnet the vesting votes are delegated to the bootstrap signer;
+mainnet needs a governance-controlled delegate (existing readiness gate).
+
+### 8. RESURGE utility (what gives the reward a reason to be held)
+
+- The only way to vote on which coins are listed and which preset and tier each gets.
+- Required as the listing stake.
+- Treasury income that doesn't depend on selling premint: forfeited listing stakes, the 10%
+  pool protocol fee, and the exit desk fee split (half to treasury, half to buy-and-burn).
+
+More utility is an open question; the owner named making RESURGE worth holding as the hardest
+part after the audit.
+
+### 9. Bridging and an own L1
+
+- Keep Arbitrum as the one home with deep liquidity. Bridging moves tokens, it doesn't add value,
+  and every extra chain splits liquidity. The CCIP route rehearsed to Base Sepolia stays available
+  for later. Users come from listed coins' communities, not from bridges.
+- No own PoW L1 for now (the owner's instinct too): it would split users and liquidity, and a small
+  PoW chain is easy to 51%-attack. If ever built, RESURGE stays canonical on Arbitrum and the L1 is a
+  utility layer.
+
+### 10. Legal constraints on the design
+
+Not legal advice; for the counsel already on the readiness list (`mainnet-evidence-pack.md` §9).
+
+- No randomness anywhere: rewards come from a fixed public formula, which removes the "chance"
+  element of a lottery.
+- The larger question is whether RESURGE looks like an investment bought for profit from the team's
+  work. No price-rise marketing; no USD APR (already a frontend rule).
+- Counsel should review the listing stake, the launch boost, burn-for-reward and the exit desk
+  buy-and-burn together.
+
+## How this fits what exists
+
+| Existing piece | Role in this design |
+| --- | --- |
+| `contracts/exitdesk/DeadTokenRegistry` | Listing with evidence hash; extend or share for revival listings. |
+| Exit desk (`ExitDesk`, `DeskVault`, `BuybackBurner`) | Coexists: the desk buys dead tokens for USDC; revival burns or locks them for RESURGE. Exit desk "revival windows" (its phase 2, not built) are superseded by this design. |
+| `DeadCoinStakingPool` | ERC-20 path; today a rate-based pool without budgets or lock tiers. Likely the base for the presets or replaced by a budgeted pool. |
+| `LegacyClaimRegistry` + `DormancyRewardController` | Non-EVM (BTC/DOGE) path with epoch caps; holder-proof claim types remain. Burn on non-EVM chains means provably unspendable outputs; lock means timelocked outputs. |
+| `RewardDistributor` | The only minter; all rewards share `maxMintSupply`. New paths must go through it with per-epoch caps. |
+| `StakingPoolManager` | Iterates at most 50 pools; listing count must respect it (`economics.md` §3). |
+| `ResurgeVesting` | Holds the premint (decision 7). |
+| Governance (OZ Governor + timelock) | Listing votes, preset/tier choice, treasury payments. |
+
+## Open questions (for the full design)
+
+1. RESURGE utility beyond governance and listing stakes.
+2. How "burns become a voice" works with the OZ Governor without giving dead coins treasury or mint power (a separate signal vote? weight only in listing proposals?).
+3. Premint vesting terms for mainnet given the one-year cliff (decision 7).
+4. Tier menu: how many tiers, budget per tier, and the listing-time snapshot metric.
+5. Listing stake amount, refund rules (e.g. defeated vs. failed quorum), and the launch window length.
+6. Lock range and multiplier curve for "burn, then stream"; reward ratio of "lock as a hedge" vs. burn.
+7. Milestone levels and budget step-ups for revival rounds; whether milestones count burns only or locks too.
+8. Screener data sources, refresh cadence, and API terms.
+9. Non-EVM burn/lock proof formats for BTC and DOGE through the existing claim pipeline (BaaLS / ChronoNode).
+10. Whether `DeadCoinStakingPool` is upgraded or replaced, and the storage-layout impact (`storage-layouts/`, `scripts/checkUpgrades.js`).
+11. Audit scope and budget change from adding these contracts (`docs/audit-scope.md`, `docs/audit-rfp.md`).
