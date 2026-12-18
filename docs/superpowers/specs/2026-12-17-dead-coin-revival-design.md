@@ -408,7 +408,12 @@ owner:
 - **RESURGE desk fees (builder call).** A fixed per-asset RESURGE fee set by the timelock at about
   20% below the USDC fee's value, so no live price is needed; the **whole** RESURGE fee is burned (a
   small `ExitDesk` change: RESURGE fees skip the treasury/burn split).
-- **Owner decisions:** the trust model (below) and pledge conversion on listing.
+- **Pledge conversion on listing (owner decision, 2026-12-17).** When pledging, the holder states
+  their choice: burn-then-stream or lock-as-hedge, and the lock length. After the coin is listed
+  they have **14 days to confirm or withdraw**; unconfirmed pledges are returned. Nothing is burned
+  without the holder's confirmation. A pledger whose stated choice isn't the coin's preset can
+  only withdraw.
+- **Owner decision still open:** the trust model (below).
 
 ## The trust model for off-chain facts (owner decision needed)
 
