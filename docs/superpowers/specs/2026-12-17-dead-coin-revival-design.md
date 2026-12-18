@@ -1,7 +1,7 @@
 # Dead-coin revival — decisions and design direction (2026-12-17)
 
 > **Status: Part 1 (decisions) approved by the project owner on 2026-12-17. Part 2 (build design)
-> drafted and builder-checked 2026-12-17, owner decisions folded in; awaiting the owner's approval.** After approval the
+> drafted and builder-checked 2026-12-17, owner decisions folded in; **approved by the owner 2026-12-17**.** After approval the
 > next step is a plan via `superpowers:writing-plans`. Do not start contract work before then.
 
 ## Why
