@@ -191,7 +191,10 @@ async function main() {
   }
 
   const signerBalance = await token.balanceOf(BOOTSTRAP_SIGNER).catch(() => null);
-  const minted = await rd.totalResurgeMinted().catch(() => null);
+  const rd = byName.RewardDistributor
+    ? new ethers.Contract(byName.RewardDistributor, ["function totalResurgeMinted() view returns (uint256)"], provider)
+    : null;
+  const minted = rd ? await rd.totalResurgeMinted().catch(() => null) : null;
   if (signerBalance != null && minted != null) {
     const premintBalance = signerBalance + (vestingBalance || 0n);
     const unmintedGap = premintBalance - minted;

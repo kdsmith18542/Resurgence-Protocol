@@ -5,26 +5,33 @@ the old Amoy/Base deployments are historical. A testnet-only fresh-hub Base Sepo
 rehearsal was added on 2026-12-15 (see below). Everything in the original handoff below was
 verified from the host and the browser on 2026-12-13.
 
-## zk dormancy bounty removed in code (2026-12-17); testnet upgrade pending
+## zk dormancy bounty removed (2026-12-17); testnet upgrade executed
 
-The zk dormancy bounty (claim type 8) was removed from the contracts on 2026-12-17. The testnet
-proxies below still run the pre-removal implementations, so the bounded BTC canary on the old
-path (`zkProofVersion(bitcoin)=2`, `zkProofEnabled=true`, 10-block threshold, 500 RESURGE) stays
-live until governance upgrades them. Nothing in this repository sends those transactions; they
-need an owner's decision and a governance proposal:
+The zk dormancy bounty (claim type 8) was removed from the contracts on 2026-12-17 and the testnet
+hub was upgraded through governance the same day, so the bounded BTC canary no longer pays.
+Script: `scripts/proposeBountyRemovalUpgrade.js` (rehearsed first on an Arbitrum Sepolia fork,
+where post-upgrade state matched the live chain); record:
+`deployments/upgrade-bounty-removal-20261217.json`.
 
-1. Optional, before the upgrade: turn the flag off with `scripts/proposeZkDisable.js`, so the
-   canary stops paying while the upgrade waits in the timelock.
-2. Upgrade the `RewardDistributor`, `LegacyClaimRegistry` and `DormancyRewardController` proxies
-   to this repository's implementations through the timelock (storage stays compatible;
-   `scripts/checkUpgrades.js` is green). After that, the registry refuses type 8 whatever the
-   policy says, and `scripts/checkMainnetReadiness.js` gate 2 passes.
-3. Revoke every `SP1_VERIFIER_ROLE` holder on the distributor (the role is deprecated).
-4. Retire the SP1 verifiers (v1 `0x481c…3C6F`, V2 `0x22C9…FD6E`) and the checkpoint Safe
-   `0x8F62…192F` from the runbooks, and stop the ChronoNode checkpoint publisher and any proving
-   jobs that served the bounty.
-5. Re-run `scripts/verifyDeployedBytecode.js` and `scripts/auditLiveAuthority.js` and record the
-   results here.
+| Proxy | New implementation |
+| --- | --- |
+| RewardDistributor `0xebeD…9ec8` | `0x210cE0EFAC1dEb70cECcdA4e72C647DD33C682c1` |
+| LegacyClaimRegistry `0x6fa4…303E` | `0xa51F63CDA788c061de2f4F6813D2c2A9f613811B` |
+| DormancyRewardController `0x3818…19aB` | `0xf35F8C360D661c0bc570f89529c007f03DC0928b` |
+
+- Proposal `96834585…301522`: propose `0xa3824dfe…12c1`, vote `0x5c1f5303…38c8`, queue
+  `0x7e37da00…4a84`, execute `0xe3814b11…c005` (2026-12-18 00:27 UTC).
+- Checks after execution: each proxy points at its new implementation and none dispatches a
+  retired bounty selector; a direct `submitZkDormancyClaimV2` call reverts;
+  `checkMainnetReadiness.js` passes the bounty gate for both implementations (7 open gates remain:
+  audit, `SUBMITTER_ADDRESS`, 60 s timelock, vesting delegate, the submitter's
+  `DORMANCY_ORACLE_ROLE`/`RELAY_MINTER_ROLE`, `ATTESTATION_SIGNOFF`);
+  `verifyDeployedBytecode.js` 9/9; `auditLiveAuthority.js` 0 failures / 3 warnings.
+- No account held `SP1_VERIFIER_ROLE` on the distributor, so nothing needed revoking; the readiness
+  role scan keeps watching it.
+- Still to do off chain: stop the ChronoNode checkpoint publisher timer and any proving jobs on
+  Dedi that served the bounty, and retire the SP1 verifiers (v1 `0x481c…3C6F`, V2 `0x22C9…FD6E`)
+  and the checkpoint Safe `0x8F62…192F` from the runbooks. They no longer have a caller on the hub.
 
 The sections below about the zk canary, SP1 rebuild, checkpoint Safe and two-indexer evidence
 are a record of the old path.

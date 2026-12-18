@@ -10,9 +10,9 @@
 > **2026-12-17: the zk dormancy bounty was removed.** Claim type 8 and its SP1 verifiers,
 > checkpoint signer, indexer evidence and guest are no longer part of Resurgence, so the old
 > gates 2–5 for that path are retired. In their place, gate 2 checks that the live registry and
-> distributor implementations no longer expose any bounty entry point. On the testnet that gate
-> fails until the timelock upgrade described in [`testnet.md`](testnet.md) runs. Open gates on
-> the testnet: audit, the bounty upgrade, timelock delay, vesting delegate, the attested/relay
+> distributor implementations no longer expose any bounty entry point. The testnet hub was
+> upgraded on 2026-12-18 00:27 UTC and passes that gate (see [`testnet.md`](testnet.md)). Open gates
+> on the testnet: audit, `SUBMITTER_ADDRESS`, timelock delay, vesting delegate, the attested/relay
 > role holders, and `ATTESTATION_SIGNOFF`.
 
 ## Decisions locked for mainnet

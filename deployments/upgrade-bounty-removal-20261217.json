@@ -1,0 +1,34 @@
+{
+  "schema": "resurgence:upgrade-bounty-removal:v1",
+  "generated_at_utc": "2026-12-18T00:12:47.734Z",
+  "git_commit": "08176379551f996959a3697bd3494fef2313a63f",
+  "description": "Remove the zk dormancy bounty: upgrade RewardDistributor, LegacyClaimRegistry and DormancyRewardController (claim type 8 refused; verifyAndMint and zk claim entry points removed)",
+  "deployments": {
+    "RewardDistributor": {
+      "proxy": "0xebeD68ba8A11260a1Fe0ee5bC56B5222c6c39ec8",
+      "previous_implementation": "0xE35Edd98Ad5b16C0adBd61A4aEa7A6B031172662",
+      "implementation": "0x210cE0EFAC1dEb70cECcdA4e72C647DD33C682c1",
+      "tx": "0x1a46687e9397311d01f0deaee04b9cc0e1056eb3e31202ca2b925d132563dc68"
+    },
+    "LegacyClaimRegistry": {
+      "proxy": "0x6fa40E3c126cF2D4d10a4ce46c9093378539303E",
+      "previous_implementation": "0xe0d89334068d037E79AAcA5c53fdf49E40F625c3",
+      "implementation": "0xa51F63CDA788c061de2f4F6813D2c2A9f613811B",
+      "tx": "0x227c7053c8bf8cb873d42ca88aab6f61b782805ce28e16c2d92bef21c25bc36d"
+    },
+    "DormancyRewardController": {
+      "proxy": "0x381866a63B43918B968ddF2F659abbe9c72919aB",
+      "previous_implementation": "0x3776D804a8103A43A47CEe3c524863c9C693a2ac",
+      "implementation": "0xf35F8C360D661c0bc570f89529c007f03DC0928b",
+      "tx": "0x351185c0a2436586a348ececbc700c7fbd148e1aa707345110de0d3bdd2ba914"
+    }
+  },
+  "governance": {
+    "proposal_id": "96834585471165610626754997634036444933864906086886167443250773744987284301522",
+    "propose_tx": "0xa3824dfef806746afe8c379e07b3521529e49b392c30910de8cc815aa0b012c1",
+    "vote_tx": "0x5c1f530303d3599d17b68a7ed1a92d116606a1bb013732e19465b2f69f4738c8",
+    "queue_tx": "0x7e37da004dd317ef8ec03405d31828f9208e0c5040bdb90a81851d9b7b694a84",
+    "execute_tx": "0xe3814b11eda011dedcaf69a65858b535704745e588d4d5a81b329fdd3bb1c005",
+    "executed_at_utc": "2026-12-18T00:27:05.539Z"
+  }
+}

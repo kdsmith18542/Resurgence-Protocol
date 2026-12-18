@@ -110,7 +110,9 @@ Before sending invitations/freezing:
 - [ ] Select audit firm/team and budget; confirm NDA/secure channel.
 - [ ] Freeze the protocol commit again after the 2026-12-17 bounty removal and write it into the
       evidence package (`audit-scope.md` §10 holds the superseded 2026-12-16 record).
-- [ ] Upgrade the testnet canary to that commit and re-run `verifyDeployedBytecode`/
-      `auditLiveAuthority` against it (the 2026-12-16 results predate the removal).
+- [x] Upgrade the testnet canary to the bounty-removal implementations and re-run
+      `verifyDeployedBytecode`/`auditLiveAuthority` (executed 2026-12-18 00:27 UTC, tx
+      `0xe3814b11…c005`; 9/9 bytecode match, 0 failures/3 warnings; see `testnet.md`). Re-check
+      against the frozen commit once it is chosen.
 - [x] Keep all claim policies off on mainnet; do not deploy to mainnet until the report is accepted
       and every gate in `mainnet-readiness.md` is evidenced.
