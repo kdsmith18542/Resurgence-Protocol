@@ -83,8 +83,24 @@ its own audited rules and hard caps; governance cannot set custom numbers per co
 - Points are **per coin and capped**, so one coin's community can't swamp the others.
 - The Graveyard page also shows burns as a **public signal** of demand (e.g. "12,000 holders burned
   for XYZ's revival").
-- How points and RESURGE votes combine in a listing vote, and whether holders of not-yet-listed
-  coins can earn points (e.g. by pledging), are open.
+
+### 3b. Pledges for candidates; shortlist, then RESURGE confirms (decided 2026-12-17)
+
+Without this, only listed coins can be burned, so only already-listed communities would earn points
+and a candidate's own holders would have no say (the same gap exists if RESURGE alone were the vote).
+
+- **Pledges.** Holders of a candidate coin lock some of it in escrow to pledge for its listing.
+  Pledges earn listing points and show on the Graveyard page ("ABC: 3,100 holders pledged 4% of
+  supply").
+- **If listed:** each pledge becomes that holder's first position under the coin's preset
+  (burn-then-stream or lock-as-hedge).
+- **If not listed by a deadline** (proposed 90 days): pledgers get their coins back in full.
+- **Listing flow:** the candidates with the most pledges form a **shortlist**; **RESURGE holders
+  confirm** which shortlisted coins are listed, through the existing Governor. Candidate
+  communities show demand with coins at stake; RESURGE holders keep the final say and the budget.
+- Points from burns of listed coins (3a) also count toward the shortlist, capped per coin.
+- Open: shortlist size and period, how pledge points and burn points are weighted, pledge minimums,
+  and how BTC/DOGE holders pledge (timelocked outputs proven through the claim pipeline).
 
 ### 4. Reward basis: per-coin epoch budget, split pro rata
 
@@ -189,7 +205,7 @@ Not legal advice; for the counsel already on the readiness list (`mainnet-eviden
 ## Open questions (for the full design)
 
 1. RESURGE utility beyond governance and listing stakes.
-2. ~~Burns as a voice~~ Decided 2026-12-17: listing votes only, plus public signal (decision 3a). Still open: how points combine with RESURGE votes, and how unlisted coins' holders earn points.
+2. ~~Burns as a voice~~ Decided 2026-12-17: listing votes only, plus public signal (decision 3a). Pledges + shortlist + RESURGE confirmation decided (decision 3b); its numbers are still open.
 3. ~~Premint vesting terms~~ Decided 2026-12-17: 20% operations / 80% vesting (decision 7). Still open: launch boost size and length.
 4. Tier menu: how many tiers, budget per tier, and the listing-time snapshot metric.
 5. Listing stake amount, refund rules (e.g. defeated vs. failed quorum), and the launch window length.
