@@ -73,7 +73,18 @@ its own audited rules and hard caps; governance cannot set custom numbers per co
 | **Burn, then stream** | Burns the coin on day one; picks a lock of 1–12 months. | RESURGE streamed over the lock; longer locks earn a multiplier up to a hard cap. Leaving early forfeits the unpaid rest, which returns to that coin's pool for holders who stayed. |
 | **Lock as a hedge** | Locks the coin instead of burning it. | A smaller reward than burning. If the coin revives, the holder can take it back by forfeiting what hasn't been paid. Burning earns more because it is final. |
 | **Revival rounds** (social layer) | Holders of one coin work toward shared milestones, e.g. 5%, 10%, 25% of supply burned. | Each milestone unlocks a bigger budget for that coin's whole group. Combines with either preset above. |
-| **Burns become a voice** (governance layer) | Burning a listed coin. | Input into which dead coin is listed next. Mechanics are open (see open questions): must not give burned dead coins power over treasury or minting. |
+| **Burns become a voice** (governance layer) | Burning a listed coin. | Listing points that count only in listing votes, plus a public signal on the Graveyard page (decision 3a). |
+
+### 3a. Burns become a voice: listing votes only, plus a public signal (decided 2026-12-17)
+
+- Burns earn **listing points** that count **only in listing votes** (which coin is listed next).
+  Treasury spending, minting, parameters and upgrades stay RESURGE-only through the existing
+  Governor. Reason: dead coins are cheap, so burns must never buy power over the treasury or mint.
+- Points are **per coin and capped**, so one coin's community can't swamp the others.
+- The Graveyard page also shows burns as a **public signal** of demand (e.g. "12,000 holders burned
+  for XYZ's revival").
+- How points and RESURGE votes combine in a listing vote, and whether holders of not-yet-listed
+  coins can earn points (e.g. by pledging), are open.
 
 ### 4. Reward basis: per-coin epoch budget, split pro rata
 
@@ -178,7 +189,7 @@ Not legal advice; for the counsel already on the readiness list (`mainnet-eviden
 ## Open questions (for the full design)
 
 1. RESURGE utility beyond governance and listing stakes.
-2. How "burns become a voice" works with the OZ Governor without giving dead coins treasury or mint power (a separate signal vote? weight only in listing proposals?).
+2. ~~Burns as a voice~~ Decided 2026-12-17: listing votes only, plus public signal (decision 3a). Still open: how points combine with RESURGE votes, and how unlisted coins' holders earn points.
 3. ~~Premint vesting terms~~ Decided 2026-12-17: 20% operations / 80% vesting (decision 7). Still open: launch boost size and length.
 4. Tier menu: how many tiers, budget per tier, and the listing-time snapshot metric.
 5. Listing stake amount, refund rules (e.g. defeated vs. failed quorum), and the launch window length.
