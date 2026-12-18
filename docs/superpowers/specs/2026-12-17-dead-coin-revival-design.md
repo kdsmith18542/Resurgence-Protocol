@@ -1,7 +1,7 @@
 # Dead-coin revival — decisions and design direction (2026-12-17)
 
 > **Status: Part 1 (decisions) approved by the project owner on 2026-12-17. Part 2 (build design)
-> drafted 2026-12-17 and awaiting a builder check and the owner's approval.** After approval the
+> drafted and builder-checked 2026-12-17, owner decisions folded in; awaiting the owner's approval.** After approval the
 > next step is a plan via `superpowers:writing-plans`. Do not start contract work before then.
 
 ## Why
@@ -306,6 +306,7 @@ coin can be listed in either or both.
 | `PledgeEscrow` | new, UUPS | Holds ERC-20 pledges; returns them after expiry; converts them into revival positions on listing. Records UTXO pledges from verified proofs (see trust model). |
 | `RevivalPool` | new, UUPS | One contract for all listed coins (avoids `StakingPoolManager`'s 50-pool loop limit): burn-then-stream and lock-as-hedge positions, 90-day season budgets, pro-rata accounting, milestones, launch boost, holder boost. The only new mint caller. |
 | `RewardDistributor` | config only | Authorizes `RevivalPool` as a staking pool (`mintAndDistribute`). That path has no epoch cap in the distributor (`economics.md` §1.3), so **`RevivalPool` enforces every budget itself** and the invariant tests prove it. |
+| `AttesterRegistry` | new, UUPS | Bonded operators, quorum-checked fact attestations, 72-hour challenge window, disputes, slashing and operator rewards (see trust model). Feeds facts to `PledgeEscrow`, `RevivalRegistry` and `RevivalPool`. |
 | `ResurgeStakingPool` | changed | Adds checkpointed per-user stake (`stakedAt(user, timepoint)`) so the holder boost reads a past snapshot, not a stake made just before claiming. Storage-layout baseline updated. |
 | `ExitDesk` | changed | Accepts RESURGE as a fee asset at a fixed, timelock-set amount about 20% below the USDC fee's value; the whole RESURGE fee is burned (see builder-check answers). |
 | `DeadCoinStakingPool` | unchanged | Stays for plain rate-based staking pools. Not upgraded, so its live storage is untouched (open question 10). |
@@ -413,25 +414,44 @@ owner:
   they have **14 days to confirm or withdraw**; unconfirmed pledges are returned. Nothing is burned
   without the holder's confirmation. A pledger whose stated choice isn't the coin's preset can
   only withdraw.
-- **Owner decision still open:** the trust model (below).
+- **Trust model:** bonded attester network (owner decision, below).
 
-## The trust model for off-chain facts (owner decision needed)
+## Trust model: bonded attester network (owner decision, 2026-12-17)
 
-Three facts can't be read on Arbitrum directly: **UTXO pledges, burns and locks** (BTC/DOGE-style
-chains), **UTXO coin ages**, and **ERC-20 holding ages** (balances at past snapshot blocks).
-On mainnet, Option A (`docs/attestation-submitter-design.md`) keeps the oracle-attested claim path
-closed and gives `DORMANCY_ORACLE_ROLE` to nobody, so today nothing can prove these on mainnet.
-Candidates:
+Arbitrum can't see four kinds of fact: **UTXO pledges, burns and locks** (BTC/DOGE-style chains),
+**UTXO coin ages**, and **ERC-20 holding ages** (balances at past snapshot blocks). The off-chain
+tools already exist: ChronoNode indexes the chains and signs reports with operator keys; BaaLS
+checks them against its allowlist and signs an ed25519 attestation; the two-indexer tooling shows
+Dedi and prlt-vps agree. What was missing is on-chain trust. `LegacyClaimRegistry` checks one
+`DORMANCY_ORACLE_ROLE` signature, so one key can mint, which is why Option A closed that path on
+mainnet. (BaaLS PR #30's quorum covers changes to BaaLS's own validator set, not attestations.)
 
-1. **Multi-indexer quorum.** Each fact is attested by a quorum of independent indexers (BaaLS now
-   requires validator quorum, PR #30; Dedi and prlt-vps run independent nodes), verified on chain
-   against a timelock-set signer set, with epoch caps as the brake. This is Option B with a quorum.
-2. **ERC-20 only at mainnet launch.** ERC-20 pledges and burns need no oracle except for holding
-   ages, which come from a Merkle snapshot of balances per bucket published through governance
-   (anyone can recompute it from an archive node and object before the vote). UTXO coins wait for a
-   later audited release.
-3. **On-chain light-client proofs** (SPV with header chains) for UTXO facts. The least trust, but
-   the most work and audit cost, and hard for dead chains with little proof of work.
+The owner chose a **bonded attester network paid in RESURGE** (rejected: ERC-20 only at launch,
+which defers UTXO coins; light-client proofs only, which are costly and weak for dead chains).
+
+- **`AttesterRegistry` (new, UUPS):** operators join by bonding RESURGE (builder call: minimum
+  25,000, timelock-set). Each runs ChronoNode, BaaLS and an archive node for ERC-20 ages. The
+  timelock admits operators at first; open admission is a later governance decision.
+- **Quorum:** a fact counts only when a quorum of bonded operators sign the same EIP-712 fact
+  digest, checked on chain (builder call: 2 of 3 at launch, timelock-set, never below 2). Attesters
+  sign with secp256k1 keys for cheap on-chain checks; BaaLS's ed25519 signature stays as an
+  operational second factor off chain.
+- **Challenge window:** an attested fact finalizes after 72 hours (builder call). During the
+  window anyone can dispute it by posting a challenger bond (builder call: 10% of the minimum
+  attester bond). Pledges, burns and ages take effect only once final.
+- **Disputes:** settled by a Governor vote at launch (slow, public, simple). Later, on-chain
+  light-client proofs can settle UTXO disputes automatically, so that machinery runs only when
+  there's a dispute. Losing attesters are slashed; a losing challenger forfeits their bond (builder
+  call: slashed amounts half to the winning challenger, half burned).
+- **Rewards:** operators earn RESURGE per finalized fact from a capped per-season budget written
+  into the emission schedule (builder call: 250,000 per season across all operators).
+- **Replaces the single oracle key** for revival facts. The legacy claim types keep their Option A
+  status unless governance moves them onto the attester network too. The attestation resolution
+  (`docs/attestation-signoff-resolution.md`) must be revised to name this model before adoption.
+- **Launch requirement:** at least **one independent third operator** before mainnet relies on the
+  quorum; with only Dedi and prlt-vps the quorum still means trusting the project owner.
+- **Known weakness:** until a RESURGE market exists, bonds and node rewards have little real value,
+  so the epoch and season caps are the main protection early on.
 
 ## Off-chain services
 
@@ -440,7 +460,7 @@ Candidates:
   its terms, with attribution); ERC-20 activity from chain RPCs and the subgraph; UTXO activity and
   supply ages from the ChronoNode API. Candidates, pledges, points and positions come from new
   subgraph entities.
-- **Snapshot and proof builders** for whichever trust model is chosen.
+- **Attester daemon** on each operator: watches pledges, burns and ages via ChronoNode, BaaLS and an archive node, signs EIP-712 fact digests, and submits them. Runs on Dedi and prlt-vps, plus the third operator.
 
 ## Frontend
 
@@ -459,6 +479,8 @@ Candidates:
 - A tier is never above the pledge-indicated tier.
 - RESURGE paid as desk fees is burned and lowers `ResurgeToken.cap()`.
 - The deployer holds no role; no new contract holds `MINTER_ROLE` on the token.
+- A fact takes effect only with a quorum of distinct bonded attesters and after its challenge window.
+- Slashing never takes more than an attester's bond; operator rewards per season stay under the cap.
 
 ## Rollout
 
@@ -466,7 +488,8 @@ Candidates:
    milestone; fork tests against Arbitrum One.
 2. Storage-layout baselines for the new and changed contracts; `checkUpgrades.js` green.
 3. Add the contracts to `docs/audit-scope.md` and the RFP; re-quote the audit.
-4. Counsel review (decision 10) before mainnet.
+4. Counsel review (decision 10) before mainnet, including attester bonds and rewards.
+4a. Recruit at least one independent third attester operator.
 5. Mainnet with the premint split (decision 7), launch window and boost dates fixed in advance.
 
 ## Open questions (for the full design)
@@ -479,6 +502,6 @@ Candidates:
 6. ~~Lock range, multiplier, hedge ratio~~ Decided (decision 4b).
 7. ~~Milestones~~ Decided (decision 4b).
 8. ~~Screener data~~ Part 2 "Off-chain services" (builder call).
-9. **Trust model for off-chain facts** (Part 2): UTXO pledges/burns/ages and ERC-20 holding ages. Owner decision.
+9. ~~Trust model~~ Bonded attester network (Part 2, owner decision 2026-12-17).
 10. ~~`DeadCoinStakingPool`~~ Unchanged; new `RevivalPool` (Part 2, builder call).
 11. ~~Audit scope~~ Part 2 "Rollout" step 3.

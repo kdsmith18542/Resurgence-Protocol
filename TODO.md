@@ -295,11 +295,13 @@ The options weighed for each decision are kept in git history and in [`docs/cont
 - [x] **Stale host docs in `agents.md`.** Updated "Hosting Infrastructure", the frontend rsync/SSH-tunnel snippets, and the frontend env example to `hashhard-dedi` (`40.160.34.83`), `/var/www/resurge/`, `resurge.cc`, and `subgraph.resurge.cc` (fresh hub addresses; see `docs/dns.md`). `agents.md` is gitignored, so this lives only in the local checkout.
 - [x] **Contracts registry page** (`frontend/src/app/resurgence/contracts/page.tsx`) now lists the DEADTEST `DeadCoinStakingPool` proxy `0xc3FD7768A43cE0d28E018534Dc0B705D7F172314` (env-overridable in `frontend/src/lib/contracts.ts`). The checkpoint Safe row added during the walkthrough was dropped with the bounty.
 
-### Dead-coin revival (decided 2026-12-17; design not yet written)
+### Dead-coin revival (decided 2026-12-17; full design drafted, awaiting owner approval)
 Direction for replacing the removed wallet-dormancy bounty, approved by the owner. Read
 [`docs/superpowers/specs/2026-12-17-dead-coin-revival-design.md`](docs/superpowers/specs/2026-12-17-dead-coin-revival-design.md)
 before any work here; it lists the decisions, how they fit the existing contracts, and 11 open questions.
-- [ ] **Full design** answering the spec's open questions (contract interfaces, parameters, tests), builder-checked and approved by the owner, then a plan. No contract work before that.
+- [~] **Full design:** Part 2 of the spec (contracts, lifecycle, season accounting, bonded attester network, invariants, rollout) is drafted and builder-checked; needs the owner's approval, then a plan via `superpowers:writing-plans`. No contract work before that.
+- [ ] **Third attester operator:** recruit at least one independent operator before mainnet relies on the attester quorum.
+- [ ] **Revise `docs/attestation-signoff-resolution.md`** to name the bonded attester network before governance adopts it.
 - [ ] **One audited contract release** (owner's choice: reopen the freeze rather than phase it): listing with evidence hash and RESURGE listing stake (launch window free/discounted), mechanism presets chosen per coin by vote (burn-then-stream, lock-as-hedge, revival rounds, burns-as-voice), per-coin tiered epoch budgets split pro rata. Add to `docs/audit-scope.md` and the RFP.
 - [ ] **Graveyard page on resurge.cc:** dead-coin screener (Candidates) + revival board (Listed), watchlist, "Propose" prefilling a listing proposal; needs an off-bundle data job.
 - [ ] **Premint split (decided 2026-12-17):** on mainnet 20% (200,000) goes to the treasury as an operations fund spent by proposal (hosting, frontend work); 80% (800,000) stays in `ResurgeVesting` (4-year vest, 1-year cliff). Update `docs/economics.md` §4.4 and the mainnet deploy/vesting scripts. The launch boost is a time-limited multiplier on minted rewards, not paid from the premint.
