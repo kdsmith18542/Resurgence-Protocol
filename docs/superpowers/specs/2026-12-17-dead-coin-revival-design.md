@@ -102,6 +102,30 @@ and a candidate's own holders would have no say (the same gap exists if RESURGE 
 - Open: shortlist size and period, how pledge points and burn points are weighted, pledge minimums,
   and how BTC/DOGE holders pledge (timelocked outputs proven through the claim pipeline).
 
+### 3c. Dormancy-weighted listing points: proof as power (decided 2026-12-17)
+
+Listing points (pledges and burns that feed the shortlist) are weighted by how long the
+**pledger's own coins** sat unmoved. Owner's reasoning: holders who hold instead of selling tend to
+be better, safer stakers and voters. It also blocks buying a dead coin cheaply and pledging it the
+next day to swing the shortlist. It stays within the holder-proof rule: you prove your own
+patience, never anyone else's dormancy.
+
+| Unmoved for | Weight |
+| --- | --- |
+| under 3 months | 0.1x |
+| 3–12 months | 0.5x |
+| 1–3 years | 1x |
+| 3+ years | 2x (cap) |
+
+- **UTXO coins:** each pledged output's age comes from the block it was last moved in, proven by
+  ChronoNode (decision 5a).
+- **ERC-20 tokens:** no per-coin age, so use snapshots: the age bucket is the oldest snapshot
+  (3, 12, 36 months ago) at which the wallet held at least the pledged amount, taking the minimum
+  balance across that snapshot and now. Needs archive-node reads for the snapshot blocks.
+- The weight caps at 2x and points stay capped per coin, so one old whale can't dominate.
+- **Applies to listing points only.** Rewards stay pro rata by amount, so newer holders still earn
+  normally; only their say is smaller.
+
 ### 4. Reward basis: per-coin epoch budget, split pro rata
 
 Each listed coin gets a RESURGE budget per epoch set by its tier. Holders who burn or lock in that
