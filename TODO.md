@@ -302,7 +302,7 @@ before any work here; it lists the decisions, how they fit the existing contract
 - [ ] **Full design** answering the spec's open questions (contract interfaces, parameters, tests), builder-checked and approved by the owner, then a plan. No contract work before that.
 - [ ] **One audited contract release** (owner's choice: reopen the freeze rather than phase it): listing with evidence hash and RESURGE listing stake (launch window free/discounted), mechanism presets chosen per coin by vote (burn-then-stream, lock-as-hedge, revival rounds, burns-as-voice), per-coin tiered epoch budgets split pro rata. Add to `docs/audit-scope.md` and the RFP.
 - [ ] **Graveyard page on resurge.cc:** dead-coin screener (Candidates) + revival board (Listed), watchlist, "Propose" prefilling a listing proposal; needs an off-bundle data job.
-- [ ] **Premint and treasury:** premint funds the treasury (hosting, frontend work, a capped launch boost). Resolve the conflict with `ResurgeVesting`'s one-year cliff before mainnet.
+- [ ] **Premint split (decided 2026-12-17):** on mainnet 20% (200,000) goes to the treasury as an operations fund spent by proposal (hosting, frontend work); 80% (800,000) stays in `ResurgeVesting` (4-year vest, 1-year cliff). Update `docs/economics.md` §4.4 and the mainnet deploy/vesting scripts. The launch boost is a time-limited multiplier on minted rewards, not paid from the premint.
 - [ ] **Counsel review** of listing stake, launch boost, burn-for-reward and exit-desk buy-and-burn together (no random draws, no price-rise marketing).
 - Not planned: more bridge chains for "value" (keep Arbitrum canonical) and an own PoW L1.
 

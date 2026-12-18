@@ -109,18 +109,28 @@ screener data needs a source outside the browser bundle: a periodic job writing 
 subgraph for listed coins. The data sources (CoinGecko/CMC APIs and their terms, chain RPCs, BaaLS
 and ChronoNode for BTC/DOGE) are open.
 
-### 7. Premint goes to the treasury; launch boost from it
+### 7. Premint: split between treasury operations and vesting (decided 2026-12-17)
 
-The 1,000,000 RESURGE bootstrap premint funds the treasury. The treasury pays for hosting and
-frontend work through ordinary governance proposals, so every payment is public and voted on. A
-capped share of the premint tops up rewards during the first few months (a launch boost), then stops.
+The 1,000,000 RESURGE bootstrap premint funds the treasury. On mainnet it is **split**:
 
-**Conflict to resolve:** 990,000 of the premint sits in `ResurgeVesting` (a `VestingWalletCliff`,
-four-year linear vest with a **one-year cliff**, non-revocable; `economics.md` §4.4). Under those
-terms nothing is available for a launch boost or hosting in year one. The mainnet deployment has to
-choose different vesting terms (e.g. a separate unlocked operations tranche) or the boost and
-hosting are funded another way. On testnet the vesting votes are delegated to the bootstrap signer;
-mainnet needs a governance-controlled delegate (existing readiness gate).
+- **20% (200,000 RESURGE) operations fund**, held by the treasury (timelock/DAO) without vesting
+  and spent only through governance proposals: hosting, frontend work and other operating costs.
+  Every payment is public and voted on.
+- **80% (800,000 RESURGE)** stays in `ResurgeVesting` on the current terms: four-year linear vest,
+  one-year cliff, non-revocable, timelock/treasury as owner and beneficiary.
+
+This resolves the conflict that the one-year cliff left nothing for year-one costs. Testnet keeps
+its rehearsal (990,000 vesting, votes delegated to the bootstrap signer); mainnet needs a
+governance-controlled delegate (existing readiness gate). `economics.md` §4.4 and the mainnet
+deploy and vesting scripts need updating to the split when this is built.
+
+**Launch boost comes from the reward budget, not the premint.** The premint is small next to
+emissions: the first planned dead-coin pool alone emits 5,000,000 over 90 days from the 500M
+`maxMintSupply` budget. So the launch boost is a time-limited multiplier on minted rewards (for
+example 1.5x for the first 8 weeks, with a fixed end) inside the existing caps and budgets.
+
+**Practical note:** RESURGE only pays dollar bills once a RESURGE/ETH market exists. Until then,
+early hosting is out of pocket or paid from exit desk fees, which are taken in USDC.
 
 ### 8. RESURGE utility (what gives the reward a reason to be held)
 
@@ -162,14 +172,14 @@ Not legal advice; for the counsel already on the readiness list (`mainnet-eviden
 | `LegacyClaimRegistry` + `DormancyRewardController` | Non-EVM (BTC/DOGE) path with epoch caps; holder-proof claim types remain. Burn on non-EVM chains means provably unspendable outputs; lock means timelocked outputs. |
 | `RewardDistributor` | The only minter; all rewards share `maxMintSupply`. New paths must go through it with per-epoch caps. |
 | `StakingPoolManager` | Iterates at most 50 pools; listing count must respect it (`economics.md` §3). |
-| `ResurgeVesting` | Holds the premint (decision 7). |
+| `ResurgeVesting` | Holds the 80% vesting share of the premint (decision 7); the 20% operations share goes to the treasury. |
 | Governance (OZ Governor + timelock) | Listing votes, preset/tier choice, treasury payments. |
 
 ## Open questions (for the full design)
 
 1. RESURGE utility beyond governance and listing stakes.
 2. How "burns become a voice" works with the OZ Governor without giving dead coins treasury or mint power (a separate signal vote? weight only in listing proposals?).
-3. Premint vesting terms for mainnet given the one-year cliff (decision 7).
+3. ~~Premint vesting terms~~ Decided 2026-12-17: 20% operations / 80% vesting (decision 7). Still open: launch boost size and length.
 4. Tier menu: how many tiers, budget per tier, and the listing-time snapshot metric.
 5. Listing stake amount, refund rules (e.g. defeated vs. failed quorum), and the launch window length.
 6. Lock range and multiplier curve for "burn, then stream"; reward ratio of "lock as a hedge" vs. burn.
