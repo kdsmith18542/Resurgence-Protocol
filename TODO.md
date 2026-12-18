@@ -295,6 +295,8 @@ The options weighed for each decision are kept in git history and in [`docs/cont
 - [x] **Stale host docs in `agents.md`.** Updated "Hosting Infrastructure", the frontend rsync/SSH-tunnel snippets, and the frontend env example to `hashhard-dedi` (`40.160.34.83`), `/var/www/resurge/`, `resurge.cc`, and `subgraph.resurge.cc` (fresh hub addresses; see `docs/dns.md`). `agents.md` is gitignored, so this lives only in the local checkout.
 - [x] **Contracts registry page** (`frontend/src/app/resurgence/contracts/page.tsx`) now lists the DEADTEST `DeadCoinStakingPool` proxy `0xc3FD7768A43cE0d28E018534Dc0B705D7F172314` (env-overridable in `frontend/src/lib/contracts.ts`). The checkpoint Safe row added during the walkthrough was dropped with the bounty.
 
+- [ ] **Finish the Bitcoin removal (node deleted 2026-12-18, see `docs/testnet.md`).** Remove the Bitcoin option from the resurge.cc claim wizard and turn off the hub's Bitcoin claim policy by governance; remove the Caddy `chrono.resurge.cc` site; optionally delete the 4.7 GB ChronoNode Bitcoin index, `/opt/bitcoin*` and the unit files on Dedi.
+
 ### Dead-coin revival (design approved 2026-12-17; plan next)
 Direction for replacing the removed wallet-dormancy bounty, approved by the owner. Read
 [`docs/superpowers/specs/2026-12-17-dead-coin-revival-design.md`](docs/superpowers/specs/2026-12-17-dead-coin-revival-design.md)

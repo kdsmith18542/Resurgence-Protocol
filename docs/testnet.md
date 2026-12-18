@@ -38,6 +38,25 @@ where post-upgrade state matched the live chain); record:
 - Still to do: retire the SP1 verifiers (v1 `0x481c…3C6F`, V2 `0x22C9…FD6E`) and the checkpoint
   Safe `0x8F62…192F` from the runbooks. They no longer have a caller on the hub.
 
+## Bitcoin node removed from Dedi (2026-12-18)
+
+Bitcoin Core on Dedi (`bitcoind.service`, "Resurgence/ChronoNode archival") was installed on
+2026-12-14 only for the bounty's Bitcoin archive; its only client was the ChronoNode Bitcoin
+ingest, and no HashHard pool used it (the pools are scrypt plus their own daemons). Bitcoin is not
+a dead coin, so it has no place in dead-coin revival. On 2026-12-18 ~02:20 UTC:
+
+- Stopped and disabled `bitcoind`, `chrononode-resurge-bitcoin`, `chrononode-resurge-api`
+  (chrono.resurge.cc), `chrononode-resurge-dormancy-scan@bitcoin.timer` and
+  `bitcoin-sync-monitor.timer` (the checkpoint timer was already off).
+- Deleted `/var/lib/bitcoin` (853 GB; root disk 1.4 TB → 533 GB used). Getting it back means a
+  multi-day resync.
+- Unchanged: every HashHard/LuckyLode/Pearlite pool unit, the Dogecoin node (HashHard merged
+  mining) and `chrononode-resurge-dogecoin` with its scan, BaaLS, the operations monitor.
+- Left in place (small): the ChronoNode Bitcoin index (`/var/lib/chrononode-resurge/data/bitcoin`,
+  4.7 GB), `/opt/bitcoin*` binaries, the unit files, and the Caddy `chrono.resurge.cc` site.
+- Testnet side effects: the hub's Bitcoin claim policy stays configured but nothing feeds it, and
+  the resurge.cc claim wizard still offers Bitcoin.
+
 The sections below about the zk canary, SP1 rebuild, checkpoint Safe and two-indexer evidence
 are a record of the old path.
 
@@ -48,7 +67,7 @@ are a record of the old path.
 | Frontend | https://resurge.cc |
 | Subgraph | https://subgraph.resurge.cc/subgraphs/name/resurgence-protocol |
 | BaaLS API | https://baals.resurge.cc |
-| ChronoNode API | https://chrono.resurge.cc (`chrononode-resurge-api.service`, Resurgence Bitcoin chain) |
+| ChronoNode API | ~~https://chrono.resurge.cc~~ retired 2026-12-18 with the Bitcoin node (see below); the Caddy site still proxies to the stopped port and returns 502 until removed |
 | RPC used by the frontend | `https://arbitrum-sepolia-rpc.publicnode.com` (`NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL`) |
 | Graph Node | `graphprotocol/graph-node:v0.35.0` on `hashhard-dedi`, host network, `127.0.0.1:8000` |
 | Indexed database | host PostgreSQL `graphnew` (locale `C`) |
